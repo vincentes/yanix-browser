@@ -63,6 +63,9 @@ sealed partial class Player
         resident.Child("gameObject")["active"]=1;
         resident["CanMove"]=1;
         room["ID"]=0;
+        // The original Exit controller checks this same button before accepting X.
+        // Shopping is a separate destination and stays available.
+        room.Child("HomeExit").Child("TownPrototypeButton")["active"]=0;
         Run("HomeCameraScript","Start",room);
         Run("CorkboardSchemeScript","Start",schemeCamera);
         roomIntro=!Truth(Run("GameGlobals","get_CorkboardScene",null));

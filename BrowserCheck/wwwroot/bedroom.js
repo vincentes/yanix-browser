@@ -304,6 +304,8 @@ export function bedroom({host,model,definition,renderer,get,call,transition,sign
         return true
       }
       const key=state.homePhone&&['Enter','NumpadEnter'].includes(e.code)?'Start':actions[e.code]
+      // Consume the retired Town shortcut without a menu sound or a redraw.
+      if(state.tag==='Exit'&&key==='X')return true
       if(key&&(!e.repeat||e.code.startsWith('Arrow')||state.board?.adjusting&&['Up','Down','Left','Right','LB','RB','X','Y'].includes(key))){e.preventDefault();send(key)}
       return true
     },

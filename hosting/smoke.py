@@ -176,6 +176,10 @@ def verify(base, school, restore=False):
                 for tag in ("Exit","BringItem"):
                     page.keyboard.press("e")
                     page.wait_for_selector('.roomPanel[data-tag="'+tag+'"][data-widgets]', timeout=45000)
+                    if tag == "Exit":
+                        # F must only depart after School opens the bag.
+                        page.keyboard.press("f")
+                        assert page.locator('.roomPanel[data-tag="Exit"]').is_visible()
                 page.keyboard.press("f")
                 log("PASS walking, exit and school selection")
                 page.wait_for_selector('#view[data-scene="SchoolScene"] canvas.world[data-triangles]', timeout=270000)

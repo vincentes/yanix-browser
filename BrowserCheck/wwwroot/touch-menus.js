@@ -61,7 +61,7 @@ export function touchReplacesFooter(scene,node){
 }
 
 const rails={
-  Exit:[['KeyQ','Back'],['KeyF','Town'],['KeyE','Go']],
+  Exit:[['KeyQ','Back'],['KeyE','Go']],
   BringItem:[['KeyQ','Back'],['KeyR','Hardware'],['KeyE','Toggle'],['KeyF','Go to school']],
 }
 const tidy=text=>String(text||'').trim().replace(/\s+/g,' ')
