@@ -98,6 +98,8 @@ def check(page):
           let buzzes=0,ducked=false
           const effects=ctx.createGain(),dialogue=ctx.createGain()
           effects.connect(master)
+          // WebKit skips playback on a disconnected graph. Both buses feed the muted output.
+          dialogue.connect(master)
           const mixer={effects,dialogue,speaking(source,on){if(on)ducked=true}}
           const bank={async seek(clock,key){
             check(clock===ctx&&key==='PhoneVibrate',"Event lost its original sound effect")

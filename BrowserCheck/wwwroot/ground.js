@@ -6,11 +6,16 @@ export function ground(grid, bytes) {
   const nx=Math.round(grid.unclampedSize.x/cell),nz=Math.round(grid.unclampedSize.y/cell)
   const x0=grid.center.x-(nx-1)*cell*.5,z0=grid.center.z-(nz-1)*cell*.5
   const levels=grid.layerCount,climb=grid.maxClimb+.04
+  // maxClimb links graph nodes. It can be larger than a walkable slope,
+  // especially at the exposed side of a stair with flat ground below.
+  const slope=Math.tan((grid.maxSlope??45)*Math.PI/180)
+  const rise=Math.min(climb,cell*slope+.002)
+  const diagonal=Math.min(climb,cell*slope*Math.SQRT2+.002)
   const view=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2)
-  function sample(x,z,y){
+  function sample(x,z,y,limit=rise){
     if(x<0||x>=nx||z<0||z>=nz)return
     const start=(z*nx+x)*levels
-    let best=climb,height
+    let best=limit,height
     for(let i=start;i<start+levels;i++){
       const v=view[i]
       if(v===65535)break
@@ -19,17 +24,21 @@ export function ground(grid, bytes) {
       // At the foot of a stair both the ground and the ramp can be in
       // the same column. Keep ascending if the next ramp sample is within
       // a half-cell diagonal. Otherwise the first riser drops back to zero.
-      if(diff<best||height<y-.001&&h>y&&diff<=cell*Math.SQRT1_2&&h-height<climb){
+      if(diff<best||height<y-.001&&h>y&&diff<=Math.min(limit,cell*Math.SQRT1_2)&&h-height<climb){
         best=diff;height=h
       }
     }
     return height
   }
   function interpolate(a,b,h){
-    const i=Math.floor(a),j=Math.floor(b),u=a-i,v=b-j
-    const h00=sample(i,j,h)??h,h10=sample(i+1,j,h)??h
-    const h01=sample(i,j+1,h)??h,h11=sample(i+1,j+1,h)??h
-    return (1-v)*((1-u)*h00+u*h10)+v*((1-u)*h01+u*h11)
+    const i=Math.round(a),j=Math.round(b),u=Math.abs(a-i),v=Math.abs(b-j)
+    const x=i+(a<i?-1:1),z=j+(b<j?-1:1)
+    const hx=sample(x,j,h),hz=sample(i,z,h),corner=sample(x,z,h,diagonal)
+    // A diagonal may be higher than either neighbour on a continuous
+    // ramp. It must connect via at least one of them, not across a void.
+    const linked=corner!==undefined&&(
+      hx!==undefined&&Math.abs(hx-corner)<=rise||hz!==undefined&&Math.abs(hz-corner)<=rise)
+    return (1-v)*((1-u)*h+u*(hx??h))+v*((1-u)*(hz??h)+u*(linked?corner:h))
   }
   function height(x,z,y){
     const a=(x-x0)/cell,b=(z-z0)/cell

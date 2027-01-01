@@ -20,13 +20,13 @@ function doorway(m){
       const dz=Math.max(0,Math.abs(v(p))-d)
       return dx*dx+dy*dy+dz*dz<=.01
     },
-    crosses(p,step){
+    crosses(p,step,reach=1){
       const y=m[7]-p.y
       if(y>1.75+h||y<-h)return false
       const z=v(p),dz=step.z*a-step.x*b
-      if(Math.abs(dz)<1e-5||Math.abs(z)>1||z*dz>0)return false
+      if(Math.abs(dz)<1e-5||Math.abs(z)>reach||z*dz>0)return false
       const t=-z/dz
-      return t*Math.hypot(step.x,step.z)<=1.1 && Math.abs(u(p)+t*(step.x*a+step.z*b))<=w+.05
+      return t*Math.hypot(step.x,step.z)<=reach+.1&& Math.abs(u(p)+t*(step.x*a+step.z*b))<=w+.05
     }
   }
 }
@@ -74,7 +74,7 @@ export function doors(definitions,boxes,call,canvas,classic=false){
   for(const data of definitions){
     const alt=data.alternative
     const input=alt?.era===(classic?2:1)?{...data,...alt}:data
-    const door={...input,parts:[],colliders:[],trigger:doorway(input.opener)}
+    const door={...input,parts:[],colliders:[],trigger:doorway(input.opener),reach:1}
     const [x,y,z]=input.at
     door.portal={aperture:Number(!!input.opened),center:{x,y:y+1.2,z}}
     portals.push(door.portal)
@@ -89,6 +89,7 @@ export function doors(definitions,boxes,call,canvas,classic=false){
           b.disabled=input.opened
           b.acousticDoor=door.portal
           door.colliders.push(b)
+          if(door.swing)door.reach=Math.max(door.reach,2*Math.max(b.w,b.d)+.25)
         }
       }
     }
@@ -146,20 +147,21 @@ export function doors(definitions,boxes,call,canvas,classic=false){
       }
     }
     if(!animated.size)return false
-    let closed
+    const changed=[]
     for(const [key,finished,open,frames] of call('Panels',dt)){
       const d=byKey.get(key)
       if(!d)continue
       d.opened=!!open
       pose(d,frames,finished)
+      // A moving leaf can contact a stationary player before it settles.
+      changed.push(...d.colliders)
       if(finished){
-        if(!open)(closed??=[]).push(...d.colliders)
         d.colliders.forEach(b=>b.disabled=!!open)
         animated.delete(d)
       }
     }
     canvas.dataset.opened=[...byKey.values()].filter(d=>d.opened).length
-    return closed
+    return changed.length?changed:false
   }
   function sync(key){
     const door=byKey.get(key)
@@ -167,14 +169,28 @@ export function doors(definitions,boxes,call,canvas,classic=false){
     animated.add(door)
     door.colliders.forEach(box=>box.disabled=true)
   }
-  function ahead(pos,step){
+  // In guided movement leave room for a swing toward the player, including
+  // the distance covered by one delayed frame. Manual prompt range and NPC
+  // triggers still use their original distances.
+  function range(d,advance){
+    return d.swing&&!d.locked&&!d.trapped?Math.min(2,d.reach+advance):1
+  }
+  function ahead(pos,step,advance=0){
     for(const d of byKey.values()){
-      if(d.opened||!d.trigger?.crosses(pos,step))continue
+      if(d.opened||!d.trigger?.crosses(pos,step,range(d,advance)))continue
       if(d.inactive||d.locked||d.trapped)return false
       use(d,pos)
       return !!d.opened
     }
     return true
+  }
+  function opening(pos,step,advance=0){
+    for(const door of animated){
+      const clear=door.swing ? .88 : .4
+      if(door.opened&&door.colliders.length&&door.portal.aperture<clear&&
+          door.trigger?.crosses(pos,step,range(door,advance)))return true
+    }
+    return false
   }
   function restore(states){
     animated.clear()
@@ -197,5 +213,5 @@ export function doors(definitions,boxes,call,canvas,classic=false){
   function traps(ids){
     for(const door of byKey.values())door.trapped=ids.includes(door.key)
   }
-  return {joints,portals,nearest,update,sync,ahead,restore,lock,traps}
+  return {joints,portals,nearest,update,sync,ahead,opening,restore,lock,traps}
 }

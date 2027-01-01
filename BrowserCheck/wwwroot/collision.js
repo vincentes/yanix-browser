@@ -88,17 +88,21 @@ function headroom(p,shape,height){
   return ceiling===undefined||ceiling>=p.y+shape.top-epsilon
 }
 
+// DoorScript releases the closed-door blocker as soon as an opening
+// starts. The panel itself still has a live, transformed collision volume.
+function intersects(p,b,shape){
+  if(b.disabled&&!b.acousticDoor)return false
+  const r=contactRadius(b,p.y,shape)
+  if(!r)return false
+  const x=p.x-b.x,z=p.z-b.z
+  const u=Math.max(0,Math.abs(x*b.a+z*b.b)-b.w)
+  const v=Math.max(0,Math.abs(z*b.a-x*b.b)-b.d)
+  return u*u+v*v<r*r-epsilon
+}
+
 export function canOccupy(p,boxes,shape,height){
   if(!headroom(p,shape,height))return false
-  for(const b of contacts(boxes,p,shape.radius)){
-    if(b.disabled)continue
-    const r=contactRadius(b,p.y,shape)
-    if(!r)continue
-    const x=p.x-b.x,z=p.z-b.z
-    const u=Math.max(0,Math.abs(x*b.a+z*b.b)-b.w)
-    const v=Math.max(0,Math.abs(z*b.a-x*b.b)-b.d)
-    if(u*u+v*v<r*r-epsilon)return false
-  }
+  for(const b of contacts(boxes,p,shape.radius))if(intersects(p,b,shape))return false
   return true
 }
 
@@ -109,7 +113,7 @@ function separate(p,near,shape){
   for(let pass=0;pass<5;pass++){
     let changed=false
     for(const b of near){
-      if(b.disabled)continue
+      if(b.disabled&&!b.acousticDoor)continue
       const x=p.x-b.x,z=p.z-b.z
       if(Math.abs(x)>b.r+shape.radius||Math.abs(z)>b.r+shape.radius)continue
       const r=contactRadius(b,p.y,shape)
@@ -135,20 +139,69 @@ function separate(p,near,shape){
   return false
 }
 
+// A panel can close while the player is standing against its jamb. The
+// nearest push can point straight into the wall. Try each face of just the
+// overlapping panels, keeping the entire escape on the same clear floor.
+function clearPanel(p,near,height,shape){
+  const panels=near.filter(b=>b.acousticDoor&&intersects(p,b,shape))
+  if(!panels.length)return
+  const fixed=near.filter(b=>!panels.includes(b))
+  let closest=.3+shape.radius*2,safe
+  function test(dx,dz){
+    const distance=Math.hypot(dx,dz)
+    if(distance>=closest)return
+    const next={...p},steps=Math.ceil(distance/.025)
+    for(let i=1;i<=steps;i++){
+      const x=p.x+dx*i/steps,z=p.z+dz*i/steps
+      const y=footing(next,x,z,height,shape)
+      if(y===undefined)return
+      next.x=x;next.y=y;next.z=z
+      if(!canOccupy(next,i===steps?near:fixed,shape,height))return
+    }
+    closest=distance
+    safe=next
+  }
+  for(const b of panels){
+    const x=p.x-b.x,z=p.z-b.z,r=contactRadius(b,p.y,shape)+epsilon
+    for(const sign of [1,-1]){
+      const u=sign*(b.w+r)-(x*b.a+z*b.b)
+      const v=sign*(b.d+r)-(z*b.a-x*b.b)
+      test(b.a*u,b.b*u)
+      test(-b.b*v,b.a*v)
+    }
+  }
+  if(!safe)return false
+  p.x=safe.x;p.y=safe.y;p.z=safe.z
+  return true
+}
+
+function footing(p,x,z,height,shape){
+  if(!height)return p.y
+  const y=height(x,z,p.y)
+  if(!Number.isFinite(y))return
+  const limit=shape.step+.002
+  if(Math.abs(y-p.y)<=limit)return y
+  // A scripted placement or older save may start slightly above the
+  // actual floor. Compare the two supports before declaring a ledge.
+  const here=height(p.x,p.z,p.y)
+  if(Number.isFinite(here)&&Math.abs(y-here)<=limit)return y
+}
+
 export function slide(p,boxes,dx,dz,height,shape=standing){
   const distance=Math.hypot(dx,dz)
   if(!Number.isFinite(distance))return
-  const count=Math.max(1,Math.ceil(distance/Math.min(.06,shape.radius*.5)))
+  // Limit the angular change around a rounded corner on a delayed frame.
+  const count=Math.max(1,Math.ceil(distance/Math.min(.025,shape.radius*.25)))
   const near=contacts(boxes,p,distance+shape.radius)
   const next={x:p.x,y:p.y,z:p.z}
   function tryStep(x,z){
     next.x=x;next.z=z
-    next.y=height?height(x,z,p.y):p.y
+    next.y=footing(p,x,z,height,shape)
     if(next.y===undefined)return false
     if(!separate(next,near,shape)&&!canOccupy(next,near,shape))return false
     if(height){
       // A separation can move us off the ramp we just sampled.
-      const y=height(next.x,next.z,p.y)
+      const y=x===next.x&&z===next.z?next.y:footing(p,next.x,next.z,height,shape)
       if(y===undefined)return false
       if(Math.abs(y-next.y)>.001){
         next.y=y
@@ -163,6 +216,7 @@ export function slide(p,boxes,dx,dz,height,shape=standing){
   const x=dx/count,z=dz/count
   for(let i=0;i<count;i++){
     if(tryStep(p.x+x,p.z+z))continue
+    if(i===0&&clearPanel(p,near,height,shape))break
     // Along a hole in the floor or an outer edge, retain the tangential
     // component instead of freezing all diagonal movement.
     if(!x||!z)break
@@ -221,16 +275,24 @@ export function followPath(p,route,budget,boxes,height,shape,doors){
       route.i++
       continue
     }
-    if(doors?.ahead(p,{x:dx,z:dz})===false)return false
-    const start={x:p.x,y:p.y,z:p.z}
-    const step=Math.min(d,budget)
-    slide(p,boxes,step*dx/d,step*dz/d,height,shape)
-    const walked=Math.hypot(p.x-start.x,p.z-start.z,p.y-start.y)
-    if(walked>budget+.0001){
-      Object.assign(p,start)
-      const factor=budget*step/(walked*d)
-      slide(p,boxes,dx*factor,dz*factor,height,shape)
+    let step=Math.min(d,budget)
+    if(doors){
+      const direction={x:dx,z:dz}
+      if(doors.ahead(p,direction,step)===false)return false
+      if(doors.opening?.(p,direction,step))return true
     }
+    const start={x:p.x,y:p.y,z:p.z}
+    // A shortened step may finish on a steeper part of the ramp. Measure
+    // its actual 3D distance again instead of charging the discarded trial.
+    let walked
+    for(let n=0;n<4;n++){
+      slide(p,boxes,step*dx/d,step*dz/d,height,shape)
+      walked=Math.hypot(p.x-start.x,p.z-start.z,p.y-start.y)
+      if(walked<=budget+.0001||n===3)break
+      Object.assign(p,start)
+      step*=budget/walked
+    }
+    budget-=Math.max(step,walked)
     const remaining=Math.hypot(target.x-p.x,target.z-p.z)
     if(d-remaining<step*.1){
       if(remaining<=.32&&Math.abs(target.y-p.y)<.4){
@@ -244,7 +306,6 @@ export function followPath(p,route,budget,boxes,height,shape,doors){
       route.points.splice(route.i,0,...path)
       break
     }
-    budget-=Math.max(step,walked)
   }
   return true
 }

@@ -23,6 +23,7 @@ import {scenery,stream} from './scenery.js'
 import {worldOptics} from './world-optics.js'
 import {worldLighting} from './world-light.js'
 import {mobile} from './device.js'
+import {schoolCamera as schoolOrbit} from './school-orbit.js'
 import {adaptiveQuality,qualityMode} from './adaptive-quality.js'
 import {sizeScreen,watchResolution} from './browser-screen.js'
 import {monitor,celEdges,roomLight} from './room.js'
@@ -56,7 +57,7 @@ import {overlay,study,action,element,setHint} from './menus.js'
 
 const vector = (m) => new T.Vector3(m[3], m[7], m[11])
 let practiceView
-export function enter({ host, scene, settings,cameraProfile,definition,schoolStore,photoStore,saveProfile,homeSlot,recovery:checkpoint,prefs={},mission,shops,get, call, transition, retry, title, night, classic, uniforms, customHero, bar, dialog }) {
+export function enter({ host, scene, settings,cameraProfile,definition,schoolStore,photoStore,saveProfile,homeSlot,recovery:checkpoint,preloadSchool,prefs={},mission,shops,get, call, transition, retry, title, night, classic, uniforms, customHero, bar, dialog }) {
   const school = scene === 'SchoolScene'
   const town = scene === 'StreetScene'
   const home = scene === 'HomeScene'
@@ -266,7 +267,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   const loss=schoolView&&schoolLoss({host,canvas,camera,renderer,level,schoolView,definition,sheet,call,get,signal:abort.signal,notify,transition,title,schoolStore,files:()=>files,actor:()=>actor})
   const reactions=school&&definition?.reaction?reactionUI({host,canvas,camera,level,call,get,signal:abort.signal,definition,schoolView}):null
   const struggle=school?schoolStruggle({canvas,camera,call,schoolView,level}):null
-  let sight,contact,lastPlayer,confrontation,advanceNotice=false
+  let sight,followCamera,contact,lastPlayer,confrontation,advanceNotice=false
   function react(dt){
     const aim=!!shutter?.active&&!shutter.selfie
     const subject=aim?shutter.subject(crowd,pos,blocked):0
@@ -406,6 +407,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     const [x,y,z,yaw,tilt,zoom,facing,follow]=state.view
     pos.set(x,y,z)
     orbit?.restore(zoom)
+    followCamera?.reset()
     look=yaw;pitch=tilt;distance=behind=zoom;idleFacing=facing;third=!!follow
     camera.fov=third?normalFov:74
     camera.updateProjectionMatrix()
@@ -1358,13 +1360,14 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
         // QualityManagerScript and ZoomScript offset the pivot by the
         // horizontal projection of the view, before clipping the arm.
         const side=(prefs.CameraPosition===1?.25:prefs.CameraPosition===2?-.25:0)*Math.cos(pitch)
-        focus.x+=side*Math.cos(look)
-        focus.z-=side*Math.sin(look)
+        behind=followCamera.step(focus,side,look,pitch,distance,camera,unscaled,stance)
+        actor.group.visible=followCamera.visible
+      }else{
+        followCamera?.reset()
+        const wanted=third?distanceToWall(focus,boxes,look,pitch,distance):0
+        behind=Math.min(wanted,T.MathUtils.damp(behind,wanted,14,dt))
+        actor.group.visible=behind>.7
       }
-      const wanted=!third?0:school?sight.clipCamera(focus,look,pitch,distance,camera):
-        distanceToWall(focus,boxes,look,pitch,distance)
-      behind=Math.min(wanted,T.MathUtils.damp(behind,wanted,14,dt))
-      actor.group.visible=behind>(school?.8:.7)
       canvas.dataset.view=third?'follow':'first'
       camera.rotation.set(pitch, -look, 0, 'YXZ')
       if(onRail())followRoom(dt)
@@ -1505,6 +1508,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
           height=ground(settings.grid,samples)
           doorSet=doors(settings.doors,boxes,call,canvas,classic)
           sight=visibility(boxes,data.boxes,settings.templates[0].StudentScript.Mask.m_Bits,settings.props)
+          followCamera=schoolOrbit(sight,boxes)
           if(data.tree?.pivot){
             const geometry=data.tree
             const joint=new T.Matrix4().set(...geometry.pivot)
@@ -1658,6 +1662,7 @@ weekday?fetchBytes('weekday/'+weekday):undefined])
       if(!graphicsLost){
         status.hidden=true
         safeDraw(performance.now())
+        if(home&&!night&&!done)preloadSchool?.({classic,signal:abort.signal})
       }
     } catch(e){
       if(done)return

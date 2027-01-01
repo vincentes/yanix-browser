@@ -3,6 +3,7 @@ import { build } from 'esbuild'
 import { readFileSync, readdirSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs'
 import { resolve, join, basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { arrivalHints } from './arrival-hints.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const [web, site] = process.argv.slice(2).map(p => resolve(p))
@@ -35,6 +36,7 @@ copyFileSync(join(here, 'launch.css'), join(folder, 'launch.css'))
 
 const built = await build({
   absWorkingDir: here,
+  define: { __SCHOOL_ARRIVAL__: JSON.stringify(arrivalHints(folder)) },
   entryPoints: ['start.js'],
   entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]',
   outdir: folder, bundle: true, splitting: true, format: 'esm',

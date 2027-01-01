@@ -58,6 +58,23 @@ const crossing=point(-1,0)
 slide(crossing,lowStep,2,0,floor)
 close(crossing.x,1)
 
+// A dropped frame grazing a rounded furniture corner should follow the
+// same side as a steady stream of small movements.
+const chair=collisionBoxes([row(19,matrix(0,.5,0,.5,1,.4))])
+function skim(parts){
+  const p=point(-.525,.19)
+  for(const dt of parts){
+    slide(p,chair,.47*dt,.07*dt,floor)
+    assert.ok(canOccupy(p,chair,stand))
+  }
+  return p
+}
+const steady=skim(Array(60).fill(1/60))
+for(const parts of [[1],[.16,.33,.11,.4],[.05,.7,.25]]){
+  const p=skim(parts)
+  assert.ok(Math.hypot(p.x-steady.x,p.z-steady.z)<.023)
+}
+
 function heights(columns){
   const grid={nodeSize:.5,unclampedSize:{x:columns.length*.5,y:.5},
     center:{x:(columns.length-1)*.25,z:0},layerCount:3,maxClimb:.8}
@@ -92,6 +109,30 @@ close(climbing.y,1.551)
 slide(climbing,[],-2.5,0,ramp)
 close(climbing.y,0)
 
+// The side of the second riser is a drop, not a ramp to the flat ground
+// beneath it. The profile also allows a normal sill but rejects a high step.
+const edge=heights([[0,586],[0]])
+for(const hz of [10,30,60,120]){
+  const a=point(0,0,.586)
+  for(let i=0;i<hz;i++)slide(a,[],.5/hz,0,edge)
+  close(a.y,.586)
+  assert.ok(a.x>.21&&a.x<.25)
+}
+const sill=point(-.4,0),high=point(-.4,0)
+slide(sill,[],.8,0,x=>x<0?0:.07)
+slide(high,[],.8,0,x=>x<0?0:.24)
+close(sill.y,.07)
+assert.ok(high.x<0&&high.x>-.03)
+const restored=point(0,0,.16)
+slide(restored,[],.12,0,floor)
+close(restored.x,.12)
+close(restored.y,0)
+const diagonalGrid={nodeSize:.5,unclampedSize:{x:1,y:1},center:{x:.25,z:.25},layerCount:1,maxSlope:45,maxClimb:.8}
+const diagonal=ground(diagonalGrid,Uint16Array.from([0,320,320,640],v=>v+16384))
+const diagonalWalker=point(0,0)
+slide(diagonalWalker,[],.5,.5,diagonal)
+close(diagonalWalker.y,.64)
+
 // Real panel transforms, render nodes and a managed animation stream.
 const hero=point(0,-.5)
 const input={at:[0,0,0,0],name:'Classroom',key:24,swing:true,opened:false,locked:false,
@@ -121,7 +162,7 @@ set.update(.1,[student])
 assert.equal(by,undefined)
 student.finished=false
 frames=[[24,false,1,[-.5,0,45]]]
-set.update(.1,[student])
+assert.ok(set.update(.1,[student]).includes(leaf))
 assert.equal(by,9)
 assert.ok(leaf.disabled)
 close(leaf.x,-.5+.5*Math.SQRT1_2)
@@ -129,14 +170,38 @@ close(leaf.z,-.5*Math.SQRT1_2)
 close(leaf.x,node.matrix.elements[12])
 close(leaf.z,node.matrix.elements[14])
 close(set.portals[0].aperture,.5)
+const swept=point(leaf.x,leaf.z)
+assert.ok(!canOccupy(swept,panel,stand))
+slide(swept,panel,0,0,floor)
+assert.ok(canOccupy(swept,panel,stand))
+const guided=point(0,-1.34),gateRoute={i:0,points:[point(0,1.34)]}
+assert.ok(followPath(guided,gateRoute,.5,panel,floor,stand,set))
+close(guided.z,-1.34)
+assert.equal(gateRoute.i,0)
 frames=[[24,true,1,[-.5,0,90]]]
 set.update(.1,[])
 close(leaf.x,-.5)
 close(leaf.z,-.5)
+assert.ok(!canOccupy(point(-.5,-.7),panel,stand))
+for(let i=0;i<6;i++)assert.ok(followPath(guided,gateRoute,.5,panel,floor,stand,set))
+close(guided.z,1.34)
 set.nearest(hero).action()
 frames=[[24,true,0,[-.5,0,0]]]
 assert.ok(set.update(.1,[]).includes(leaf))
 assert.ok(!leaf.disabled)
+// A wall on the nearest side makes the ordinary separation point invalid.
+const jamb=collisionBoxes([row(29,matrix(0,1,.43,1,2,.08))])
+const narrow=[...panel,...jamb]
+const caught=point(0,.05)
+slide(caught,narrow,0,0,floor)
+assert.ok(canOccupy(caught,narrow,stand))
+close(caught.z,-.23)
+const resumed=point(0,.05)
+slide(resumed,narrow,.01,0,floor)
+assert.ok(canOccupy(resumed,narrow,stand))
+const sealed=point(0,.05)
+slide(sealed,[...narrow,...collisionBoxes([row(30,matrix(0,1,-.43,1,2,.08))])],0,0,floor)
+close(sealed.z,.05)
 for(let i=0;i<50;i++){
   set.restore([[24,1,0,[-.5,0,-45],true]])
   close(leaf.z,.5*Math.SQRT1_2)
@@ -197,6 +262,9 @@ for(const fps of [20,30,60,120]){
   close(q.x,1.25,.025)
   close(q.z,.75,.015)
 }
+const crest=point(0,0)
+assert.ok(followPath(crest,{i:0,points:[point(1,0,.26)]},.45,[],x=>Math.min(.65*x,.26),stand))
+close(Math.hypot(crest.x,crest.y),.45,.0001)
 const barrier=collisionBoxes([row(77,matrix(0,.4,0,.5,.8,.4))])
 const walk={i:0,points:[point(3,0)]}
 const traveller=point(-1,0)

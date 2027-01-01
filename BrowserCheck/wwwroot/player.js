@@ -19,7 +19,7 @@ import {campusLandmarks} from './school-places.js'
 import { enter } from './world.js'
 import {profiles} from './profiles.js'
 import {clearPortrait,portraitResponse} from './home-props.js'
-let leave, resource, files,panels,cameraProfiles,recovery
+let leave, resource, files,panels,cameraProfiles,recovery,preloadSchool
 const $ = (q) => document.querySelector(q)
 const view = $('#view'),
   bar = $('footer'),
@@ -369,7 +369,7 @@ function renderScene() {
       settings: {...schoolData,landmarks:landmarks[s.era?1:0]},
       cameraProfile: cameraProfiles?.[s.scene],
       definition: panels?.[s.scene],
-      schoolStore: files.school,photoStore: files.photos,saveProfile:files.save,recovery,
+      schoolStore: files.school,photoStore: files.photos,saveProfile:files.save,recovery,preloadSchool,
       prefs: Object.fromEntries(Object.entries(call('Options')).map(([k,v])=>[k.slice(10),v])),
       get: resource,
       call,
@@ -764,6 +764,7 @@ export async function launch(token,addons={}) {
       try{localStorage.setItem('preview.minimap',enabled?'on':'off')}catch{}
     }
   }
+  preloadSchool=addons.preloadSchool
   recovery=addons.installSaves?.({files,call,scene:()=>s?.scene,refresh:()=>guard(()=>start()),dialog})
   const toggle=$('#tools'),tools=$('#toolmenu')
   if(toggle){
