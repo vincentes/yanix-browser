@@ -113,8 +113,9 @@ def check(page, base, webkit):
 
     z = "Number(document.querySelector('canvas.world').dataset.position.split(',')[1])"
     x = z.replace("[1]", "[0]")
-    travel(0, -48, z + " < -1.62")
-    travel(48, 0, x + " < -1.9")
+    # Leave space for the turn as the bedroom camera follows the player.
+    travel(0, -48, z + " < -2.20")
+    travel(48, 0, "document.querySelector('.context[data-target=Exit]:not([hidden]):enabled')")
     for name in ("Exit", "BringItem"):
         tap("KeyE")
         page.wait_for_selector(f'.roomPanel[data-tag="{name}"][data-widgets]', timeout=23000)

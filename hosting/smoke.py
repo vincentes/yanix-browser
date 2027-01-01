@@ -162,15 +162,17 @@ def verify(base, school, restore=False):
             assert "MONDAY" in page.inner_text("#view")
             log('PASS direct quick start and room', canvas.get_attribute('data-triangles'), 'triangles')
             if school or restore:
-                def travel(key, axis, value):
+                def travel(key, condition):
                     page.keyboard.down(key)
                     try:
-                        page.wait_for_function("([i,v])=>Number(document.querySelector('canvas.world').dataset.position.split(',')[i])<v", arg=[axis, value])
+                        page.wait_for_function("() => " + condition)
                     finally:
                         page.keyboard.up(key)
                 page.wait_for_timeout(550)
-                travel("w", 1, -1.62)
-                travel("d", 0, -1.90)
+                # The bedroom camera turns as the player crosses the room.
+                # Clear the dresser, then walk until the door prompt is active.
+                travel("w", "Number(document.querySelector('canvas.world').dataset.position.split(',')[1]) < -2.20")
+                travel("d", "document.querySelector('.context[data-target=Exit]:not([hidden]):enabled')")
                 for tag in ("Exit","BringItem"):
                     page.keyboard.press("e")
                     page.wait_for_selector('.roomPanel[data-tag="'+tag+'"][data-widgets]', timeout=45000)
