@@ -1,13 +1,12 @@
-import {speechMotion} from './dialogue.js'
+import {speechMotion,speechBrightness} from './dialogue.js'
+import {expressionDetail} from './actor-expression.js'
 import * as T from './vendor/three.module.min.js'
 
 // Unity's legacy animation layers blend on top of the active locomotion.
 // Restore the underlying values before Three evaluates the next frame. This
 // also handles tracks left unchanged by the new clip or its current key.
 export function facialMotion(source,actor,bones,identity,speaker){
-  const jaw=speaker!=null?bones[actor.bones.findIndex(b=>b[1].endsWith('/jaw'))]:null
-  const savedJaw=jaw?.quaternion.clone()
-  const jawLayer=jaw&&{restore(){jaw.quaternion.copy(savedJaw)}}
+  const detail=speaker!=null?expressionDetail(source,actor,bones,speaker):null
   // StudentScript.LateUpdate moves the default brows out of the way of
   // the separate Amai and Miyuji meshes after the ordinary animation.
   const temples=identity?.temples?.map(({side,position,angles,scale})=>{
@@ -89,10 +88,11 @@ export function facialMotion(source,actor,bones,identity,speaker){
     }
   }
   function before(){
+    detail?.restore()
     for(let i=written.length-1;i>=0;i--)written[i].restore()
     written.length=0
   }
-  function after(dt){
+  function after(dt,elapsed=dt){
     clock+=dt
     layer(identity?.clip)
     if(state?.layers)for(const {clip,weight,time} of state.layers)layer(clip,weight,time)
@@ -108,21 +108,9 @@ export function facialMotion(source,actor,bones,identity,speaker){
         written.push(node)
       }
     }
-    if(jaw){
+    if(detail){
       const open=speechMotion(speaker)
-      if(open>.01){
-        // TalkingScript modifies the local Z angle after animation. Do
-        // not close an already-open animated mouth or carry a pose over
-        // to the next frame when speech is interrupted.
-        const low=40*Math.PI/180,high=55*Math.PI/180
-        const z=jaw.rotation.z
-        const goal=low+(high-low)*open
-        if(z<goal){
-          savedJaw.copy(jaw.quaternion)
-          jaw.rotation.z=goal
-          written.push(jawLayer)
-        }
-      }
+      detail.apply(elapsed,state,open,open>.01?speechBrightness(speaker):0)
     }
   }
   return {before,after,set(value){state=value}}

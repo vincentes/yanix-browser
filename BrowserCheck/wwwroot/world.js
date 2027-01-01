@@ -23,6 +23,7 @@ import {scenery,stream} from './scenery.js'
 import {worldOptics} from './world-optics.js'
 import {worldLighting} from './world-light.js'
 import {mobile} from './device.js'
+import {adaptiveQuality,qualityMode} from './adaptive-quality.js'
 import {sizeScreen,watchResolution} from './browser-screen.js'
 import {monitor,celEdges,roomLight} from './room.js'
 import {playerModel} from './actors.js'
@@ -93,6 +94,8 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   // Keep touch input and HUD at CSS coordinates. Limit only the 3D buffer
   // and its multisample attachments on devices with a primary touch screen.
   const handheld=mobile
+  const quality=adaptiveQuality({handheld,limited:navigator.deviceMemory>0&&navigator.deviceMemory<4,mode:qualityMode()})
+  prefs.reducedEffects=quality.reduced
   let renderer,started=false,loaded=false,graphicsLost=false,restoreTimer
   function recovery(message,reason,again){
     const box=element(host,'section','sceneRecovery')
@@ -156,6 +159,8 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     lookY=prefs.InvertAxisY?-1:1
     sensitivity=(prefs.Sensitivity||3)*.004/3
     rate=[0,30,60,120][prefs.FPSIndex]||0
+    prefs.reducedEffects=quality.reduced
+    quality.reset(1800)
     if(prefs.DisplayFPS&&!fps.isConnected)host.append(fps)
     else if(!prefs.DisplayFPS)fps.remove()
     lighting.settings()
@@ -176,8 +181,18 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
     const cap=handheld?Math.min(1.5,Math.sqrt(921600/(innerWidth*innerHeight))):1.5
-    sizeScreen(renderer,innerWidth,innerHeight,cap)
+    sizeScreen(renderer,innerWidth,innerHeight,cap,quality.scale)
+    canvas.dataset.quality=['full','balanced','light'][quality.level]
   }
+  function applyQuality(){
+    prefs.reducedEffects=quality.reduced
+    resize()
+    dirty=true
+  }
+  on(window,'graphicsmode',e=>{
+    quality.setMode(e.detail)
+    applyQuality()
+  })
   watchResolution(resize,abort.signal)
   on(window, 'resize', resize)
   resize()
@@ -1121,6 +1136,8 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
         sampleFrames=0
       }
     }
+    if(quality.sample(time-last,rate,started&&!paused()&&!contact?.freeze&&!shutter?.active&&!speaker&&!events?.active))
+      applyQuality()
     const unscaled = Math.max(0,Math.min(.1,(time-last)/1000))
     last = time
     rotate(unscaled)
@@ -1428,7 +1445,8 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     if(!loaded)status.textContent='Finishing loading…'
     dirty=true
     last=clockLast=performance.now()
-    resize()
+    quality.recover()
+    applyQuality()
     if(loaded)frame=requestAnimationFrame(safeDraw)
   })
   function safeDraw(t) {

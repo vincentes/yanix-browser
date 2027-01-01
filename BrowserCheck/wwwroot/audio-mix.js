@@ -182,7 +182,7 @@ export function createMixer(ctx,master,initial={}){
   const duck=ctx.createGain(),effectsDuck=ctx.createGain(),footDuck=ctx.createGain()
   const speechMeter=ctx.createAnalyser(),wave=new Float32Array(1024)
   speechMeter.fftSize=wave.length
-  let speechPeak=-1,lowered=false
+  let speechPeak=-1,lowered=false,deviceVoice
   dialogue.connect(speechMeter).connect(limiter)
   footDuck.connect(limiter)
   effects.connect(effectsDuck).connect(limiter)
@@ -205,7 +205,10 @@ export function createMixer(ctx,master,initial={}){
     // Duck only during a line, letting the space breathe between sentences
     // in a long recording. Use a short hold to avoid pumping on syllables.
     const now=ctx.currentTime
-    if(voices.size&&values('dialogue')>0){
+    // The browser exposes start and end events for a device voice, but
+    // its signal bypasses this analyser. Duck for the active turn.
+    if(deviceVoice)speechPeak=now
+    else if(voices.size&&values('dialogue')>0){
       speechMeter.getFloatTimeDomainData(wave)
       let power=0
       for(let i=0;i<wave.length;i+=4)power+=wave[i]*wave[i]
@@ -218,8 +221,10 @@ export function createMixer(ctx,master,initial={}){
     target(effectsDuck.gain,live?.79:1,now,live?.032:.32)
     target(footDuck.gain,live?.45:1,now,live?.025:.33)
   }
-  function speaking(id,on){
+  function speaking(id,on,device=false){
     if(voices.has(id)===on)return
+    if(on&&device)deviceVoice=id
+    else if(deviceVoice===id)deviceVoice=null
     if(on){voices.add(id);speechPeak=ctx.currentTime}
     else voices.delete(id)
     balance()

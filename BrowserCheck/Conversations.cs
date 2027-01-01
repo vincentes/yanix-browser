@@ -175,6 +175,7 @@ sealed partial class Player
                 }),
                 new("Maybe someone overheard us.",()=>End("They knew the exact words I used.","upset",-3)));
         if(m.Hurt)return Repair("That thing you said earlier really bothered me.");
+        if(ConcernOpening(c) is {} concern)return concern;
         if(m.Confided>0&&!m.CheckedIn&&!m.Betrayed&&m.Confided<SocialDay)return FollowUp();
         if(m.Plans&&m.LastTalk<SocialDay){
             return new("I saw the river from the bridge this morning.","happy",

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SMOKE = (
     ("locomotion",), ("routes", "flow", "player"), ("witnesses", "wall", "direct"),
     ("hearing", "floor"), ("bodies",), ("weaponmenu", "physics"), ("schoolphotos",),
-    ("schooltasks", "--all"),
+    ("schooltasks", "--all"), ("schoollife",),
 )
 
 

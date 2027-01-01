@@ -17,7 +17,7 @@ export function skybox(sides,source){
 }
 // Billboard positions derive from the source emission volume, rates, size
 // range and clip lifetime. Evaluate drift on the GPU to avoid per-frame uploads.
-export function blossom(source,emitter=source.data.title.petals){
+export function blossom(source,emitter=source.data.title.petals,breeze){
   const {size,duration,rate,box,origin,velocity}=emitter
   const count=Math.round(rate*(duration[0]+duration[1])/2)
   const vertices=new Float32Array(count*3)
@@ -38,8 +38,8 @@ export function blossom(source,emitter=source.data.title.petals){
   geometry.setAttribute('motion',new T.BufferAttribute(params,4))
   if(speed)geometry.setAttribute('velocity',new T.BufferAttribute(speed,3))
   const mat=new T.ShaderMaterial({
-    defines:{...(speed?{VELOCITY:1}:{}),...(emitter.travel?{TRAVEL:1}:{})},
-    uniforms:{...(emitter.travel?{travel:{value:new Float32Array(emitter.travel)}}:{}),clock:{value:0},height:{value:720},map:{value:source.texture(source.data.blossom,[1,1,0,0])}},
+    defines:{...(breeze?{CAMPUS_BREEZE:1}:{}),...(speed?{VELOCITY:1}:{}),...(emitter.travel?{TRAVEL:1}:{})},
+    uniforms:{...(breeze?{breeze:{value:breeze}}:{}),...(emitter.travel?{travel:{value:new Float32Array(emitter.travel)}}:{}),clock:{value:0},height:{value:720},map:{value:source.texture(source.data.blossom,[1,1,0,0])}},
     vertexShader:`
       attribute vec4 motion;
       #ifdef TRAVEL
@@ -49,6 +49,9 @@ export function blossom(source,emitter=source.data.title.petals){
         attribute vec3 velocity;
       #endif
       uniform float clock,height;
+      #ifdef CAMPUS_BREEZE
+        uniform vec4 breeze;
+      #endif
       varying float spin,fade;
       void main(){
         float t=mod(clock+motion.x,motion.y);
@@ -61,6 +64,9 @@ export function blossom(source,emitter=source.data.title.petals){
           float q=t/motion.y*32.;
           int j=min(31,int(q));
           p+=motion.y*mix(travel[j],travel[j+1],fract(q));
+        #endif
+        #ifdef CAMPUS_BREEZE
+          p.xz+=breeze.xy*(.27*t+.13*sin(t*2.+position.x));
         #endif
         vec4 mv=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*mv;

@@ -13,6 +13,7 @@ sealed partial class Player
         public float[]? Position;
         public bool Clocked;
         public int? Speaker;
+        public int? NextRecording;
         public SpokenText? Fill,Upcoming;
         public string? Effect;
     }
@@ -170,6 +171,13 @@ sealed partial class Player
                 line.Upcoming=TimedSpeaker(target,"EventSpeech","EventSpeaker","EventStudent",phase+1);
         }
         if(line==null)return;
+        // Queue only the next serialized take from this sequence. Silent
+        // timing clips and non-speech references have no recording number.
+        int turn=target?.Int("EventPhase")??-1;
+        if(target?.Read("EventClip") is object?[] takes&&
+           (uint)turn<takes.Length&&turn+1<takes.Length&&takes[turn]==source.Read("clip")&&
+           takes[turn+1] is Slot upcoming)
+            line.NextRecording=WarmRecording(upcoming);
         if(speaker!=null){
             line.Speaker=speaker.Int("StudentID");
             line.Anchor=speaker.Child("transform");
@@ -259,7 +267,7 @@ sealed partial class Player
             // scale into volume. Apply distance once in the spatializer
             // and retain deliberate mute or independent source fades.
             if(line.Meeting is Slot gate&&gain>0&&Math.Abs(gain-gate.Num("Scale"))<.001f)gain=1;
-            result.Add(new {channel,serial=line.Serial,id=line.Number,fill=line.Fill,upcoming=line.Upcoming,effect=line.Effect,time,clock=line.Clocked,
+            result.Add(new {channel,serial=line.Serial,id=line.Number,fill=line.Fill,upcoming=line.Upcoming,nextRecording=line.NextRecording,effect=line.Effect,time,clock=line.Clocked,
                 gain,pitch,pan=line.Pan,point,near=line.Near,far=line.Far,reach,facing,speaker=talking?.Int("StudentID")??line.Speaker,duration=line.Duration});
         }
         return JsonSerializer.Serialize(result);

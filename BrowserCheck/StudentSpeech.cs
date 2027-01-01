@@ -11,14 +11,55 @@ sealed partial class Player
 
     static bool Pronounceable(string? line)=>line is {Length:>0 and <=480}&&line.Any(char.IsLetter);
 
+    static int? WarmRecording(Slot? clip)=>clip!=null&&clip.Int("recording")>0&&clip.Num("length") is >0 and <=18?
+        clip.Int("recording"):null;
+
+    void PrepareReply(Slot track,string kind){
+        if(partner==null||!speechChannels.TryGetValue("subtitle",out var line))return;
+        var id=partner.Int("StudentID");
+        var classic=manager.Int("Eighties")!=0;
+        int? Hint(string field,int n)=>track.Read(field) is object?[] bank&&(uint)n<bank.Length?
+            WarmRecording(bank[n] as Slot):null;
+        if(kind=="ClubGreeting"){
+            line.NextRecording=Hint("ClubFarewellClips",partner.Int("Club"));
+            return;
+        }
+        var task="Task"+id+"Clips"+(classic?"Eighties":"");
+        if(kind=="Greeting"){
+            // A new task begins with TaskPhase 1 in both timelines.
+            if(taskManager.Read("TaskStatus") is object?[] status&&(uint)id<status.Length&&I(status[id])==0)
+                line.NextRecording=Hint(task,1);
+            return;
+        }
+        // Find the active task by serialized recording number. Do not
+        // guess a student's spoken text or speak a highlighted menu option.
+        if(line.Number<=0||!kind.StartsWith("Task",StringComparison.Ordinal))return;
+        bool Match(string key){
+            if(track.Read(key) is not object?[] turns)return false;
+            for(int i=0;i+1<turns.Length;i++)if(turns[i] is Slot spoken&&spoken.Int("recording")==line.Number){
+                line.NextRecording=WarmRecording(turns[i+1] as Slot);
+                return true;
+            }
+            return false;
+        }
+        if(Match(task)||!classic)return;
+        // Many 1989 students share a recording bank.
+        foreach(string field in track.Keys)
+            if(field.StartsWith("TaskGenericEighties",StringComparison.Ordinal)&&
+               field.Contains("Clips",StringComparison.Ordinal)&&Match(field))return;
+    }
+
     void CaptionChanged(string method,Slot caption,int type,int serial){
-        if(serial!=nextLine)return; // The controller already chose a recording.
         bool persona=method=="PersonaSubtitleScript.UpdateLabel";
         var track=persona?caption.Read("Subtitle") as Slot:caption;
         if(track==null||track!=dialogueSubtitle||track.Child("Label").Read("text") is not string text)return;
         speechKinds??=module.GetType("SubtitleType").Fields.Where(f=>f.HasConstant)
             .ToDictionary(f=>I(f.Constant),f=>f.Name);
         string kind=persona?"Persona":speechKinds.GetValueOrDefault(type,"");
+        if(serial!=nextLine){
+            if(!persona)PrepareReply(track,kind);
+            return; // The controller already chose a recording.
+        }
         if(kind is "" or "InfoNotice" or "Dying")return;
         if(kind=="Custom"&&RecordedNote(track,serial))return;
         // Custom, TaskInquiry and SendToLocker are shared by both sides.
@@ -45,6 +86,7 @@ sealed partial class Player
             _=>"normal"
         };
         SayText(player?null:who,text,mood,cue:kind);
+        if(serial!=nextLine)PrepareReply(track,kind);
     }
 
     partial void ClassicMeetingSpeech(Slot meeting,Slot? speaker,string text,float seconds,float elapsed){

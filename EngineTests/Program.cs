@@ -54,7 +54,7 @@ var startRoute=args.Contains("--classic")?new[]{"Right","A","A","A","A","Y","A",
 // X skips only the prologue cutscene, leaving 1989 in Saturday's tutorial.
 // Use the Monday calendar for checks that require a regular social wheel.
 if(args.Contains("--classic")&&!args.Contains("tutorial")&&
-   args.FirstOrDefault() is "schooltasks" or "schooltalk" or "schoolfavor" or "studentvoice" or "smalltalk" or "clubpractice")
+   args.FirstOrDefault() is "schooltasks" or "schooltalk" or "schoolfavor" or "studentvoice" or "smalltalk" or "clubpractice" or "schoollife")
     startRoute=[..startRoute[..^2],"Y","A","","X","A"];
 foreach(string k in startRoute){
     Step(k,2);
@@ -176,6 +176,7 @@ if(args.FirstOrDefault()=="authority"){player.TestAuthority(args);return;}
 if(args.FirstOrDefault()=="witnesses"){player.TestCampusWitnesses(args);return;}
 if(args.FirstOrDefault()=="report"){player.TestFacultyReport(args);return;}
 if(args.FirstOrDefault()=="zones"){player.TestRestrictedRooms(args);return;}
+if(args.FirstOrDefault()=="schoollife"){player.TestSchoolLife(args);return;}
 if(args.FirstOrDefault()=="reactions"){player.TestReactions(args);return;}
 if(args.FirstOrDefault()=="schoolevents"){player.SchoolEventTest(args);return;}
 if(args.FirstOrDefault()=="notes"){player.SchoolNoteTest(args);return;}

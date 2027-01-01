@@ -88,7 +88,8 @@ sealed partial class Player
                 Add(student.Read("SadFaceAnim") as string);
                 Add("scaredFace_00");
             }else Add(student.Read("ShyAnim") as string);
-            if(eyes!=null||layers!=null)result.Add(new{id=p.Id,eyes,layers});
+            var gaze=p.Attention.Looking?p.Attention.Gaze:null;
+            if(eyes!=null||layers!=null||gaze!=null)result.Add(new{id=p.Id,eyes,layers,gaze});
         }
         return result;
     }

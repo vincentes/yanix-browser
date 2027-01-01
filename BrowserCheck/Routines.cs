@@ -18,6 +18,8 @@ sealed partial class Player
     sealed class Resident
     {
         public required Slot Script,Transform;
+        public StudentAttention Attention=new();
+        public Stride Stride;
         public required Assignment[] Plan;
         public int Id,Phase,Next,Waypoint,Pose,Leader;
         public float Yaw,Speed,Wait,SteerTimer;
@@ -253,9 +255,12 @@ sealed partial class Player
         }
         bool running=job.Track&&p.Waypoint>=3||following && Vector3.DistanceSquared(p.Position,people[p.Leader].Position)>12;
         float speed=running?2.8f:p.Speed;
+        if(!running&&p.Attention.Hesitate>0)speed*=.56f;
         p.Pose=job.Pool&&p.Waypoint>0?9:running?2:1;
         if(job.Action=="BakeSale"&&p.Script.Int("BakeSalePhase")==1)p.Pose=34;
+        int corner=p.Next;
         WalkPath(p,dt,speed);
+        if(p.Pose==1&&p.Next==corner&&p.Current.Place!="Follow"&&!job.Sport)SampleStride(p,dt);
         if(p.Pose==1){DeskWalk(p,dt);SleuthWalk(p,dt);}
     }
     // Return the time left at the last node for a scripted approach.
@@ -307,7 +312,7 @@ sealed partial class Player
         if(travel>budget)move*=MathF.Sqrt(budget/travel);
         var at=p.FrameStart+move;
         at.Y=p.Position.Y;
-        if(nav!.CanWalk(p.Position,at,exact:true)&&nav.CanWalk(at,p.Path[p.Next],exact:true))
+        if(KeepsPlayerClear(p,at)&&nav!.CanWalk(p.Position,at,exact:true)&&nav.CanWalk(at,p.Path[p.Next],exact:true))
             p.Position=at;
     }
     void Separate(float dt)
@@ -335,6 +340,7 @@ sealed partial class Player
         var hour=items["ClockScript"].Num("HourTime");
         float dt=Math.Clamp(elapsed,0,.2f);
         if(partner!=null&&conversation!=null&&DialogueMode()=="Social"){
+            PauseAttention();
             // Keep ambient routes moving without advancing scripted events,
             // perception or the school clock while the player reads.
             foreach(var p in order){
@@ -357,14 +363,17 @@ sealed partial class Player
         BeginObservation(dt);
         foreach(var p in order){
             p.FrameStart=p.Position;
+            p.Stride=default;
             TickResident(p,dt,hour);
         }
         AdvanceAugmented(dt);
         AdvancePocket(dt);
         AdvanceRoofAlarm(dt);
+        SteerCrowd();
         Separate(dt);
         var result=CrowdPositions();
         TickGroups(dt);
+        TickAttention(dt);
         return result;
     }
     float[] CrowdPositions(){

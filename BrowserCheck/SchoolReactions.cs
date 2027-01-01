@@ -29,6 +29,8 @@ sealed partial class Player
         playerRunning=playerAiming=false;playerStance=playerCameraTarget=0;
         fallenStudents.Clear();
         ResetStruggles(restore);
+        PrepareEntrances();
+        RestoreAttention();
         if(restore){
             liveAttack=null;
             foreach(var p in order)if(p.Finished)RegisterEvidence(p);
@@ -317,7 +319,9 @@ sealed partial class Player
             if(p.Finished||BindCounter(p))return true;
             int witnesses=police.Int("Witnesses");
             ContactSight(p,distance);
+            bool alerted=s.Int("Alarmed")!=0;
             Run("StudentScript","UpdateVision",s);
+            if(!alerted&&s.Int("Alarmed")!=0)RememberSighting(p);
             if(s.Num("Alarm")<0)s["Alarm"]=0f;
             if(s.Int("WitnessedMurder")!=0)Run("StudentScript","UpdateWitnessedMurder",s);
             else if(s.Int("Alarmed")!=0)Run("StudentScript","UpdateAlarmed",s);

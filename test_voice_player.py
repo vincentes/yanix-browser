@@ -203,7 +203,45 @@ def check(page):
           check(tries===5,'Cancelled or permanent voice failures caused duplicate requests')
           current=[]
           await frame()
-          return "PASS dialogue range, retry, seek, pause, cache, local voices, speaking order, jaw motion, interruption and cold timed turns"
+          const bus=ctx.createGain()
+          bus.connect(master)
+          localVoices(false)
+          const hits=[]
+          installDialogue(async key=>{
+            hits.push(key)
+            if(hits.length===1||key==='voice/26')return new Response(null,{status:503})
+            return new Response(data)
+          },()=>current,()=>({ctx,master:bus}))
+          const recorded={...line,point:null,channel:'subtitle',serial:16,time:0,
+            clock:false,id:24,nextRecording:25,speaker:13}
+          current=[recorded]
+          await frame()
+          await until(()=>voices.get('subtitle')?.source)
+          await frame()
+          await until(()=>cache.has(25))
+          check(voices.size===1&&hits.join(',')==='voice/24,voice/24,voice/25',
+            'Failed original was lost, or its successor played early')
+          current=[{...recorded,id:25,nextRecording:null,serial:17}]
+          await frame()
+          await until(()=>voices.get('subtitle')?.source)
+          check(hits.length===3,'Preloaded recording was downloaded twice')
+          current=[{...recorded,id:26,nextRecording:null,serial:18}]
+          await frame()
+          await until(()=>voices.get('subtitle')?.retry)
+          current=[]
+          await frame()
+          await new Promise(r=>setTimeout(r,230))
+          check(hits.length===4,'Cancelled recording was retried')
+          for(const rate of [24000,44100,48000]){
+            const b=ctx.createBuffer(1,rate*.6,rate)
+            const a=b.getChannelData(0)
+            for(let i=0;i<a.length;i++)
+              a[i]=(i>=rate*.4?.0001:.1)*Math.sin(Math.PI*2*(i<rate*.2?240:6000)*i/rate)
+            const env=envelope(b)
+            check(env===envelope(b)&&env.brightness[15]<.1&&env.brightness[35]>.65&&
+              env.brightness[59]<.06&&env.curve[15]>.5,'Unstable speech shapes at '+rate+' Hz')
+          }
+          return "PASS dialogue range, seek, pause, cache, speaking order, jaw motion, brightness, cancellation, original retries and preloading"
         }finally{await ctx.close()}
       }
       document.querySelector('button').onclick=()=>{window.testResult=exercise()}

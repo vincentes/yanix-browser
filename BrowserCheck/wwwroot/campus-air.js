@@ -2,12 +2,16 @@ import * as T from './vendor/three.module.min.js'
 import {blossom} from './title-effects.js'
 import {schoolDisplay} from './school-display.js'
 import {meadow} from './grass.js'
+import {schoolWeather} from './school-weather.js'
+import {windowLight} from './window-light.js'
 
 // The school scene is mirrored on Z. Keep positions here in the original
 // local space, including the pivot of the player-following cloud sphere.
 export function campusAir(campus,canvas,prefs){
   const {data,source,root}=campus
-  const clouds=new Map(),petals=[],grass=meadow(source,prefs)
+  const weather=campus.weather=schoolWeather(data.boxes,prefs)
+  const dress=windowLight(weather)
+  const clouds=new Map(),petals=[],grass=meadow(source,prefs,weather.wind)
   const display=campus.display=schoolDisplay(campus,prefs,canvas)
   let time=0
   const spin=new T.Matrix4(),offset=new T.Matrix4()
@@ -16,7 +20,7 @@ export function campusAir(campus,canvas,prefs){
   function add(group){
     if(!petals.length&&data.blossom>=0&&source.images[data.blossom]){
       for(const settings of data.petals){
-        const mesh=blossom(source,settings)
+        const mesh=blossom(source,settings,weather.wind)
         const n=mesh.geometry.attributes.position.count
         const [x,y,z]=settings.origin
         const radius=Math.hypot(...settings.box)*.5+settings.duration[1]*1.3
@@ -28,6 +32,7 @@ export function campusAir(campus,canvas,prefs){
       }
     }
     for(const mesh of group.children){
+      dress(mesh.material)
       display.add(mesh)
       if(mesh.material?.userData.sky){
         if(mesh.matrixAutoUpdate)mesh.updateMatrix()
@@ -47,6 +52,7 @@ export function campusAir(campus,canvas,prefs){
   }
   function update(position,dt,cinema){
     time+=dt
+    weather.advance(dt)
     display.update(position)
     const {x,z}=position
     const distance=prefs.DrawDistance||350
@@ -86,6 +92,7 @@ export function campusAir(campus,canvas,prefs){
     clouds.clear()
     grass.dispose()
     display.dispose()
+    weather.dispose()
   }
   return {add,remove,update,dispose}
 }

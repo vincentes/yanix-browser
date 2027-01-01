@@ -12,17 +12,20 @@ def check(browser):
         name = route.request.url.rsplit("/", 1)[-1]
         if not name:
             route.fulfill(body="<title>Audio test</title>", content_type="text/html")
-        elif name in ("audio-space.js", "audio-mix.js", "audio-library.js"):
+        elif name in ("audio-space.js", "audio-mix.js", "audio-library.js",
+                      "audio-environment.js", "audio-life.js"):
             route.fulfill(body=(SOURCE/name).read_text(), content_type="text/javascript")
         else:
             route.abort()
 
     page.route("**/*", local)
     page.goto("http://localhost/")
+    page.mouse.click(1, 1)
     result = page.evaluate("""async()=>{
       const {createMixer,relative,falloff}=await import("./audio-mix.js")
       const {acousticSpace}=await import("./audio-space.js")
-      const {takeSelector}=await import("./audio-library.js")
+      const {createEnvironment}=await import("./audio-environment.js")
+      const {takeSelector,soundLibrary}=await import("./audio-library.js")
       const assert=(check,label)=>{if(!check)throw Error(label)}
       const ear={x:0,y:1.5,z:0},feet={x:0,y:0,z:0}
       const door={x:0,y:1.5,z:2,w:4,d:.1,a:1,b:0,dy:1.5,r:4.4,
@@ -107,6 +110,7 @@ def check(browser):
       assert(loop.trace.cut<2000,"Door not closed")
       const check=dynamic.suspend(.05)
       const check2=dynamic.suspend(.10)
+      m.speaking("device",true,true)
       const rendered=dynamic.startRendering()
       await check
       door.acousticDoor.aperture=1
@@ -118,7 +122,48 @@ def check(browser):
       await dynamic.resume()
       await rendered
       assert(cleared,"Stationary sound ignored opening door")
+      refresh()
+      assert(m.stats.ducking,"External device speech lost ducking mid-line")
+      m.speaking("device",false)
+      assert(!m.stats.ducking,"Device speech left the environment ducked")
       m.leave()
+      let reads=0
+      const library=soundLibrary(key=>{
+        if(key==='acoustics')return Promise.resolve(new Response('{"clips":{"UI_Paper":[12,0.3]}}'))
+        if(!reads++)throw Error('Dropped effect request')
+        return Promise.resolve(new Response('paper'))
+      })
+      const fake={decodeAudioData:async()=>dynamic.createBuffer(1,4096,hz)}
+      await library.ready
+      assert(!await library.seek(fake,'UI_Paper'),'Unexpected effect')
+      assert(!await library.seek(fake,'UI_Paper')&&reads===1,'No effect retry cooldown')
+      await new Promise(resolve=>setTimeout(resolve,850))
+      const copies=await Promise.all([library.seek(fake,'UI_Paper'),library.seek(fake,'UI_Paper')])
+      assert(copies[0]?.buffer&&copies[1]===copies[0]&&reads===2,'Interrupted effect never recovered')
+      // The crowd loop doubles as a short, separate whisper. Exercise
+      // AudioBufferSourceNode excerpt timing without sending audio to speakers.
+      const real=new AudioContext()
+      try{
+        await real.resume()
+        const mutedBus=real.createGain()
+        mutedBus.gain.value=0
+        mutedBus.connect(real.destination)
+        const live=createMixer(real,mutedBus,{headphones:false})
+        const sample={buffer:real.createBuffer(1,real.sampleRate*6,real.sampleRate),trim:1,start:0}
+        const bank={has:name=>name==='Walla',resident:()=>sample,seek:async()=>sample}
+        const stage=createEnvironment('SchoolScene',false,{}, {boxes:[],doors:[]},{ctx:real,mixer:live},bank)
+        const whisper=x=>stage.controller({name:'StudentWhisper',point:[x,1.45,1]})
+        stage.frame(feet,0,0,0,true,7,1,[])
+        whisper(1)
+        stage.frame(feet,0,0,0,false,7,1,[])
+        whisper(15)
+        assert(!stage.preview().active,'Paused or distant whisper played')
+        whisper(1)
+        assert(stage.preview().active===1&&live.stats.nodes===1,'Nearby whisper was lost')
+        await new Promise(resolve=>setTimeout(resolve,1500))
+        assert(!stage.preview().active&&!live.stats.nodes,'Whisper kept playing the full crowd recording')
+        stage.dispose()
+      }finally{await real.close()}
       const values={right,left,open,closed,indoor,muted,close,phones}
       return values
     }""")
@@ -130,7 +175,7 @@ def check(browser):
     assert result['closed'][3]/result['closed'][0] < .6*result['open'][3]/result['open'][0]
     assert result['indoor'][2] > result['open'][2]*2 and result['indoor'][2] > .000001
     assert max(result['muted']) < .00006
-    print("PASS stereo, headphones, voice directivity, distance, moving doors, spectral loss, tail, bus isolation and cleanup")
+    print("PASS stereo, headphones, directivity, distance, doors, spectral loss, bus isolation, effect recovery and whispers")
 
 
 if __name__ == "__main__":

@@ -59,7 +59,7 @@ function project(c,p,radius){
 // DynamicBone runs after the clip mixer. Work in the original left-handed
 // scene coordinates, before the view's z reflection, so gravity, collisions
 // and the direction of turns all agree with the serialized rig.
-function advance(chain,dt){
+function advance(chain,dt,breeze,exposure){
   const {particles,settings,walls}=chain
   const {inertia,damping,stiffness,elasticity,rate,cloth}=settings
   const owner=chain.owner.matrix
@@ -97,6 +97,13 @@ function advance(chain,dt){
     point.copy(chain.localGravity).applyQuaternion(q)
     axis.copy(force).normalize()
     force.addScaledVector(axis,-Math.max(0,point.dot(axis))).multiplyScalar(scale)
+  }
+  // Wind is an input to the fixed-step solver. Stiffness, collisions
+  // and the original garment limits still constrain the resulting pose.
+  if(exposure>0){
+    const push=exposure*(cloth?.00017:.0014)*scale
+    force.x+=breeze.x*push
+    force.z+=breeze.y*push
   }
   chain.clock+=dt
   const ticks=rate>0?Math.floor(chain.clock*rate+1e-7):1
@@ -210,9 +217,14 @@ export function actorDynamics(root,meshes,sources){
       item.rotation.copy(item.joint.quaternion)
     }
     for(const item of tree)updateFrame(item)
+    let owner=root
+    while(owner.parent)owner=owner.parent
+    const weather=owner.userData.weather
+    const {x,y,z}=root.position
+    const exposure=weather?.sky.z?1-weather.cover(x,y,z):0
     for(const chain of chains){
       if(options.squared>chain.settings.distance**2)chain.active=false
-      else advance(chain,dt)
+      else advance(chain,dt,weather?.wind,exposure)
     }
     applied=true
   }

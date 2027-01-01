@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js'
+import {fieldSampling} from './school-weather.js'
 
 // Only the 3D camera passes through the lens. HUD labels, photograph borders,
 // and the controls remain in the original NGUI canvases at display resolution.
@@ -103,8 +104,71 @@ const smoothOcclusion=`
   }
 `
 
+// Trace a short, rough reflection only on indoor floor planes. The
+// existing colour and depth buffers include the current character poses.
+// No mirrored camera, extra scene draw or history texture is required.
+const reflections=`
+  uniform mat4 eyeToWorld;
+  uniform float reflectionWeight;
+  ${fieldSampling}
+  vec2 projected(vec3 p){
+    return .5+.5*(p.xy/(-p.z*fovScale)-principal);
+  }
+  vec3 reflectedFloor(vec3 color,float z){
+    vec3 p=positionAt(v,z);
+    vec3 world=(eyeToWorld*vec4(p,1.)).xyz;
+    float height=abs(mod(world.y+2.,4.)-2.);
+    float slope=fwidth(world.y);
+    if(z>12.||height>.042||slope>.018)return color;
+    vec3 ray=normalize(mat3(eyeToWorld)*p);
+    if(ray.y>-.08||ray.y<-.96)return color;
+    float cover=roomAt(world*vec3(1.,1.,-1.)).r;
+    if(cover<.1)return color;
+    float grazing=1.+ray.y;
+    ray.y=-ray.y;
+    ray=ray*mat3(eyeToWorld);
+    float start=.04;
+    for(int i=0;i<10;i++){
+      float k=float(i);
+      float end=.13+k*(.1+.036*k);
+      vec3 samplePos=p+end*ray;
+      if(samplePos.z>-.1)break;
+      vec2 q=projected(samplePos);
+      if(max(abs(q.x-.5),abs(q.y-.5))>.495)break;
+      float gap=-samplePos.z-depthAt(q);
+      if(gap>=0.){
+        // Occluders between the eye and the floor must never get
+        // stretched across the floor at a depth discontinuity.
+        if(gap>.21+end-start)break;
+        for(int j=0;j<3;j++){
+          float mid=.5*(start+end);
+          vec3 test=p+mid*ray;
+          if(-test.z>depthAt(projected(test)))end=mid;
+          else start=mid;
+        }
+        samplePos=p+end*ray;
+        q=projected(samplePos);
+        float agreement=1.-smoothstep(.09,.28,abs(samplePos.z+depthAt(q)));
+        vec2 radius=pixel*(1.45+end*1.36);
+        vec3 bounce=texture2D(image,q).rgb*.4+
+          .15*(texture2D(image,q+radius).rgb+texture2D(image,q-radius).rgb+
+          texture2D(image,q+vec2(radius.x,-radius.y)).rgb+texture2D(image,q+vec2(-radius.x,radius.y)).rgb);
+        float strength=(.054+.14*grazing*grazing)*cover*agreement*reflectionWeight;
+        strength*=1.-smoothstep(.44,.5,max(abs(q.x-.5),abs(q.y-.5)));
+        strength*=(1.-smoothstep(1.8,3.9,end))*(1.-smoothstep(7.,12.,z));
+        return mix(color,bounce,strength);
+      }
+      start=end;
+    }
+    return color;
+  }
+`
+
 const composite=depthShader+`
   uniform sampler2D image,glow,wide,visionMask,visionBlur,shade;
+  #ifdef SCHOOL_REFLECTION
+    ${reflections}
+  #endif
   uniform vec2 vision;
   uniform bool friday;
   uniform vec4 optics;  // focus, CoC coefficient, vignette, bloom
@@ -170,6 +234,9 @@ const composite=depthShader+`
       }
       rgb=mix(sharp,rgb/weight,amount);
     }
+    #ifdef SCHOOL_REFLECTION
+      if(reflectionWeight>.001)rgb=reflectedFloor(rgb,z);
+    #endif
     if(ao.x>0.&&z<26.){
       vec2 sampleAO=texture2D(shade,v).rg;
       rgb*=mix(sampleAO.x,1.,smoothstep(.01,.045,abs(sampleAO.y-depthKey(z))));
@@ -239,7 +306,7 @@ function material(fragmentShader,uniforms){
   return new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,depthTest:false,depthWrite:false})
 }
 export function worldOptics(renderer,world,camera,prefs,profile,{school,home,town,night,handheld}){
-  const sampleCount=()=>handheld||prefs.DisablePostAliasing?0:Math.min(4,renderer.capabilities.maxSamples)
+  const sampleCount=()=>handheld||prefs.reducedEffects||prefs.DisablePostAliasing?0:Math.min(4,renderer.capabilities.maxSamples)
   const size=new T.Vector2()
   const hdr=renderer.extensions.has('EXT_color_buffer_float')
   const type=hdr?T.HalfFloatType:T.UnsignedByteType
@@ -261,6 +328,13 @@ export function worldOptics(renderer,world,camera,prefs,profile,{school,home,tow
     optics:{value:new T.Vector4()},grade:{value:new T.Vector4()},ao:{value:new T.Vector2()}
   }
   const combine=material(composite,uniforms)
+  // Hybrid laptops may expose a fine default pointer and a touch screen.
+  if(school&&!handheld&&!(globalThis.navigator?.maxTouchPoints>0)){
+    combine.defines.SCHOOL_REFLECTION=1
+    uniforms.eyeToWorld={value:camera.matrixWorld}
+    uniforms.reflectionWeight={value:0}
+    uniforms.roomField={value:null}
+  }
   const estimate=material(obscurance,{...uniforms,samples:{value:10}})
   const soften=material(smoothOcclusion,{image:{value:null},stepUV:{value:new T.Vector2()}})
   const screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
@@ -284,7 +358,7 @@ export function worldOptics(renderer,world,camera,prefs,profile,{school,home,tow
     const scale=occlusion.downsampling===0?1:.5
     const w=Math.max(1,Math.floor(width*scale)),h=Math.max(1,Math.floor(height*scale))
     for(const target of masks)target.setSize(w,h)
-    estimate.uniforms.samples.value=T.MathUtils.clamp(occlusion.sampleCount??10,1,16)
+    estimate.uniforms.samples.value=T.MathUtils.clamp(occlusion.sampleCount??10,1,prefs.reducedEffects?5:16)
     mesh.material=estimate
     renderer.setRenderTarget(masks[0])
     renderer.render(layer,screen)
@@ -354,7 +428,14 @@ export function worldOptics(renderer,world,camera,prefs,profile,{school,home,tow
       u.principal.value.set(camera.projectionMatrix.elements[8],camera.projectionMatrix.elements[9])
       u.friday.value=friday
       const live=school&&!friday
-      const moving=live&&prefs.MotionBlur&&motion?.shutterAngle>0
+      if(u.reflectionWeight){
+        const weather=world.userData.weather
+        const eye=camera.position
+        u.roomField.value=weather?.uniforms.roomField.value??null
+        u.reflectionWeight.value=live&&weather&&!prefs.reducedEffects?
+          weather.cover(eye.x,eye.y,-eye.z):0
+      }
+      const moving=live&&!prefs.reducedEffects&&prefs.MotionBlur&&motion?.shutterAngle>0
       // Never smear across a teleport, a cut, or a newly enabled effect.
       const continuous=moving&&history&&camera.position.distanceToSquared(lastEye)<.8&&
         Math.abs(camera.quaternion.dot(lastTurn))>.965

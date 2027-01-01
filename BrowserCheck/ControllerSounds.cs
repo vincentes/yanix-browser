@@ -7,6 +7,13 @@ sealed partial class Player
     sealed record ControllerSound(string name,float gain,float pitch,float[]? point);
     readonly List<ControllerSound> effectsToPlay=[];
 
+    // An overheard exchange is a brief spatial murmur. Keep it off the
+    // subtitle channel so it never interrupts an actual conversation.
+    void QueueWhisper(System.Numerics.Vector3 point){
+        if(effectsToPlay.Count>=16)return;
+        effectsToPlay.Add(new("StudentWhisper",1,1,[point.X,point.Y+1.45f,point.Z]));
+    }
+
     void BindControllerSounds(){
         effectsToPlay.Clear();
         if(!data.TryGetProperty("soundControls",out var controls)||

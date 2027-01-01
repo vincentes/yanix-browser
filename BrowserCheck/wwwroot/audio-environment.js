@@ -1,5 +1,5 @@
 import {acousticSpace,clamp,distance,floorMap} from './audio-space.js'
-import {crowdVoices,heartMonitor} from './audio-life.js'
+import {crowdVoices,heartMonitor,classroomSounds} from './audio-life.js'
 import {footName,takeSelector} from './audio-library.js'
 
 const vary=(low,high)=>low+Math.random()*(high-low)
@@ -20,6 +20,7 @@ export function createEnvironment(scene,night,layout,shape,graph,bank){
   let closed=false,paused=false,lastCheck=-10,feet,head,lastBell,falling=0,walking=0
   let footBudget=0,quietFootsteps=0,groups=0,beats=0,beating=false
   const crowd=crowdVoices(loop),pulse=heartMonitor(one)
+  const classroom=classroomSounds(loop,one)
   const records=Object.create(null)
 
   // Fade the environment separately from dialogue and menu prompts. Never
@@ -57,7 +58,14 @@ export function createEnvironment(scene,night,layout,shape,graph,bank){
       for(const [key,line] of loops)if(line===record)loops.delete(key)
     }
     shots.add(record)
-    source.start(at,loop?vary(0,sample.buffer.duration):sample.start)
+    if(options.excerpt&&!loop){
+      const length=Math.min(sample.buffer.duration,options.excerpt*rate)
+      const from=vary(0,sample.buffer.duration-length)
+      const end=at+length/rate
+      level.gain.setValueAtTime(gain*sample.trim,Math.max(at+attack,end-Math.min(.19,(end-at)*.36)))
+      level.gain.linearRampToValueAtTime(0,end)
+      source.start(at,from,length)
+    }else source.start(at,loop?vary(0,sample.buffer.duration):sample.start)
     return record
   }
   function one(name,options={}){
@@ -128,7 +136,10 @@ export function createEnvironment(scene,night,layout,shape,graph,bank){
     const t=ctx.currentTime
     air.frequency.setTargetAtTime(home?360:room.covered?495:street?900:780,t,.45)
     bed.gain.setTargetAtTime(airLevel*quiet,t,.3)
-    if(school)groups=crowd(people,feet,quiet)
+    if(school){
+      groups=crowd(people,feet,quiet,hour,mood)
+      classroom(people,feet,hour,t,paused)
+    }
     loop('wind','Wind',quiet*outside*(street?.107:.066),{rate:.87})
     loop('birds','Birdsong Nature',calm*quiet*outside*(school?.063:.048))
     for(const spot of spots){
@@ -210,6 +221,12 @@ export function createEnvironment(scene,night,layout,shape,graph,bank){
   const objects=Object.create(null)
   function controller({name,gain,pitch,point}){
     const at=point?place(point):null
+    if(name==='StudentWhisper'){
+      if(!at||!head||paused||distance(head,at)>8)return
+      one('Walla',{bus:'ambience',point:at,gain:.093,excerpt:vary(.72,1.18),
+        attack:.11,rate:vary(.91,1.07),near:2,far:8,lowpass:3400,send:.35})
+      return
+    }
     const level=name.startsWith('UI_')?.195:at?.44:.33
     if(one(name,{point:at,gain:level*clamp(gain,0,1.5),rate:clamp(pitch,.4,2),near:2.3,far:14,
       priority:true,send:.65})){

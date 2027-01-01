@@ -1,28 +1,55 @@
 import {createMixer,defaults} from './audio-mix.js'
 import {soundLibrary} from './audio-library.js'
 import {createEnvironment} from './audio-environment.js'
+import {deviceReader} from './device-speech.js'
 
 // Voices, room returns, menu sounds and Foley all share one device and mute.
-let ctx,master,noise,mixer,bank,catalog,scene,night,layout,stage,latest
+let ctx,master,noise,mixer,bank,catalog,scene,night,layout,stage,latest,reader,removeVoiceOptions
 const levels={...defaults}
+function speechVolume(){reader?.adjust(muted?0:volume*levels.dialogue/10000)}
 export function voiceOptions(available,changed,cloud=false){
+  removeVoiceOptions?.()
   const mix=document.querySelector('#soundMix')
-  if(!available||!mix){changed(false);return}
+  if(!mix){changed(false);return}
+  reader=available?undefined:deviceReader()
+  if(!available&&!reader){changed(false);return}
+  speechVolume()
   const label=document.createElement('label'),select=document.createElement('select')
   label.className='voiceMode'
   select.setAttribute('aria-label','Student voices')
-  select.add(new Option(cloud?'Original and generated voices':'Original and local voices','all'))
+  select.add(new Option(reader?'Use device for gaps':cloud?'Original and generated voices':'Original and local voices','all'))
   select.add(new Option('Original recordings only','original'))
   try{if(localStorage.getItem('preview.studentVoices')==='original')select.value='original'}catch{}
   select.onkeydown=e=>e.stopPropagation()
   select.onchange=()=>{
-    changed(select.value==='all')
+    changed(select.value==='all',reader)
     try{localStorage.setItem('preview.studentVoices',select.value)}catch{}
   }
-  changed(select.value==='all')
   label.append('Students',select)
-  label.title=cloud?'Missing recordings can use ElevenLabs. Those lines are sent to ElevenLabs when a key is configured.':'Missing recordings use speech generated on this device.'
-  mix.insertBefore(label,mix.querySelector('button'))
+  label.title=reader?'Hear original recordings first. For missing lines, use English voices installed on this device.':
+    cloud?'Missing recordings can use ElevenLabs. Those lines are sent to ElevenLabs when a key is configured.':'Missing recordings use speech generated on this device.'
+  function refresh(){
+    const ready=available||reader?.refresh()
+    if(!ready)label.remove()
+    else if(!label.isConnected)mix.insertBefore(label,mix.querySelector('button'))
+    changed(!!ready&&select.value==='all',reader)
+  }
+  const detach=reader?.onChange(refresh)
+  refresh()
+  // On some phones the voice list is populated on first interaction
+  // without a voiceschanged event.
+  if(reader&&!label.isConnected){
+    window.addEventListener('pointerup',refresh,{once:true})
+    window.addEventListener('keydown',refresh,{once:true})
+  }
+  removeVoiceOptions=()=>{
+    window.removeEventListener('pointerup',refresh)
+    window.removeEventListener('keydown',refresh)
+    detach?.()
+    reader?.cancel()
+    reader=removeVoiceOptions=undefined
+    label.remove()
+  }
 }
 
 export function soundGraph(){return ctx?{ctx,master,mixer,bank,stage,controller}:null}
@@ -45,6 +72,7 @@ function activate(){
   if(latest)stage.frame(...latest)
 }
 export function environment(next,afterDark,geometry){
+  reader?.cancel()
   stage?.dispose()
   latest=stage=null
   scene=next
@@ -107,6 +135,7 @@ export function installSound(get) {
     toggle.setAttribute('aria-pressed', String(!muted))
     slider.value = muted ? 0 : volume
     mixer?.adjust(levels)
+    speechVolume()
     try { localStorage.setItem('preview.sound', JSON.stringify({volume,muted,mix:levels})) } catch {}
   }
   const mix=document.querySelector('#soundMix')
@@ -172,10 +201,12 @@ export function installSound(get) {
     }
   }, true)
   document.addEventListener('visibilitychange', () => {
+    if(document.hidden)reader?.cancel()
     if (!ctx) return
     if (document.hidden) ctx.suspend().catch(() => {})
     else unlock()
   })
+  window.addEventListener('pagehide',()=>reader?.cancel())
 }
 
 // A short filtered noise burst gives each impact texture. A pitch sweep adds

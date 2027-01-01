@@ -5,7 +5,7 @@ import * as T from './vendor/three.module.min.js'
 // Buckets provide stable LOD and allow whole patches to leave the frustum.
 const tile=8,density=48
 const srgb=rgb=>new T.Color().setRGB(...rgb,T.SRGBColorSpace)
-function grassSurface(settings,source){
+function grassSurface(settings,source,breeze){
   const {colors,wind,lod,maps}=settings
   const noise=maps?.wind>=0?source.texture(maps.wind,[1,1,0,0])?.clone():null
   if(noise){noise.colorSpace=T.NoColorSpace;noise.needsUpdate=true}
@@ -14,7 +14,7 @@ function grassSurface(settings,source){
   material.name="Grass blades"
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{
-      bladeTime:clock,windField:{value:noise},wind:{value:new T.Vector4(...wind)},
+      bladeTime:clock,breeze:{value:breeze},windField:{value:noise},wind:{value:new T.Vector4(...wind)},
       range:{value:new T.Vector2(...lod)}
     })
     shader.vertexShader=`
@@ -22,7 +22,7 @@ function grassSurface(settings,source){
       attribute vec4 shape;
       uniform float bladeTime;
       uniform sampler2D windField;
-      uniform vec4 wind;
+      uniform vec4 wind,breeze;
       uniform vec2 range;
     `+shader.vertexShader.replace('#include <begin_vertex>',`
       vec2 world=(modelMatrix*vec4(blade.xyz,1.)).xz;
@@ -34,7 +34,7 @@ function grassSurface(settings,source){
       vec2 field=world*.071+wind.xz*bladeTime;
       float ripple=sin(world.x*.42+world.y*.64+bladeTime*1.95+shape.w);
       float gust=${noise?'2.*texture2D(windField,field).r-1.':'sin(field.x*9.+field.y*13.)'};
-      vec2 lean=across*shape.z+vec2(.91,.42)*wind.w*(gust+.18*ripple);
+      vec2 lean=across*shape.z+vec2(.91,.42)*wind.w*(gust+.18*ripple)+breeze.xy*(.28+.1*gust);
       vec3 transformed=blade.xyz;
       transformed.xz+=along*shape.x*position.x+lean*(t*t*shape.y*fade);
       transformed.y+=shape.y*t*fade;
@@ -105,7 +105,7 @@ function patchMesh(q,surface){
   return mesh
 }
 
-export function meadow(source,prefs){
+export function meadow(source,prefs,breeze=new T.Vector4()){
   const plots=new Map()
   let surface
   function add(mesh){plots.set(mesh,null)}
@@ -124,7 +124,7 @@ export function meadow(source,prefs){
     for(const [mesh,existing] of plots){
       const settings=mesh.material.userData.grass
       if(!enabled&&!existing)continue
-      if(!surface)surface=grassSurface(settings,source)
+      if(!surface)surface=grassSurface(settings,source,breeze)
       let field=existing
       if(!field){
         field=sample(mesh,settings)

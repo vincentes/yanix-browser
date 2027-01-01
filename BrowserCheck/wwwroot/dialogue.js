@@ -6,11 +6,12 @@ const cache = new Map()
 const pending = new Map()
 const calibration = new WeakMap()
 const maxBytes = 28 * 1024 * 1024
-let bytes=0,player,scheduled=false,listener,holdStory=false,readCaptions=false
+let bytes=0,player,scheduled=false,listener,holdStory=false,readCaptions=false,reader
 
 // Changing this never replaces a live recording or starts a previously
 // skipped caption halfway through a conversation.
-export function localVoices(enabled){
+export function localVoices(enabled,device){
+  reader=device
   readCaptions=!!enabled
   if(!readCaptions)for(const item of voices.values())if(item.cue.fill){
     stop(item)
@@ -35,7 +36,7 @@ export function hearAt(position,yaw,paused=false,eventsPaused=false){
 export function subtitleActive(serial){
   const item=serial&&voices.get('subtitle')
   return !!item&&item.cue.serial===serial&&!item.finished&&
-    !!(item.source||item.loading||item.heldAt)&&player?.graph()?.ctx.state==='running'
+    !!(item.source||item.reading||item.loading||item.retry||item.heldAt)&&player?.graph()?.ctx.state==='running'
 }
 
 export function waitingForStorySpeech(){
@@ -66,7 +67,7 @@ export function scheduleDialogue(){
         if(!item||item.cue.serial!==cue.serial){
           if(item)stop(item)
           item={cue,received:performance.now(),cursor:cue.time,leading:!!cue.fill?.lead,
-            finished:!!cue.fill&&(!readCaptions||!player.render)}
+            finished:!!cue.fill&&(!readCaptions||!reader&&!player.render)}
           voices.set(cue.channel,item)
         }
         if(item.cue.time!==cue.time)item.received=performance.now()
@@ -76,8 +77,25 @@ export function scheduleDialogue(){
         if(!keep.has(channel)){stop(item);voices.delete(channel)}
       }
     }
-    for(const item of voices.values())sync(item)
+    for(const item of voices.values()){
+      sync(item)
+      if(item.cue.nextRecording&&!item.warmed)warmNext(item)
+    }
   })
+}
+
+// Warm just one known recording while an audible turn runs. The same
+// in-flight promise and LRU are shared with foreground playback.
+function warmNext(item){
+  const cue=item.cue,id=cue.nextRecording
+  if(!Number.isInteger(id)||id<1||holdStory||listener?.paused||document.hidden)return
+  if(globalThis.navigator?.connection?.saveData)return
+  if(!item.source&&!item.reading&&!(cue.fill&&!readCaptions))return
+  const graph=player.graph()
+  if(!graph||graph.ctx.state!=='running'||!graph.master?.gain?.value)return
+  if(pending.size||attenuation(cue)[0]<.02)return
+  item.warmed=true
+  if(!cache.has(id))recording(graph.ctx,id).catch(()=>{})
 }
 
 async function recording(ctx,id,fill){
@@ -101,6 +119,7 @@ function speechBuffer(ctx,request,leading){
 
 async function fetchVoice(ctx,id,fill){
   const response=await (fill?player.render(fill):player.get('voice/'+id))
+  if(response.ok===false)throw Error('Voice request failed ('+response.status+')')
   const buffer=await ctx.decodeAudioData(await response.arrayBuffer())
   calibration.set(buffer,speechTrim(buffer))
   const amount=buffer.length*buffer.numberOfChannels*4
@@ -164,33 +183,45 @@ function envelope(buffer){
   const samples=buffer.getChannelData(0)
   const stride=Math.max(1,Math.round(buffer.sampleRate/100))
   const curve=new Float32Array(Math.ceil(samples.length/stride)+1)
+  const brightness=new Float32Array(curve.length)
   const trim=calibration.get(buffer)??1
-  let open=0
+  let open=0,bright=0
   for(let i=0,k=0;i<samples.length;i+=stride,k++){
-    let sum=0,n=0
-    for(let j=i,end=Math.min(samples.length,i+stride);j<end;j+=2){
-      sum+=samples[j]*samples[j]
+    let sum=0,n=0,high=0,crossings=0
+    for(let j=i,end=Math.min(samples.length,i+stride);j<end;j++){
+      const x=samples[j],previous=samples[j-1]??x
+      sum+=x*x
+      high+=(x-previous)**2
+      if((x>0)!==(previous>0))crossings++
       n++
     }
     const pressure=Math.sqrt(sum/n)*trim
     const goal=Math.sqrt(Math.min(1,Math.max(0,(pressure-.005)/.14)))
     open+=(goal-open)*(goal>open?.46:.19)
     curve[k]=open
+    // A fricative has more sharp edges and sign changes than a held vowel.
+    // Scale both by sample rate. Silence, including low-level hiss, must
+    // close the lips even if it contains a lot of high-frequency energy.
+    const hz=(crossings/n*.32+Math.sqrt(high/Math.max(1e-8,sum))*.058)*buffer.sampleRate
+    const target=Math.min(1,Math.max(0,(hz-850)/3600))*Math.min(1,goal*2.6)
+    bright+=(target-bright)*(target>bright?.62:.28)
+    brightness[k]=bright
   }
-  const env={curve,hz:buffer.sampleRate/stride}
+  const env={curve,brightness,hz:buffer.sampleRate/stride}
   mouths.set(buffer,env)
   return env
 }
 
-export function speechMotion(speaker){
+function articulation(speaker,key){
   let amount=0
   for(const item of voices.values()){
-    if(!item.source||item.cue.effect||item.finished||!item.buffer)continue
     const owner=item.leading?0:item.cue.speaker??item.cue.channel
-    if(owner!==speaker)continue
+    if(owner!==speaker||item.cue.effect||item.finished)continue
+    if(item.reading&&key==='curve')amount=Math.max(amount,item.reading.motion())
+    if(!item.source||!item.buffer)continue
     const ctx=item.source.context
     if(ctx.state!=='running'||ctx.currentTime<item.at)continue
-    const {curve,hz}=envelope(item.buffer)
+    const data=envelope(item.buffer),curve=data[key],hz=data.hz
     const t=(cursor(item)+.026)*hz,idx=Math.floor(t)
     if(idx<0||idx>=curve.length-1)continue
     amount=Math.max(amount,curve[idx]+(curve[idx+1]-curve[idx])*(t-idx))
@@ -198,7 +229,12 @@ export function speechMotion(speaker){
   return amount
 }
 
+export function speechMotion(speaker){return articulation(speaker,'curve')}
+export function speechBrightness(speaker){return articulation(speaker,'brightness')}
+
 function stop(item){
+  if(item.retry){clearTimeout(item.retry);item.retry=null}
+  item.reading?.cancel()
   const {source,level,pan,route,mixer}=item
   if(!source)return
   const now=source.context.currentTime
@@ -213,6 +249,38 @@ function stop(item){
   source.stop(now+decay*5.5)
 }
 
+function readOnDevice(item,cue,graph,gain,held){
+  if(item.reading){
+    if(!held&&gain<=.01)item.reading.cancel()
+    else{
+      item.reading.hold(!!held)
+      graph.mixer?.speaking(item,!!item.reading?.playing,true)
+    }
+    return
+  }
+  if(held||document.hidden)return
+  // Never read the beginning of a distant event after walking into the
+  // middle of a sentence. Ordinary replies play from the first word.
+  if(cue.clock&&cue.time>.72||gain<=.01){item.finished=true;return}
+  if(listener&&cue.point&&graph.stage?.world){
+    const p=listener.position,[x,y,z]=cue.point
+    const trace=graph.stage.world.space.path({x:p.x,y:p.y+1.5,z:p.z},{x,y,z},true)
+    gain*=trace.volume
+  }
+  const line=item.leading?{text:cue.fill.lead,person:0,mood:'normal',classic:cue.fill.classic}:cue.fill
+  const reading=reader.speak(line,gain,cue.channel==='subtitle',
+    ()=>graph.mixer?.speaking(item,true,true),ok=>{
+      graph.mixer?.speaking(item,false)
+      item.reading=null
+      if(ok&&item.leading&&readCaptions&&voices.get(cue.channel)===item){
+        item.leading=false
+        sync(item)
+      }else item.finished=true
+    })
+  if(reading)item.reading=reading
+  else item.finished=true
+}
+
 function sync(item){
   if(item.finished||holdStory)return
   const cue=item.leading?{...item.cue,point:null,speaker:0}:item.cue
@@ -223,6 +291,7 @@ function sync(item){
   const spatial=!!(cue.point&&mixer?.ready)
   const point=spatial?{x:cue.point[0],y:cue.point[1],z:cue.point[2],facing:cue.facing}:null
   const held=listener?.paused||listener?.eventsPaused&&cue.clock&&!!cue.point
+  if(cue.fill&&reader)return readOnDevice(item,cue,graph,gain,held||cue.pitch<=0)
   if(held||cue.pitch<=0||cue.clock&&gain<=.001){
     if(held&&!item.heldAt)item.heldAt=performance.now()
     stop(item)
@@ -273,6 +342,7 @@ function sync(item){
       item.buffer=buffer
       item.retries=0
       sync(item)
+      if(cue.nextRecording&&!item.warmed)warmNext(item)
       // Warm the following caption only after an audible turn has started.
       // Moving away, changing branches or pausing can never start it early.
       if(item.source&&readCaptions&&cue.fill&&cue.upcoming)
@@ -280,11 +350,15 @@ function sync(item){
     }).catch(error=>{
       item.loading=false
       if(item.finished||voices.get(cue.channel)!==item)return
-      if(error?.busy&&cue.fill&&(item.retries??0)<4){
+      // Keep the local renderer's existing busy handling. Recorded takes
+      // may also be interrupted mid-download or during mobile audio resume.
+      // Never retry a generated turn or issue a request for an old serial.
+      const recorded=!cue.fill&&!cue.effect&&cue.id>0
+      if((recorded||error?.busy&&cue.fill)&&(item.retries??0)<(recorded?2:4)){
         item.retries=(item.retries??0)+1
         item.retry=setTimeout(()=>{
           item.retry=null
-          if(voices.get(cue.channel)===item&&!item.finished&&readCaptions)sync(item)
+          if(voices.get(cue.channel)===item&&!item.finished&&(recorded||readCaptions))sync(item)
         },70*2**(item.retries-1))
       }else if(item.leading){
         item.retries=0

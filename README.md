@@ -20,6 +20,12 @@ Open the game in a browser with WebGL 2 enabled. On phones, landscape gives you 
 
 Touch devices start in the **Simple** layout. Open **Game tools** and choose **Touch layout**. Drag the lower controls, switch to **Left-handed**, or tap **Simple** to switch to **Classic**. Tap **Save** to keep your choices on this device. Positions are stored separately for portrait and landscape. **Reset** restores both. In Classic, hold **E** to talk and use the stick to choose a response. **Game tools** also has a **Touch controls** switch.
 
+### Graphics and student voices
+
+**Game tools** includes three graphics modes. **Auto** reduces scene detail after sustained slow frames and restores it when performance improves. **Low power** keeps effects and rendering cost down. **Full** keeps your chosen quality. Text, touch controls and map hit areas keep their screen size in all three modes.
+
+The browser plays the original student recordings whenever available. **Game tools → Audio mix → Student voices** can use an English voice installed on the device for unrecorded lines. It only uses voices the browser reports as local. Set it to **Original recordings only** to keep those lines as text. Without a compatible voice, missing recordings stay as captions.
+
 ### Keyboard and mouse
 
 Use the **arrow keys** to move through menus, **E** to confirm, and **Q** to go back. On the Save Files screen, select an existing file and press **R** or click **Details** to see its stats. Walk with **WASD**, hold **Shift** to run, and use the mouse to look around. **F1** opens help and **F2** toggles sound.

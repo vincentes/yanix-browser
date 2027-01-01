@@ -213,6 +213,21 @@ sealed partial class Player
         }
     }
 
+    // Local separation runs after the route controller. A correction should
+    // never spend clearance that the player and student just made.
+    bool KeepsPlayerClear(Resident p,Vector3 candidate){
+        if(!observing||MathF.Abs(candidate.Y-playerPosition.Y)>.6f)return true;
+        var gap=playerPosition-candidate;
+        gap.Y=0;
+        float distance=gap.LengthSquared();
+        if(distance>1)return true;
+        var prior=playerPosition-p.Position;
+        prior.Y=0;
+        if(distance>=prior.LengthSquared())return true;
+        float radius=root.Child("MyController").Num("radius")+p.Script.Child("MyController").Num("radius")+.05f;
+        return distance>=radius*radius;
+    }
+
     bool SteerAroundPlayer(Resident p,Vector3 path,float budget,float dt){
         var toPlayer=playerPosition-p.Position;
         if(MathF.Abs(toPlayer.Y)>.6f||root.Int("CanMove")==0||p.Script.Int("InEvent")!=0||
@@ -231,6 +246,9 @@ sealed partial class Player
         slope.Y=rise/length;
         float ahead=Vector3.Dot(forward,toPlayer),side=Vector3.Dot(right,toPlayer);
         float gap=playerRadius+actorRadius+.05f;
+        if(WaryOfPlayer(p)&&root.Read("Mask")==null&&root.Int("Invisible")==0&&!blockedEyes.Contains(p.Id)&&
+            Vector3.DistanceSquared(path,toPlayer)>1f)
+            gap+=ComfortDistance(p);
         if(ahead<=0||ahead>length+gap||MathF.Abs(side)>=gap)return false;
 
         // Pass on the nearer side if the actual floor grid has room. Steering

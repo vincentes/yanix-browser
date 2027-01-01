@@ -218,7 +218,7 @@ export function makeRig(source,actor,variant,custom,identity,speaker){
     resetPose()
     mixer.update(dt)
     hands?.after(dt)
-    expression.after(dt)
+    expression.after(dt,elapsed)
     secondary?.after(elapsed,style.motion)
   }
   actor.animations??=new Map()

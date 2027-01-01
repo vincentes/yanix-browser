@@ -12,13 +12,16 @@ export function readScreen(call){
   if(changed)changes.dispatchEvent(new Event('resolution'))
   return next
 }
-export function sizeScreen(renderer,w,h,cap){
+export function sizeScreen(renderer,w,h,cap,factor=1){
   if(w<=0||h<=0)return
   // No explicit selection retains the adaptive backing scale. A selected
   // resolution is a maximum, fitted to the actual aspect and display pixels.
   const scale=mode?.selected?Math.min(mode.width/w,mode.height/h):cap
   const pixels=mobile?Math.sqrt(921600/(w*h)):Infinity
-  const ratio=Math.min(scale,pixels,devicePixelRatio,renderer.capabilities.maxTextureSize/Math.max(w,h))
+  const native=Math.min(scale,pixels,devicePixelRatio,renderer.capabilities.maxTextureSize/Math.max(w,h))
+  // Respect an explicit resolution. Avoid reducing a small buffer below 480p.
+  const floor=480/Math.min(w,h)
+  const ratio=mode?.selected?native:Math.min(native,Math.max(native*factor,floor))
   if(mode?.selected)renderer.setDrawingBufferSize(Math.round(w*ratio),Math.round(h*ratio),1)
   else renderer.setDrawingBufferSize(w,h,ratio)
 }

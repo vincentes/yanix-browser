@@ -2,7 +2,7 @@
 // Cap memory as well as parallel decodes, especially during school arrival.
 const cap=36*1024*1024
 export function soundLibrary(get){
-  const cache=new Map(),tasks=new Map(),queue=[],missing=new Set()
+  const cache=new Map(),tasks=new Map(),queue=[],retry=new Map()
   let bytes=0,busy=0,index
   const ready=get('acoustics').then(r=>r.json()).then(data=>index=data)
     .catch(error=>{console.warn('Sound index unavailable',error);return {}})
@@ -16,13 +16,15 @@ export function soundLibrary(get){
     }
     if(!index)return ready.then(data=>data.clips?seek(ctx,name,background):null)
     const id=index.clips?.[name]?.[0]
-    if(!id||missing.has(id))return Promise.resolve(null)
+    if(!id||retry.get(id)?.at>performance.now())return Promise.resolve(null)
     if(tasks.has(id))return tasks.get(id)
     const task=new Promise(resolve=>{
       const work=async()=>{
         try{
           const response=await get('effect/'+id)
+          if(response.ok===false)throw Error('Effect request failed ('+response.status+')')
           const decoded=await ctx.decodeAudioData(await response.arrayBuffer())
+          retry.delete(id)
           const sample=analyse(ctx,name,decoded)
           const size=sample.size
           if(size<=cap){
@@ -36,7 +38,10 @@ export function soundLibrary(get){
           }
           resolve(sample)
         }catch(error){
-          missing.add(id)
+          // Camera changes and temporary loss of connectivity can interrupt
+          // a decode. Cool down frequent sounds without losing them for the tab.
+          const wait=Math.min(30000,(retry.get(id)?.wait??400)*2)
+          retry.set(id,{at:performance.now()+wait,wait})
           console.warn('Sound effect unavailable',name,error)
           resolve(null)
         }finally{
@@ -47,9 +52,9 @@ export function soundLibrary(get){
       }
       if(background)queue.push(work)
       else queue.unshift(work)
-      pump()
     })
     tasks.set(id,task)
+    pump()
     return task
   }
   function pump(){

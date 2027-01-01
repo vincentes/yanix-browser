@@ -109,6 +109,22 @@ sealed partial class Player
         Need(Dialogue().Contains("\"student-"),"Bully giggle missing");
         StepDialogue(20);
         Need(!Dialogue().Contains("\"student-"),"Bully giggle outlived source");
+        var classic=manager.Int("Eighties")!=0;
+        var task=classic?79:22;
+        var takes=track.ArrayOf("Task"+task+"Clips"+(classic?"Eighties":""));
+        SchoolDialogue(task,"Open");
+        var preloaded=Cue().GetProperty("nextRecording");
+        SchoolDialogue(task,"Select5");
+        for(int phase=1;phase<=3;phase++){
+            SchoolDialogue(task,"A");
+            var line=Cue();
+            int current=line.GetProperty("id").GetInt32();
+            Need(current>0&&current==((Slot)takes[phase]!).Int("recording")&&
+                preloaded.ValueKind==JsonValueKind.Number&&preloaded.GetInt32()==current,
+                "Missing or incorrect task recording hint for phase "+phase);
+            preloaded=line.GetProperty("nextRecording");
+        }
+        SchoolDialogue(task,"Cancel");
         Load("HomeScene");
         Need(!BrowserAudio().Contains("\"fill\":{"),"Scene leak");
         Console.WriteLine("Conversation, reply, passing line, apology, original voice priority and reactions passed.");

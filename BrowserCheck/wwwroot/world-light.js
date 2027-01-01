@@ -10,9 +10,9 @@ const clamp=T.MathUtils.clamp
 export function worldLighting(scene,camera,renderer,prefs,{home,school,town,night}){
   const sun=new T.DirectionalLight(0xffffff,0)
   const ambient=new T.HemisphereLight(0xffffff,0xffffff,0)
-  const dir=new T.Vector3(),focus=new T.Vector3(),white=new T.Color(0xffffff)
+  const dir=new T.Vector3(),focus=new T.Vector3()
   const fog=new T.Fog(0xffffff,0,350)
-  let sky,source,directional,contacts,skyExposure=1
+  let sky,source,directional,contacts,weather,day,skyExposure=1
   let atmosphere=1
   const dynamic=new WeakSet()
   const actorLight=school?{sky:new T.Vector3(),sun:new T.Vector3()}:null
@@ -77,6 +77,7 @@ export function worldLighting(scene,camera,renderer,prefs,{home,school,town,nigh
         scene.add(light)
       }
     }else{
+      weather=scene.userData.weather=model.weather
       contacts=floorOcclusion(scene,model)
       camera.userData.schoolDisplay=model.display
       directional=lights.Light
@@ -132,25 +133,30 @@ export function worldLighting(scene,camera,renderer,prefs,{home,school,town,nigh
       // ClockScript rotates the parent of the overhead light from -45 to
       // +45 degrees. The colour shift begins at 3:30 pm.
       if(camera.userData.schoolDisplay)camera.userData.schoolDisplay.hero=hero?.group
-      contacts?.update(pos,hero,crowd,!prefs.DisableObscurance&&!camera.userData.friday)
       const phase=clamp((hour-7)/11,0,1)
       const angle=Math.PI*.25*(1-2*phase)
       dir.set(Math.SQRT1_2*Math.sin(angle),Math.cos(angle),Math.SQRT1_2*Math.sin(angle))
-      const late=clamp((hour-15.5)/2.5,0,1)
-      const r=1-38/255*late,g=1-103/255*late,b=1-181/255*late
-      const dim=(1-source.ambient[0])*(1-late)
-      ambient.color.setRGB(r-dim,g-dim,b-dim,T.SRGBColorSpace)
-      ambient.groundColor.copy(ambient.color)
+      weather.update(hour,day,dir,atmosphere)
+      contacts?.update(pos,hero,crowd,!prefs.DisableObscurance&&!camera.userData.friday,sun.castShadow)
+      const {x:cloud,y:late}=weather.sky
+      // The skylight stays cool after the direct beam turns amber. Keep
+      // enough blue in shaded uniforms and the sky for the late walk home.
+      const r=1-.04*cloud,g=.99-.33*late,b=.97-.54*late+.03*cloud
+      const fill=source.ambient[0]-.035*cloud
+      actorLight.sky.set(fill+.045*late,fill-.052*late,fill+.055*cloud-.087*late)
+      ambient.color.setRGB(actorLight.sky.x,actorLight.sky.y,actorLight.sky.z,T.SRGBColorSpace)
+      ambient.groundColor.copy(ambient.color).multiplyScalar(.88)
       sun.color.setRGB(r,g,b,T.SRGBColorSpace)
-      actorLight.sky.set(r-dim,g-dim,b-dim)
+      sun.intensity=Math.PI*directional.power*(1-.67*cloud)
+      shadow.intensity=directional.shadow*(1-.23*cloud)
       // Original actor ramps sample 50% gray. Three supplies this sun in
       // linear light. Carry the RGB correction without changing its shadows.
       actorLight.sun.set(r/sun.color.r,g/sun.color.g,b/sun.color.b).multiplyScalar(.5)
       if(sky){
-        const remaining=.5*(1-late)
-        for(const m of sky.material)m.color.setRGB((r-remaining)*2,(g-remaining)*2,(b-remaining)*2,T.SRGBColorSpace).multiplyScalar(skyExposure*atmosphere)
+        const exposure=skyExposure*atmosphere*(1-.23*cloud)
+        for(const m of sky.material)m.color.setRGB(1+.09*late,1-.15*late,1-.23*late,T.SRGBColorSpace).multiplyScalar(exposure)
       }
-      fog.color.copy(white).multiplyScalar(atmosphere*atmosphere)
+      fog.color.setRGB(1-.09*cloud,1-.14*late-.06*cloud,1-.23*late,T.SRGBColorSpace).multiplyScalar(atmosphere*atmosphere)
       scene.background.copy(fog.color)
     }else if(town){
       dir.fromArray(directional.forward)
@@ -187,9 +193,10 @@ export function worldLighting(scene,camera,renderer,prefs,{home,school,town,nigh
     delete camera.userData.video
     delete camera.userData.schoolDisplay
     delete scene.userData.actorLight
+    delete scene.userData.weather
     contacts?.dispose()
     shadow.dispose()
   }
-  return {sun,bind,settings,update,dispose,get mood(){return atmosphere},set mood(value){if(Number.isFinite(value))atmosphere=clamp(value,0,1)}}
+  return {sun,bind,settings,update,dispose,set day(value){day=value},get mood(){return atmosphere},set mood(value){if(Number.isFinite(value))atmosphere=clamp(value,0,1)}}
 }
 

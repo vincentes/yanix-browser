@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import {localShadow} from './surfaces.js'
+import {fieldSampling} from './school-weather.js'
 import {expressions} from './story-faces.js'
 
 // Retain the renderer's skinning, shadow maps, local lights and color-space
@@ -43,6 +44,26 @@ const schoolDiffuse=`#include <lights_lambert_fragment>
     material.diffuseColor=mix(material.diffuseColor,actorBase + vec3(.5),strength);
   }`
 
+// Evaluate the same spatial light as the furniture on the animated
+// surface. Shared uniforms work even when two students share a material
+// and stand on opposite sides of a doorway.
+const schoolFill=`
+  vec3 schoolPoint=(cameraPosition-vViewPosition*mat3(viewMatrix))*vec3(1.,1.,-1.);
+  vec4 area=roomAt(schoolPoint);
+  if(area.r>.005){
+    vec3 n=normal*mat3(viewMatrix)*vec3(1.,1.,-1.);
+    vec2 toward=area.ba*2.-1.;
+    float reach=area.g*min(1.,length(toward));
+    float facing=max(0.,dot(n.xz,toward));
+    vec3 bounce=mix(vec3(.76,.9,1.),vec3(1.,.73,.5),campusSky.y);
+    vec3 fill=vec3(.956,.965,.988)+bounce*(.11+.11*facing)*reach*(1.-.25*campusSky.x);
+    outgoingLight-=.63*reflectedLight.directDiffuse*area.r;
+    outgoingLight*=mix(vec3(1.),fill,area.r);
+  }
+  outgoingLight=sRGBTransferEOTF(vec4(outgoingLight,1.)).rgb;
+  #include <opaque_fragment>
+`
+
 const schoolAtlas=atlas
   .replace('vec3 gray=',`sampledDiffuseColor.rgb=sRGBTransferOETF(sampledDiffuseColor).rgb;
   vec3 gray=`)
@@ -61,9 +82,13 @@ export function actorMaterial(material,surface,source){
   if(overlay)material.addEventListener('dispose',()=>overlay.dispose())
   const campus=!!(source.data.students||source.school)
   const sky={value:new T.Vector3(.75,.75,.75)},sun={value:new T.Vector3(.5,.5,.5)}
+  const room={value:null},weather={value:new T.Vector4()}
   if(campus)material.onBeforeRender=(_,scene)=>{
     const light=scene.userData.actorLight
     if(light){sky.value=light.sky;sun.value=light.sun}
+    const air=scene.userData.weather
+    room.value=air?.uniforms.roomField.value??null
+    if(air)weather.value=air.sky
   }
   material.userData.actor={surface,rim}
   material.onBeforeCompile=shader=>{
@@ -71,12 +96,13 @@ export function actorMaterial(material,surface,source){
     if(campus){
       shader.uniforms.actorSky=sky
       shader.uniforms.actorSun=sun
-      shader.fragmentShader='uniform vec3 actorSky, actorSun;\n'+shader.fragmentShader
+      shader.uniforms.roomField=room
+      shader.uniforms.campusSky=weather
+      shader.fragmentShader='uniform vec3 actorSky, actorSun; uniform vec4 campusSky;\n'+fieldSampling+shader.fragmentShader
         .replace('#include <map_fragment>',`diffuseColor.rgb=sRGBTransferOETF(diffuseColor).rgb;
         #include <map_fragment>`)
         .replace('#include <lights_lambert_fragment>',schoolDiffuse)
-        .replace('#include <opaque_fragment>',`outgoingLight=sRGBTransferEOTF(vec4(outgoingLight,1.)).rgb;
-        #include <opaque_fragment>`)
+        .replace('#include <opaque_fragment>',schoolFill)
     }
     if(overlay){
       shader.uniforms.actorOverlay={value:overlay}
