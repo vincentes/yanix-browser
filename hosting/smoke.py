@@ -5,6 +5,38 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 
+def verify_files(page, base):
+    """Reopen the profile created by Quick Start in this temporary browser."""
+    page.goto(base)
+    page.locator('#splash').wait_for(state='hidden', timeout=120000)
+    page.locator('.eras button').first.wait_for()
+    page.keyboard.press('e')
+    page.keyboard.press('e')
+    rows = page.locator('.nativeFiles button')
+    rows.first.wait_for()
+    assert rows.count() == 3
+    assert 'Week 1' in rows.first.inner_text()
+    assert rows.first.get_attribute('aria-pressed') == 'true'
+    details = page.locator('#saveDetails')
+    toggle = page.locator('button[aria-controls=saveDetails]')
+    assert details.is_hidden()
+    before = rows.last.bounding_box()
+    page.keyboard.press('r')
+    assert details.is_visible() and 'Reputation' in details.inner_text()
+    assert toggle.get_attribute('aria-expanded') == 'true'
+    assert rows.last.bounding_box() == before
+    toggle.click()
+    assert details.is_hidden()
+    page.keyboard.press('ArrowDown')
+    assert rows.nth(1).get_attribute('aria-pressed') == 'true'
+    assert toggle.count() == 0
+    assert rows.last.bounding_box() == before
+    page.keyboard.press('ArrowUp')
+    assert rows.first.get_attribute('aria-pressed') == 'true'
+    assert details.is_hidden()
+    assert 'Week 1' in rows.first.inner_text()
+
+
 def verify_restore(page, log):
     """Save a moved character, reload and restore the school file through the phone."""
     def press(*keys):
@@ -161,6 +193,8 @@ def verify(base, school, restore=False):
             })""")
             assert 'profiles/1' in records, records
             log('PASS browser save and zero off-site or write requests', len(requests), 'requests')
+            verify_files(page, base)
+            log('PASS saved and empty slots, details toggle and navigation')
             assert not errors, errors[:5]
         finally:
             log('End state', page.locator('#view').get_attribute('data-scene'), page.locator('#issue').text_content(),

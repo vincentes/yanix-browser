@@ -6,7 +6,7 @@ export const art=Object.create(null)
 export const theme={clockTop:19,clockRight:19,saveTitle:'Save files',emptyTitle:'New game',emptyHint:'Start a new story in this slot',saveScale:1,saveRight:72,saveOffsetY:0,saveGap:14,headingSize:21,statSize:14,accent:'#ae295e',ink:'#2a2235',muted:'#64576f',shade:.92,cardSpacing:195,cardElevation:8,cardBottom:133,switchSeconds:.2,barHeight:36,bloom:.33}
 const defaults={...theme}
 const limits={clockTop:[0,120],clockRight:[0,160],saveScale:[.75,1.12],saveRight:[20,200],saveOffsetY:[-90,90],saveGap:[4,40],headingSize:[15,26],statSize:[11,18],shade:[0,1],cardSpacing:[186,250],cardElevation:[0,30],cardBottom:[119,210],switchSeconds:[.05,1],barHeight:[29,56],bloom:[0,2]}
-const patch='rail savesWash left0 left1 right0 right1 newKeys customKeys loadKeys'.split(' ')
+const patch='rail left0 left1 right0 right1 newKeys customKeys loadKeys'.split(' ')
 let previous,layout,themeSource,loading=false
 let scale=1,width=1280,height=720
 function resize(){
@@ -191,49 +191,19 @@ function mainMenu(s,parent,buttons,prev){
   cursor.setAttribute('aria-hidden','true')
   if(prev&&prev.selection!==s.selection)tween(cursor,{translate:(prev.position-s.position)+'px '+(75*(prev.selection-s.selection))+'px'},{translate:'0 0'},.23)
 }
-function savePanel(s,layer,buttons,prev,files){
-  const t=theme
-  const sizes=s.files.map(v=>v?148:70)
-  const h=58+t.saveGap*2+sizes.reduce((a,b)=>a+b)
-  const u=Math.min(t.saveScale,(height-t.barHeight-40)/h)
-  const x=width-t.saveRight-448*u
-  const y=Math.max(16,Math.min(height-t.barHeight-16-h*u,(height-t.barHeight-h*u)/2+t.saveOffsetY))
-  const wash=sprite(layer,'savesWash',x-245,0,width-x+245,height)
-  wash.style.opacity=t.shade
-  const group=part(layer,'stack nativeFiles',x,y,448,h)
+function savePanel(layer,group,prev){
+  // Keep the three rows in the same place as the selection and details change.
+  const available=height-theme.barHeight
+  const u=Math.min(Math.max(theme.saveScale,.8/scale),width/490,available/600)
+  const w=364, h=80+3*66+2*theme.saveGap
+  const x=width/u<760?(width-(w-42)*u)/2:width-theme.saveRight-(w+22)*u
+  const y=Math.max(12,Math.min(available-(h+154)*u,(available-h*u)/2+theme.saveOffsetY))
+  const wash=part(layer,'fileShade',x-310*u,0,width-x+310*u,height)
+  wash.style.opacity=theme.shade
+  layer.append(place(group,x,y,w,h))
+  group.style.setProperty('--file-gap',px(theme.saveGap))
   group.style.transform='scale('+u+')'
-  if(!prev)tween(group,{opacity:0,translate:'36px 0'},{opacity:1,translate:'0 0'},.28)
-  text(group,t.saveTitle,2,0,335,40,28,'white',true)
-  text(group,s.era?'1989':'2026',345,2,101,38,16,'white',true,'right')
-  let top=58
-  for(let i=0;i<3;i++){
-    const file=s.files[i],b=buttons[i],H=sizes[i]
-    const error=files.unavailable(s.prefix+i+1)
-    b.replaceChildren()
-    group.append(place(b,0,top,448,H))
-    b.setAttribute('aria-label','File '+(i+1)+' '+(error?'Unavailable':file?'Week '+file.week+' '+file.day:t.emptyTitle))
-    b.classList.toggle('hasSave',!!file)
-    text(b,'0'+(i+1),20,file?18:14,42,42,17,file?t.accent:'inherit',true,'center')
-    if(file){
-      text(b,'Week '+file.week+' '+file.day,76,12,278,29,t.headingSize,t.ink,true)
-      text(b,'Rival   '+(file.rival||'?????'),77,41,283,22,t.statSize,t.muted)
-      const pair=(x,y,w,label,value)=>{
-        const split=label==='Reputation'?80:51
-        text(b,label,x,y,split,23,t.statSize-1,t.muted)
-        text(b,value,x+split,y,w-split,23,t.statSize,String(value).startsWith('-')?t.accent:t.ink,true,'right')
-      }
-      pair(21,84,92,'Kills',file.kills)
-      pair(21,111,92,'Alerts',file.alerts)
-      pair(141,84,106,'Mood',file.mood)
-      pair(141,111,106,'Friends',file.friends)
-      pair(275,84,151,'Reputation',Number(file.rep.toFixed(2)))
-      pair(275,111,151,'Club',file.club)
-    }else{
-      text(b,error?'Unavailable':t.emptyTitle,76,error?10:21,285,28,t.headingSize,'inherit',true)
-      if(error)text(b,'The existing file has been preserved.',77,38,340,23,t.statSize,'inherit')
-    }
-    top+=H+t.saveGap
-  }
+  if(!prev)tween(group,{opacity:0},{opacity:1},.18)
 }
 function footer(s,bar,hints,files){
   if(s.phase===0)return
@@ -248,7 +218,7 @@ function footer(s,bar,hints,files){
   else text(strip,'Q  Back',25,btnY,236,36,15,'white')
   sprite(strip,s.phase===1?'right0':'right1',width-247,btnY,222,36)
   const keys=[...hints]
-  const bounds=file?full?[20,131,218,336]:[20,133,219,342,479,672]:[20,107,205]
+  const bounds=file?full?[20,131,218,343,443]:[20,133,219,342,479,672]:[20,107,205]
   keys.forEach((b,i)=>{
     const x=i<2?width-260+i*116:bounds[i-2]
     strip.append(place(b,x,y,i<2?116:bounds[i-1]-x,theme.barHeight))
@@ -263,6 +233,7 @@ export function paintSkin({s,view,bar,files}){
   planes=[]
   if(!native){previous=null;return}
   const eras=view.querySelector('.eras')
+  const saveList=view.querySelector('.nativeFiles')
   const buttons=Array.from(view.querySelectorAll('button'))
   const hints=Array.from(bar.querySelectorAll('button'))
   let prev=previous?.phase===s.phase?previous:null
@@ -283,7 +254,7 @@ export function paintSkin({s,view,bar,files}){
       }else base.append(place(buttons[0],width/2-125,height-130,250,70))
     }
     if(s.phase===2)mainMenu(s,view,buttons,prev)
-    if(s.phase===3)savePanel(s,base,buttons,prev,files)
+    if(s.phase===3)savePanel(base,saveList,prev)
     footer(s,bar,hints,files)
     project(s)
     prev=null

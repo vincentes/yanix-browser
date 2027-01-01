@@ -2,7 +2,7 @@ import {installController} from './controller.js'
 import {installSound,menuSound,soundGraph,voiceOptions} from './sound.js'
 import {installDialogue,scheduleDialogue,localVoices} from './dialogue.js'
 import {closePanel,presentPanel,preloadPanels,loadingPanel} from './ngui.js'
-import {loadSkin,paintSkin} from './skin.js'
+import {loadSkin,paintSkin,theme} from './skin.js'
 import {cafe} from './cafe.js'
 import {arcade} from './arcade.js'
 import {missions} from './missions.js'
@@ -150,6 +150,7 @@ function hint(key, label, action = () => send(key)) {
   node('kbd', b, keyNames[key])
   if (label) node('span', b, label)
   else b.setAttribute('aria-label', key)
+  return b
 }
 function arrows(keys) {
   for (const key of keys.split(' ')) hint(key, '')
@@ -160,6 +161,56 @@ function stack(names, index, action, secondary = []) {
     const b = button(parent, name, () => action(i), index === i)
     if (secondary[i]) node('small', b, secondary[i])
   })
+}
+function saveFiles(era) {
+  const group = node('section', view, null, 'nativeFiles')
+  const title = node('h2', group, theme.saveTitle)
+  node('span', title, era)
+  for (const [i, file] of s.files.entries()) {
+    const slot = i + 1
+    const unavailable = files.unavailable(s.prefix + slot)
+    const label = unavailable ? 'Unavailable' : file ? 'Week ' + file.week + ', ' + file.day : theme.emptyTitle
+    const row = button(group, null, () => send(...move(slot - s.slot), 'A'), slot === s.slot)
+    row.setAttribute('aria-label', 'File ' + slot + ' ' + label)
+    node('span', row, 'File ' + slot)
+    node('span', row, label)
+    if (unavailable) row.setAttribute('aria-disabled', 'true')
+  }
+  arrows('Up Down')
+  const file = s.files[s.slot - 1]
+  if (files.unavailable(s.prefix + s.slot)) {
+    node('p', group, 'This file cannot be loaded. Your save is preserved.')
+    hint('B', 'Back')
+    return
+  }
+  hint('A', file ? 'Load game' : 'New game')
+  hint('B', 'Back')
+  hint('X', file ? 'Delete' : 'Challenges')
+  if (!file) {
+    hint('Y', 'Week select')
+    if (s.era) hint('LB', 'Custom mode')
+    return
+  }
+
+  const info = node('div', group, null, 'fileDetails')
+  info.id = 'saveDetails'
+  info.hidden = true
+  const line = (...stats) => {
+    const row = node('div', info)
+    for (const [name, value] of stats) {
+      const stat = node('span', row, name + ' ')
+      node('b', stat, value)
+    }
+  }
+  line(['Rival', file.rival || '?????'], ['Club', file.club])
+  line(['Reputation', Number(file.rep.toFixed(2))], ['Friends', file.friends], ['Mood', file.mood])
+  line(['Kills', file.kills], ['Alerts', file.alerts], ['Money', '$' + file.money.toFixed(2)])
+  const toggle = hint('Y', 'Details', () => {
+    info.hidden = !info.hidden
+    toggle.setAttribute('aria-expanded', String(!info.hidden))
+  })
+  toggle.setAttribute('aria-controls', info.id)
+  toggle.setAttribute('aria-expanded', 'false')
 }
 function boundary(name, info) {
   view.insertAdjacentHTML('beforeend', seal)
@@ -560,24 +611,7 @@ function renderScene() {
       hint('A', 'Start')
       hint('B', 'Back')
     } else {
-      heading('Choose a file', era)
-      stack(
-        ['File 1', 'File 2', 'File 3'],
-        s.slot - 1,
-        (i) => send(...move(i + 1 - s.slot), 'A'),
-        s.files.map((file,i)=>files.unavailable(s.prefix+i+1)?'Unavailable':
-          !file?'Empty':'Week '+file.week+', '+file.day+(file.night?' evening':'')+(file.rival?' / '+file.rival:'')),
-      )
-      const file=s.files[s.slot-1],available=!files.unavailable(s.prefix+s.slot)
-      node('p',view,!available?'This file cannot be loaded. Your original file is preserved.':
-        file?'Reputation '+Number(file.rep.toFixed(1))+' / Friends '+file.friends+' / $'+file.money.toFixed(2):
-        files.persistent?'The browser saves your progress at home.':'This server keeps saves in memory until it closes.')
-      arrows('Up Down')
-      if(available)hint('A',file?'Load game':'New game')
-      hint('B','Back')
-      if(available)hint('X',file?'Delete':'Challenges')
-      if(!file&&available)hint('Y','Week select')
-      if(s.era&&!file&&available)hint('LB','Custom mode')
+      saveFiles(era)
     }
     return
   }

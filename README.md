@@ -4,7 +4,7 @@
 
 Open the game in a desktop browser with WebGL 2 enabled. Choose a year, select **New Game / Load Game**, then choose a save file. There is no sign-in or access key.
 
-Use the **arrow keys** to move through menus, **E** to confirm, and **Q** to go back. Walk with **WASD**, hold **Shift** to run, and use the mouse to look around. **F1** opens help and **F2** toggles sound.
+Use the **arrow keys** to move through menus, **E** to confirm, and **Q** to go back. On the Save Files screen, select an existing file and press **R** or click **Details** to see its stats. Walk with **WASD**, hold **Shift** to run, and use the mouse to look around. **F1** opens help and **F2** toggles sound.
 
 Saves and photos stay in the browser profile on the site where you play. Clearing site data deletes them. If site storage is blocked, the game warns you before you start. The first visit to school downloads several hundred megabytes.
 
