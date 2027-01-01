@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js'
+import {witnessViewport} from './school-hud.js'
 import {studentMotion} from './crowd.js'
 import {countdownSprite} from './school-followers.js'
 
@@ -107,7 +108,11 @@ export function reactionUI({host,canvas,camera,level,signal,definition,schoolVie
     if(pending)drawPass(renderer,level,pending,portrait)
   }
   function drawPass(renderer,level,shot,lens){
-    const {p,crowd,view}=shot
+    const {p,crowd}=shot
+    const view=lens===chase?shot.view:witnessViewport(innerWidth,innerHeight,shot.view,
+      host.querySelector('canvas.schoolMinimap:not([hidden])')?.getBoundingClientRect(),
+      document.documentElement.classList.contains('touchEnabled'))
+    if(!view.w||!view.h)return
     const visible=p.rig?.root.visible??false
     const rig=crowd.show(p)
     if(!visible){
@@ -120,7 +125,7 @@ export function reactionUI({host,canvas,camera,level,signal,definition,schoolVie
       shot.dt=0
     }
     if(lens===chase)offset.fromArray(meta.chase.at)
-    else offset.set(0,0,view.z).applyQuaternion(pov).add(eye)
+    else offset.set(0,0,shot.view.z).applyQuaternion(pov).add(eye)
     turn.setFromAxisAngle(up,p.angle)
     offset.applyQuaternion(turn)
     lens.position.set(p.x+offset.x,p.y+offset.y,-p.z-offset.z)

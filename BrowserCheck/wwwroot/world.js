@@ -1093,7 +1093,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     const dt=unscaled*clockRate
     if(school){
       canvas.dataset.stance=String(stance)
-      if(!paused())pathfinder.tick(dt)
+      if(!paused())pathfinder.tick(dt,!guidance&&!pathfinder.route&&campusMap?.mini.route(time,pos))
     }
     if(school&&pos)hearAt(pos,look,dialog.open||!!campusMap?.active,
       !!(sheet.open||speaker||clubShot||showing||schoolView?.lesson||loss?.active||document.hidden))
@@ -1550,6 +1550,11 @@ weekday?fetchBytes('weekday/'+weekday):undefined])
       bag?.init(actor,tracks,classic)
       if(school){
         campusMap=schoolMap({host,call,get,signal:abort.signal,notify,areas:settings.areas,gate,classic,
+          onSelect:place=>{
+            if(place)clearGuide()
+            pathfinder.clear()
+            if(!campusMap.active)notify(place?'Trail to '+place.name:'Trail cleared')
+          },
           locker:settings.points[settings.anchors.YandereShoeLockerScript],doors:settings.doors,landmarks:settings.landmarks})
         vision=schoolVision({actor,crowd,bag,attackTarget,call,level,camera,canvas,host,schoolView,settings,classic,mission,signal:abort.signal,tracks})
       }

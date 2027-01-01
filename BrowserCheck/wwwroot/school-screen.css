@@ -37,13 +37,67 @@
 .schoolLoss canvas{display:block;width:100%;height:100%;touch-action:manipulation}
 .schoolLoss output{position:absolute;bottom:8%;left:5%;width:90%;text-align:center;color:white}
 #player:has(.sheet[open]>.schoolLoss) :is(.campusHud,.campusHeldPrompt,.campusDetection,.context,.hud,.worldStatus,footer){visibility:hidden}
+.schoolChart:not([hidden]),.mapDestinations{
+  position:fixed;inset:0;z-index:25;touch-action:none;
+  user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent
+}
+.schoolChart{cursor:grab}
+.schoolChart:active{cursor:grabbing}
+.mapDestinations{z-index:26;pointer-events:none;overflow:hidden}
+.mapDestination:not([hidden]){
+  position:absolute;transform:translate(-50%,-50%);
+  width:calc(1.46*var(--mark));height:calc(1.46*var(--mark));
+  padding:0;display:grid;place-items:center;
+  pointer-events:auto;cursor:pointer;touch-action:none;border-radius:50%
+}
+.mapDestination[hidden],.mapTrailLabel[hidden]{display:none}
+.mapDestination canvas{width:100%;height:100%;pointer-events:none}
+.mapDestination span{
+  position:absolute;top:88%;left:50%;transform:translateX(-50%);
+  white-space:pre;text-align:center;font:400 var(--caption)/.98 var(--place-face),sans-serif;
+  color:#381332;paint-order:stroke fill;-webkit-text-stroke:3px #fff9fe;
+  filter:drop-shadow(0 1px 1px #99225533)
+}
+.mapDestination.iconOnly span{display:none}
+.mapDestination:is([aria-pressed=true],:focus-visible){
+  background:#fff4ce;box-shadow:0 0 0 2px #9f1055,0 0 0 4px white;z-index:2
+}
+.mapDestination:is([aria-pressed=true],:focus-visible) span,
+.mapDestination.iconOnly:is([aria-pressed=true],:focus-visible) span{
+  display:block;top:calc(100% + 5px);color:white;-webkit-text-stroke:0;
+  background:#92124d;padding:4px 7px;border-radius:4px;font:700 max(11px,calc(var(--caption)*.64))/1.08 system-ui;pointer-events:none
+}
+@media (hover:hover){
+  .mapDestination:hover{z-index:3;background:#fff9fc;box-shadow:0 0 0 2px #99084a}
+  .mapDestination:hover span,.mapDestination.iconOnly:hover span{
+    top:calc(100% + 4px);display:block;color:white;background:#35203b;
+    border-radius:4px;padding:4px 7px;-webkit-text-stroke:0;
+    font:700 max(11px,calc(var(--caption)*.64))/1.08 system-ui
+  }
+}
+.mapTrailLabel{
+  position:fixed;z-index:27;bottom:0;right:max(20px,3vw);
+  height:5dvh;min-height:27px;padding:0 8px;
+  color:#ffdfec;cursor:pointer;white-space:nowrap;
+  font:700 clamp(12px,1.98dvh,21px) system-ui,sans-serif
+}
+.mapTrailLabel:disabled{color:#fffbfe;cursor:default}
+.touchEnabled .mapTrailLabel{
+  left:max(70px,env(safe-area-inset-left));right:calc(106px + env(safe-area-inset-right));
+  height:clamp(34px,9.2dvh,54px);font-size:clamp(11px,2.85dvh,15px);text-align:center;
+  line-height:1.12;white-space:normal;max-width:none;justify-content:center
+}
+.touchEnabled .schoolChart::after{
+  content:'';position:fixed;inset:auto 0 0;z-index:26;height:clamp(34px,9.2dvh,54px);
+  background:#1a101fef;pointer-events:none
+}
 #view canvas.schoolMap{
   position:fixed;inset:0;width:100vw;height:100dvh;z-index:25;touch-action:none;
 }
 #view:has(canvas.schoolMap:not([hidden])) canvas.world{filter:blur(3px)}
 #player:has(canvas.schoolMap:not([hidden])) :is(.campusHud,.campusHeldPrompt,.campusDetection,.context,.handStatus,.frameRate,.hud,.worldStatus,footer){visibility:hidden}
 #view canvas.schoolMinimap{
-  position:fixed;z-index:2;pointer-events:none;user-select:none;
+  position:fixed;z-index:2;pointer-events:auto;user-select:none;cursor:pointer;touch-action:manipulation;
   height:auto;aspect-ratio:216/134;
   border:2px solid #201e29e8;border-radius:5px;box-sizing:border-box;
   box-shadow:0 2px 7px #130e225c,0 0 0 1px #ffedf13d;

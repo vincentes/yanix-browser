@@ -185,6 +185,24 @@ def check(page, base, webkit):
     until("document.querySelector('canvas.schoolMap').dataset.floor === 'Floor 2'")
     tap("KeyF")
     until("document.querySelector('canvas.schoolMap').dataset.floor === 'Floor 1'")
+    def pick(name):
+        target = page.locator(f'.mapDestination[aria-label="{name}"]:visible')
+        target.tap(timeout=15000)
+        until(f"document.querySelector('canvas.schoolMap').dataset.pin==='{name}'")
+        assert target.get_attribute('aria-pressed') == 'true'
+
+    pick("Drama Club")
+    tap("KeyR")
+    pick("Library")
+    page.get_by_role("button", name="Clear trail to Library").tap()
+    until("!document.querySelector('canvas.schoolMap').dataset.pin")
+    tap("KeyR")
+    pick("Photography Club")
+    tap("KeyF")
+    until("document.querySelector('canvas.schoolMap').dataset.floor === 'Floor 2'")
+    tap("KeyF")
+    until("document.querySelector('canvas.schoolMap').dataset.floor === 'Floor 1'")
+    print("PASS selecting map icons, changing floors and clearing the trail", flush=True)
     original = float(map_canvas.get_attribute("data-size"))
     down(0, 352, 195)
     down(1, 492, 195)
@@ -209,10 +227,12 @@ def check(page, base, webkit):
     mode("game")
     page.wait_for_selector("canvas.schoolMap:visible", state="hidden")
     until(f"{mini}.pin==='Photography Club' && {mini}.route==='pin'")
+    world("trail==='Photography Club'")
     for code, route in (("KeyT", "trail"), ("KeyG", "walk")):
         tap("Tools")
         tap(code)
         until(f"document.querySelector('canvas.schoolMinimap')?.dataset.route==='{route}'")
+        assert map_canvas.is_hidden(), "Closing the inventory tray also pressed the minimap"
     tap("Tools")
     tap("KeyG")
     tap("PadAim")

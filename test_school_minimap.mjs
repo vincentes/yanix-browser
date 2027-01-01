@@ -4,7 +4,17 @@ import {readFile} from 'node:fs/promises'
 const source=name=>readFile(new URL('./BrowserCheck/wwwroot/'+name+'.js',import.meta.url),'utf8')
 const url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64')
 const hud=url(await source('school-hud'))
-const {hudFrame,positionHud}=await import(hud)
+const {hudFrame,positionHud,witnessViewport}=await import(hud)
+for(const [w,h,touch,top,width] of [[320,568,true,260,104],[390,844,true,460,120],[844,390,true,128,123],[1024,768,true,320,166],[1280,720,false,490,187],[1920,1080,false,728,281]]){
+  const left=touch?12:hudFrame(w,h).marginX
+  const map={top,left,right:left+width,bottom:top+width*134/216,width}
+  for(const progress of [.1,.35,1]){
+    const shot=witnessViewport(w,h,{w:progress/4,h:progress*4/9},map,touch)
+    assert.ok(shot.x>=0&&shot.y>=0&&shot.x+shot.w<=1&&shot.y+shot.h<=1)
+    assert.ok((1-shot.y)*h<=top-7||shot.x*w>=map.right+7)
+    assert.ok(Math.abs(shot.w*w-shot.h*h)<1e-4&&shot.h>0)
+  }
+}
 for(const [w,h] of [[320,568],[390,844],[768,1024]]){
   const frame=hudFrame(w,h,true)
   const landscape=hudFrame(h,w,true)
@@ -196,7 +206,7 @@ if(process.argv[2]){
           const found=[0,Math.PI/2,Math.PI,-Math.PI/2].some(angle=>{
             const x=p.x-Math.sin(angle)*16,z=p.z-Math.cos(angle)*16
             const outside=Math.min(1,Math.max(0,(Math.max(Math.abs(x),Math.abs(z))-31)/30))
-            const scale=216/(56+74*outside)
+            const scale=216/(67+85*outside)
             const items=visiblePlaces(levelPlaces(levels,n),q=>mapOffset(q.x-x,q.z-z,angle,scale),
               scale,size,[[108,134*.61,11]],[])
             return items.some(v=>v.place===p)

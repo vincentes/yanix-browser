@@ -142,7 +142,7 @@ def check(page, url):
       const box=c.getBoundingClientRect()
       return box.left>0&&box.left<innerWidth*.06&&box.width<innerWidth*.3&&
         box.bottom<=innerHeight*.9&&box.bottom>innerHeight*.78&&
-        getComputedStyle(c).pointerEvents==='none'&&
+        getComputedStyle(c).pointerEvents==='auto'&&
         new Set(new Uint32Array(c.getContext('2d').getImageData(0,0,c.width,c.height).data.buffer)).size>100
     }""")
     # Paint a notice with the same font and scale as the active clock. Read

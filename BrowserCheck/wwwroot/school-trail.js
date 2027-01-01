@@ -31,10 +31,10 @@ export function schoolTrail({level,canvas,call,sheet,pos,gate,time,signal,notify
   ribbon.visible=false
   ribbon.renderOrder=6
   level.add(ribbon)
-  let line,age,extent,destination,next,route
+  let line,age,extent,destination,next,route,pin,pinIndex
   const start=new T.Vector3()
   function clear(){
-    route=line=undefined
+    pin=route=line=undefined
     ribbon.visible=false
     delete canvas.dataset.trail
   }
@@ -47,18 +47,22 @@ export function schoolTrail({level,canvas,call,sheet,pos,gate,time,signal,notify
     const raw=call('Route',from.x,from.y,from.z,...end)
     if(!raw.length){clear();notify('No route here.');return}
     const points=[from.clone(),...raw.map(p=>new T.Vector3(...p))]
+    pin=null
+    buildLine(points)
+    if(line.length<2){clear();return}
+    route=points
+    destination=target.id
+    age=0
+    next=1.5
+    canvas.dataset.trail=String(target.index)
+  }
+  function buildLine(points){
     let total=0
     line=points.map((p,i)=>{
       if(i)total+=p.distanceTo(points[i-1])
       return {p,d:total}
     }).filter((entry,i,list)=>i===0||entry.d-list[i-1].d>.001)
-    if(line.length<2){clear();return}
-    route=points
-    destination=target.id
-    age=0
     extent=total
-    next=1.5
-    canvas.dataset.trail=String(target.index)
   }
   function menu(){
     function change(input){
@@ -73,10 +77,29 @@ export function schoolTrail({level,canvas,call,sheet,pos,gate,time,signal,notify
     }
     change('Open')
   }
-  function tick(dt){
-    if(!line||dt<=0)return
-    age+=dt
-    const head=age*6.4,tail=Math.max(0,head-25)
+  // A map pin stays visible until arrival or cancellation. Follow the same
+  // walkable segments as the two maps. Never feed a pin into player movement.
+  function tick(dt,guide){
+    if(dt<=0)return
+    if(!route&&guide?.points?.length){
+      const here=pos()
+      if(pin===guide&&pinIndex===guide.i&&line?.length&&line[0].p.distanceToSquared(here)<.016)return
+      pin=guide;pinIndex=guide.i
+      const points=[here.clone()]
+      let remaining=20
+      for(let i=pinIndex;i<guide.points.length&&remaining>0;i++){
+        const p=guide.points[i]
+        remaining-=points.at(-1).distanceTo(p)
+        points.push(new T.Vector3(p.x,p.y,p.z))
+      }
+      buildLine(points)
+      if(line.length<2){clear();return}
+      destination=null
+      canvas.dataset.trail=guide.place.name
+    }else if(pin)clear()
+    if(!line)return
+    if(!pin)age+=dt
+    const head=pin?18:age*6.4,tail=Math.max(0,head-25)
     if(tail>extent){clear();return}
     const end=Math.min(head,extent)
     let j=0,count=0
@@ -87,7 +110,8 @@ export function schoolTrail({level,canvas,call,sheet,pos,gate,time,signal,notify
       start.lerpVectors(a.p,b.p,(d-a.d)/(b.d-a.d))
       const dx=b.p.x-a.p.x,dz=b.p.z-a.p.z
       const width=.22*(1-.48*Math.min(1,(head-d)/25))/Math.max(.001,Math.hypot(dx,dz))
-      const alpha=Math.min(1,Math.max(0,(25-head+d)/12),Math.max(.32,(end-d)*3))
+      const alpha=pin?Math.min(.92,d*1.6,(end-d)*.32):
+        Math.min(1,Math.max(0,(25-head+d)/12),Math.max(.32,(end-d)*3))
       for(let side=0;side<2;side++){
         const sign=side?1:-1
         positions.setXYZ(count*2+side,start.x+dz*sign*width,start.y+.1,-start.z+dx*sign*width)

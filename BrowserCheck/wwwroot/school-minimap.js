@@ -162,8 +162,8 @@ function trace(ctx,points,index,position,floor,scale,follow,lines,color){
     else if(visible)ctx.moveTo(x,y)
     join=visible
   }
-  ctx.strokeStyle='#342037';ctx.lineWidth=5.2/scale;ctx.stroke()
-  ctx.strokeStyle=color;ctx.lineWidth=3/scale;ctx.stroke()
+  ctx.strokeStyle='#342037';ctx.lineWidth=6.1/scale;ctx.stroke()
+  ctx.strokeStyle=color;ctx.lineWidth=3.6/scale;ctx.stroke()
 }
 
 // Never cover a navigation cue or draw half a glyph on the frame edge.
@@ -204,7 +204,7 @@ function paint(ctx,texture,floors,n,landings,position,look,facing,route,trail,go
   const floor=floors[n]
   // Widen smoothly along the long entrance avenue and zoom in indoors.
   const outdoor=Math.min(1,Math.max(0,(Math.max(Math.abs(position.z),Math.abs(position.x))-31)/30))
-  const scale=width/(56+74*outdoor)
+  const scale=width/(67+85*outdoor)
   const [mx,,mz]=floor.center
   ctx.lineJoin='round';ctx.lineCap='round'
   ctx.fillStyle='#39474e'
@@ -264,10 +264,11 @@ function paint(ctx,texture,floors,n,landings,position,look,facing,route,trail,go
   north(ctx,nx,ny)
   lettering(ctx,n===floors.length-1?'RF':(n+1)+'F',floorX,height-10,11)
   arrow(ctx,facing-look)
+  if(selected&&pin)visible.push({place:selected,x:pin[0],y:pin[1]})
   return visible
 }
 
-export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,classic,doors,landmarks,findPath}){
+export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,classic,doors,landmarks,findPath,onSelect,openMap}){
   const canvas=document.createElement('canvas')
   canvas.className='schoolMinimap'
   canvas.setAttribute('aria-label','School minimap')
@@ -292,6 +293,56 @@ export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,
   const cache=new Map()
   let floors,places,description,shown=[],pending=false,retry=0,previous=-1,prior=-Infinity,lastKey
   const waypoint=schoolWaypoint(findPath,doors,p=>floors[floorAt(floors,p.y)].center[1])
+  let markers=[],position
+  function select(place){
+    waypoint.select(place)
+    lastKey=null
+    onSelect?.(place)
+  }
+  function locations(view,n){
+    if(!floors){
+      floors=view.floors
+      const levels=floors.map(()=>[])
+      for(const place of campusPlaces(view,{classic,areas,gate,locker,doors,landmarks})){
+        levels[floorAt(floors,place.y)].push(place)
+      }
+      places=levels.map((_,i)=>levelPlaces(levels,i))
+      if(toggle)installMapKey(toggle,signal,levels,canvas,()=>shown,navigation,{
+        select,get place(){return waypoint.place}
+      })
+    }
+    return places[n]
+  }
+  function markerAt(e){
+    const rect=canvas.getBoundingClientRect()
+    let found,range=e.pointerType==='touch'?16:11
+    for(const {place,x,y} of markers){
+      const d=Math.hypot(e.clientX-rect.left-rect.width*x/width,e.clientY-rect.top-rect.height*y/height)
+      if(d<range){found=place;range=d}
+    }
+    return found
+  }
+  canvas.addEventListener('pointermove',e=>{
+    const target=markerAt(e)
+    canvas.title=target?(target===waypoint.place?'Clear trail to ':'Show trail to ')+target.name:'Open school map'
+  },{signal})
+  // A touch tray can close before the browser synthesizes its click. Accept
+  // only gestures that started on the minimap itself.
+  let press
+  canvas.addEventListener('pointerdown',e=>{
+    press=!press&&e.isPrimary&&e.button===0?e:null
+    if(press)canvas.setPointerCapture(e.pointerId)
+  },{signal})
+  canvas.addEventListener('pointerup',e=>{
+    const start=press
+    press=null
+    if(!start||e.pointerId!==start.pointerId||canvas.hidden||!position||
+       Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)>8)return
+    const target=markerAt(e)
+    if(target)select(target===waypoint.place?null:target)
+    else openMap?.(position)
+  },{signal})
+  canvas.addEventListener('lostpointercapture',()=>{press=null},{signal})
   function hide(){if(!canvas.hidden)canvas.hidden=true}
   async function prepare(y){
     pending=true
@@ -299,13 +350,7 @@ export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,
       if(!floors){
         const view=await metadata()
         if(signal.aborted)return
-        floors=view.floors
-        const levels=floors.map(()=>[])
-        for(const place of campusPlaces(view,{classic,areas,gate,locker,doors,landmarks})){
-          levels[floorAt(floors,place.y)].push(place)
-        }
-        places=levels.map((_,n)=>levelPlaces(levels,n))
-        if(toggle)installMapKey(toggle,signal,levels,canvas,()=>shown,navigation,waypoint)
+        locations(view,0)
       }
       if(signal.aborted)return
       const n=floorAt(floors,y,previous)
@@ -328,6 +373,7 @@ export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,
     }finally{pending=false}
   }
   function update(time,pos,look,facing,route,trail,goal){
+    position=pos
     if(!pos||signal.aborted||toggle?.getAttribute('aria-pressed')==='false'){hide();return}
     if(!canvas.hidden&&time-prior<1000/35)return
     prior=time
@@ -360,6 +406,7 @@ export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     ctx.setTransform(w/width,0,0,h/height,0,0)
     const visible=paint(ctx,texture,floors,n,landings,pos,look,facing,route,trail,goal,gate,places[n],iconScale)
+    markers=visible
     shown=visible.map(item=>item.place)
     const names=(route?.place?'Pinned '+route.place.name+'. ':'')+shown.map(place=>place.name).join(', ')
     if(names!==description){
@@ -382,5 +429,5 @@ export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,
     for(const image of cache.values())image.close()
     cache.clear();canvas.remove()
   },{once:true})
-  return {update,hide}
+  return {update,hide,locations,select,get pinned(){return waypoint.place},route:waypoint.update}
 }

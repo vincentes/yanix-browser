@@ -125,6 +125,13 @@ export function installTouch(){
     surface.dataset.scene=scene??''
     surface.hidden=mode==='disabled'
     if(surface.hidden)return
+    if(mode==='exclusive'&&view.querySelector('canvas.schoolMap:not([hidden])')){
+      const row=group('touchMapControls')
+      button(row,'KeyQ','Exit')
+      button(row,'KeyF','Lower floor','down')
+      button(row,'KeyR','Higher floor','up')
+      return
+    }
     const game=mode==='game',school=scene==='SchoolScene'
     const stealth=['stealth','aimable','townMap'].includes(mode)
     if(game||stealth||mode==='wheel'||mode.startsWith('arcade')){
@@ -342,21 +349,24 @@ export function installTouch(){
 // Client coordinates also work on browsers that report zero movementX/Y
 // for touches. Measure the pair again after each contact change so lifting
 // a thumb cannot cause a jump in the next drag.
-export function touchGesture(canvas,signal,locked,move,press){
+export function touchGesture(canvas,signal,locked,move,press,tap){
   const fingers=new Map()
-  const reset=()=>fingers.clear()
+  let candidate
+  const reset=()=>{fingers.clear();candidate=null}
   const pair=e=>({x:e.clientX,y:e.clientY})
   function measure(){
     const [a,b]=fingers.values()
     if(!b)return a
     return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,gap:Math.hypot(a.x-b.x,a.y-b.y)}
   }
-  const use=e=>e.pointerType==='touch'&&root().classList.contains('touchEnabled')
+  // On a map, a mouse can also drag from a marker before releasing it.
+  const use=e=>!!tap||e.pointerType==='touch'&&root().classList.contains('touchEnabled')
   const options={capture:true,signal}
   canvas.addEventListener('pointerdown',e=>{
     if(!use(e))return
     e.preventDefault();e.stopImmediatePropagation()
     if(locked()||fingers.size===2||!fingers.size&&press?.(e))return
+    candidate=tap&&!fingers.size&&e.button===0?e:null
     canvas.setPointerCapture(e.pointerId)
     fingers.set(e.pointerId,pair(e))
   },options)
@@ -364,11 +374,20 @@ export function touchGesture(canvas,signal,locked,move,press){
     if(!use(e))return
     e.stopImmediatePropagation()
     if(!fingers.has(e.pointerId))return
+    if(candidate){
+      if(Math.hypot(e.clientX-candidate.clientX,e.clientY-candidate.clientY)<6)return
+      candidate=null
+    }
     const before=measure()
     fingers.set(e.pointerId,pair(e))
     if(!locked())move(before,measure())
   },options)
-  function release(e){fingers.delete(e.pointerId)}
+  function release(e){
+    if(!fingers.delete(e.pointerId))return
+    const start=candidate
+    candidate=null
+    if(start&&e.type==='pointerup'&&!locked()&&Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<6)tap(start)
+  }
   for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,release,options)
   window.addEventListener('blur',reset,{signal})
   matchMedia('(orientation: portrait)').addEventListener('change',reset,{signal})

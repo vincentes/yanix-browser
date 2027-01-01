@@ -11,6 +11,29 @@ export function hudFrame(width,height,touch=false){
     mapWidth:300*sx,mapBottom:182*sy}
 }
 
+// The witness camera grows from a zero rect to 1/4 by 4/9 of the screen.
+// Anchor its animated lower edge to the map, which can move with reputation,
+// safe areas and the touch stick. Return a bottom-origin WebGL rectangle.
+export function witnessViewport(width,height,view,map,touch=false){
+  const frame=hudFrame(width,height,touch)
+  const gap=Math.max(8,Math.round(frame.marginY*.48))
+  const progress=Math.min(1,view.w*4,view.h*9/4)
+  const inset=touch?Math.max(58,height*.13):Math.max(48,frame.marginY)
+  const panel=map?.width?map:null
+  let side=Math.min(height*.32,width*.23)
+  let x=panel?.left??frame.marginX
+  let bottom=panel?panel.top-gap:height-frame.mapBottom
+  if(touch&&!panel)bottom=height*.48
+  if(panel&&touch&&bottom-inset<side*.78&&width>height){
+    // Short landscape screens have their tools directly above the map.
+    x=panel.right+gap
+    bottom=panel.bottom
+    side=Math.min(side,width*.43-x,bottom-inset)
+  }
+  side=Math.max(0,Math.min(side,bottom-inset))*progress
+  return {x:x/width,y:1-bottom/height,w:side/width,h:side/height}
+}
+
 export function positionHud(row,v,w,frame,chase,location){
   const {left,top,bottom}=frame
   const right=frame.right-chase
