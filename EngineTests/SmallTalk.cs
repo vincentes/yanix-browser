@@ -43,7 +43,12 @@ sealed partial class Player
         PassingLine(id,"hello");
         Require(Affinity(id)==before,"repeat farming");
         Console.WriteLine(Start(2));
-        Console.WriteLine(Say(1));
+        var disclosure=Say(1);
+        // The wary 1989 student asks who sent us before confiding.
+        if(Choices(disclosure)==2&&disclosure.GetProperty("mood").GetString()=="doubt")
+            disclosure=Say(1);
+        Require(Choices(disclosure)==3,"Missing confidence choices.");
+        Console.WriteLine(disclosure);
         Console.WriteLine(Say(1));
         Leave();
         Require(Remember(2).Promise,"no promise");

@@ -37,7 +37,17 @@ sealed partial class Player
             return;
         }
         Require(favor.GetProperty("prefix").GetString()=="Favor","Wheel did not open.");
-        Press("Select"+choice);Press("A");
+        Press("Select"+choice);
+        var selection=Press("A");
+        if(choice==3){
+            // The third favor sector is Back. It returns to the normal
+            // wheel, where Goodbye remains available outside the tutorial.
+            Require(page=="Wheel"&&selection.GetProperty("prefix").GetString()==""&&
+                selection.GetProperty("enabled")[3].GetBoolean(),"Back did not restore the regular wheel.");
+            Press("B");Press("A");Press("A");
+            Require(page==""&&root.Int("CanMove")!=0,"Could not leave after backing out of favors.");
+            return;
+        }
         if(choice==4){
             for(int k=0;k<(victim-1)/5;k++)Press("Down");
             for(int k=0;k<(victim-1)%5;k++)Press("Right");

@@ -52,8 +52,9 @@ Step("Start",60);
 Step("",120);
 var startRoute=args.Contains("--classic")?new[]{"Right","A","A","A","A","Y","A","X","A"}:new[]{"A","A","A","A","Y","A","A"};
 // X skips only the prologue cutscene, leaving 1989 in Saturday's tutorial.
-// Exercise the normal task chain via Skip tutorial, then the Monday calendar.
-if(args.FirstOrDefault()=="schooltasks"&&args.Contains("--classic")&&!args.Contains("tutorial"))
+// Use the Monday calendar for checks that require a regular social wheel.
+if(args.Contains("--classic")&&!args.Contains("tutorial")&&
+   args.FirstOrDefault() is "schooltasks" or "schooltalk" or "schoolfavor" or "studentvoice" or "smalltalk" or "clubpractice")
     startRoute=[..startRoute[..^2],"Y","A","","X","A"];
 foreach(string k in startRoute){
     Step(k,2);

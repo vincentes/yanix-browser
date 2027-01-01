@@ -47,8 +47,8 @@ static class SchoolTaskTests
             Send("A","Done");
         }
         if(!classic)Require(!Charm()!.Value.GetProperty("active").GetBoolean(),"Charm exposed without task");
-        Accept();
         if(classic&&tutorial){
+            player.CheckTutorialWheel();
             Require(!Bag().GetProperty("work").EnumerateArray().Any(w=>w.GetProperty("id").GetInt32() is 277140 or 279995),
                 "Tutorial exposed a disabled cloth or sewing prompt.");
             foreach(int id in new[]{277140,279995}){
@@ -60,6 +60,7 @@ static class SchoolTaskTests
             Console.WriteLine("Disabled tutorial workstations stayed hidden.");
             return;
         }
+        Accept();
         if(classic){
             DoJob(277140);
             DoJob(279995);
@@ -93,5 +94,58 @@ static class SchoolTaskTests
             Console.WriteLine("Conversations "+total+" including "+social+" social menus");
         }
         Console.WriteLine("School dialogue and tasks passed");
+    }
+}
+
+sealed partial class Player
+{
+    public void CheckTutorialWheel(){
+        fuel=500000;
+        EventRequire(manager.Int("Eighties")==1&&Truth(Run("GameGlobals","get_EightiesTutorial",null))&&
+            I(Run("DateGlobals","get_Weekday",null))==6,"Expected Saturday's 1989 tutorial.");
+        PrepareRoutes(data.GetProperty("scan").GetBytesFromBase64());
+        ObservePlayer(0,0,-25,0,0,0,false,0,false,[]);
+        int id=11;
+        JsonElement Press(string input)=>JsonSerializer.Deserialize<JsonElement>(SchoolDialogue(id,input));
+        void Locked(JsonElement result,bool witness){
+            EventRequire(result.GetProperty("page").GetString()=="Wheel"&&result.GetProperty("prefix").GetString()==""&&
+                result.GetProperty("enabled").EnumerateArray().Select(v=>v.GetBoolean()).SequenceEqual(
+                    new[]{witness,false,false,false,false,false}),"Wrong tutorial wheel options.");
+            EventRequire(result.GetProperty("task").GetInt32()==0&&result.GetProperty("phase").GetInt32()==0,
+                "A locked action started a task.");
+        }
+        PlaceWitness(id,0,1,MathF.PI);
+        Locked(Press("Open"),false);
+        for(int option=2;option<=6;option++){
+            Locked(Press("Select"+option),false);
+            Locked(Press("A"),false);
+        }
+        EventRequire(Press("B").GetProperty("done").GetBoolean()&&root.Int("CanMove")!=0,
+            "Back did not release a locked conversation.");
+
+        // TutorialScript phases 54-58 use a witness and require forgiveness.
+        id=25;
+        PlaceWitness(id,0,1,MathF.PI);
+        var student=people[id].Script;
+        student["Witnessed"]=DialogueConstant("StudentWitnessType","Tutorial");
+        student["Witness"]=student["Indoors"]=1;
+        student["PendingRep"]=rep["PendingRep"]=-10f;
+        Locked(Press("Open"),true);
+        for(int i=0;i<110;i++)Locked(Press("Tick"),true);
+        Locked(Press("Select1"),true);
+        var apology=Press("A");
+        EventRequire(apology.GetProperty("page").GetString()=="Reply"&&
+            apology.GetProperty("player").GetInt32()==DialogueConstant("YandereInteractionType","Apologizing"),
+            "Tutorial apology did not start.");
+        Press("A");
+        EventRequire(student.Int("Forgave")!=0&&student.Num("PendingRep")>-10f,"Tutorial witness did not forgive.");
+        EventRequire(Press("A").GetProperty("done").GetBoolean()&&root.Int("Talking")==0,
+            "Tutorial witness conversation did not finish.");
+
+        // Even a pre-existing request cannot reactivate disabled workstations.
+        taskManager.ArrayOf("TaskStatus")[11]=1;
+        Run("TaskManagerScript","UpdateTaskStatus",taskManager);
+        EventRequire(taskManager.Child("Cloth").Int("PinkSockTask")!=0,"Missing pending cloth request.");
+        Console.WriteLine("Saturday task and social actions locked, apology and forgiveness completed.");
     }
 }

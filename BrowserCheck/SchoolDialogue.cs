@@ -146,6 +146,18 @@ sealed partial class Player
     public string SchoolDialogue(int id,string input){
         if(scene!="SchoolScene")throw new InvalidOperationException(scene);
         fuel=1500000;delta=.1f;horizontal=vertical=0;key="";notification=null;
+        // The port builds its own roster, bypassing StudentManager's
+        // tutorial setup. Let the original wheel apply its own restrictions
+        // and pause impatience without changing any other school update.
+        if(manager.Int("Eighties")==0||manager.Int("Week")>=11||
+           !Truth(Run("GameGlobals","get_EightiesTutorial",null)))return DialogueInput(id,input);
+        var prior=manager.Read("TutorialActive");
+        manager["TutorialActive"]=1;
+        try{return DialogueInput(id,input);}
+        finally{manager["TutorialActive"]=prior;}
+    }
+
+    string DialogueInput(int id,string input){
         int before=socialWrites,serial=nextLine;
         string? compliment=null;
         if(input=="Cancel"&&partner!=null){
@@ -181,6 +193,10 @@ sealed partial class Player
                     // actual speaker and subtitle clocks continue to run.
                     TickWheelSpeaker(.1f);
                     break;
+                // Back normally selects Goodbye. That sector is locked
+                // during the tutorial, even when no apology is available.
+                case "Wheel" when input=="B"&&manager.Int("TutorialActive")!=0&&WheelPrefix()==""&&
+                    wheel.Child("LockerWindow").Int("active")==0:return FinishDialogue();
                 case "Wheel":SelectWheel(input);break;
                 case "Club":ClubFrame(input);break;
                 case "Activity":if(input=="A")return FinishClubActivity();break;
