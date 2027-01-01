@@ -201,6 +201,16 @@ def verify(base, school, restore=False):
                 stats = canvas.evaluate("c=>Object.fromEntries(['students','cells','maps','triangles'].map(k=>[k,Number(c.dataset[k])]))")
                 assert stats['students'] > 75 and min(stats.values()) > 0
                 log('PASS school rendering and minimap', stats)
+                page.keyboard.down("ControlLeft")
+                try:
+                    page.wait_for_selector('canvas.world[data-vision="slow"]')
+                    page.wait_for_timeout(350)  # Vision fades in before accepting the toggle.
+                    page.keyboard.press("e")
+                    page.wait_for_selector('canvas.world[data-vision="fast"]', timeout=8000)
+                finally:
+                    page.keyboard.up("ControlLeft")
+                page.wait_for_selector('canvas.world[data-vision=""]')
+                log("PASS speed up time before taking any photos")
                 if restore:
                     verify_restore(page, log)
             records = page.evaluate("""()=>new Promise((resolve,reject)=>{

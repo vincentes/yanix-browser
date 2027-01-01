@@ -11,9 +11,8 @@ sealed partial class Player
             root.Int("Aiming")==0&&root.Int("Noticed")==0&&liveAttack==null;
         root["YandereVision"]=I(active);
         bool missionMode=manager.Int("MissionMode")!=0;
-        bool ready=manager.Int("Eighties")!=0||missionMode||root.Child("Inventory").Int("SenpaiShots")>0;
         bool free=Equipped==null&&root.Read("PickUp")==null&&root.Int("Carrying")==0&&root.Int("Dragging")==0;
-        root["SenpaiGazing"]=I(active&&gaze&&ready&&free);
+        root["SenpaiGazing"]=I(active&&gaze&&free);
         if(!active)return "null";
 
         int rival=missionMode||manager.Int("RivalEliminated")!=0?0:manager.Int("RivalID");
@@ -46,7 +45,7 @@ sealed partial class Player
         var weaponHint=root.Child("ConcealedWeaponLabel").Read("text");
         var itemHint=root.Child("ConcealedItemLabel").Read("text");
         var evidence=props.Values.Where(p=>p.Type=="WeaponScript"&&p.Script.Int("Evidence")!=0).Select(p=>p.Key);
-        return JsonSerializer.Serialize(new{ready,free,rival,stashWeapon,stashItem,weaponHint,itemHint,tag=manager.Int("TagStudentID"),colors,evidence,
+        return JsonSerializer.Serialize(new{free,rival,stashWeapon,stashItem,weaponHint,itemHint,tag=manager.Int("TagStudentID"),colors,evidence,
             gaze=root.Int("SenpaiGazing")!=0});
     }
 }

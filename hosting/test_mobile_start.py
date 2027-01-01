@@ -101,6 +101,7 @@ def check(page, base, retro=False):
     school.tap()
     page.locator(".touchDeparture[data-tag=BringItem]").wait_for()
     page.set_viewport_size(dict(width=390, height=844))
+    page.locator(".touchRail").get_by_role("button", name="Go to school", exact=True).wait_for()
     check_bar()
     dest.get_by_role("button", name="Box Cutter").tap()
     do("Pack")
@@ -117,6 +118,33 @@ def check(page, base, retro=False):
     page.wait_for_selector("#view[data-scene=SchoolScene] canvas.world[data-triangles]", timeout=200000)
     walk(0, -46, "Number(document.querySelector('canvas.world').dataset.position.split(',')[1]) > -74")
     print("PASS walking at school before any interactions")
+    if page.context.browser.browser_type.name == "chromium":
+        # Hold vision with one finger and use the simple action button with
+        # another. No camera or photo gallery interaction precedes this.
+        cdp = page.context.new_cdp_session(page)
+
+        def finger(i, selector):
+            b = page.locator(selector).bounding_box()
+            return dict(id=i, x=b["x"] + b["width"] / 2, y=b["y"] + b["height"] / 2)
+
+        def touches(event, *points):
+            cdp.send("Input.dispatchTouchEvent", dict(type=event, touchPoints=list(points)))
+
+        eye = finger(0, ".touchDeck .touchVision")
+        touches("touchStart", eye)
+        try:
+            for label, speed in (("Speed up", "fast"), ("Slow down", "slow")):
+                selector = f'.touchDeck .touchMain[aria-label="{label}"]'
+                page.wait_for_selector(selector)
+                action = finger(1, selector)
+                touches("touchStart", eye, action)
+                touches("touchEnd", action)
+                page.wait_for_selector(f'canvas.world[data-vision="{speed}"]')
+        finally:
+            touches("touchEnd", eye)
+            cdp.detach()
+        page.wait_for_selector('canvas.world[data-vision=""]')
+        print("PASS touch speed toggle with an empty gallery and release to normal time")
     tap(".touchDeck .touchMore")
     tap(".touchDeck [data-code=Find]")
     page.locator(".backpack .inventoryTabs").wait_for()

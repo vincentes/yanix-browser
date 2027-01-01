@@ -882,10 +882,14 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     transition(call('Street'))
   }
   let visibleChoice
-  bindTouchActions(host,()=>context.hidden||paused()?null:visibleChoice,(expected,key)=>{
-    if(!started||context.hidden||paused()||contact?.freeze||laugh||!pos||bag?.working||
+  function touchChoice(refresh=false){
+    if(!started||paused()||contact?.freeze||laugh||!pos||bag?.working||
        computer?.active||shutter?.active||bedroomMenu?.active)return
-    const current=nearest()
+    if(context.hidden)return vision?.timePrompt()
+    return refresh?nearest():visibleChoice
+  }
+  bindTouchActions(host,touchChoice,(expected,key)=>{
+    const current=touchChoice(true)
     const choice=current&&[current,...current.alternates??[]].find(row=>samePrompt(expected,row))
     if(!choice)return
     if(key==='KeyF'&&home)leaveForStreet()

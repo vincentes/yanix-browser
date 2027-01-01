@@ -204,8 +204,8 @@ export function schoolVision({actor,crowd,bag,attackTarget,call,level,camera,can
       eye.visible=fade>0
       for(const m of eye.material)m.opacity=fade
     }
-    if(state)hint=!state.free?' (Empty Hands First)':!state.ready?' (Requires Photo of Senpai)':''
-    schoolView?.vision(alpha,'Speed Up Time'+hint,state)
+    if(state)hint=!state.free?'Speed Up Time (Empty Hands First)':state.gaze?'Slow Down Time':'Speed Up Time'
+    schoolView?.vision(alpha,hint,state)
     return speed
   }
   const pass={before,get fade(){return fade},render(renderer,width,height){
@@ -223,5 +223,10 @@ export function schoolVision({actor,crowd,bag,attackTarget,call,level,camera,can
       release(node)
     }
   },{once:true})
-  return {key,update,get active(){return !!state}}
+  // Simple touch hides the four face buttons. Offer the same E toggle
+  // while standing with free hands, once the vision controls are active.
+  function timePrompt(){
+    if(state?.free&&alpha===1)return {label:state.gaze?'Slow down':'Speed up',action:()=>key('KeyE')}
+  }
+  return {key,update,timePrompt,get active(){return !!state}}
 }
