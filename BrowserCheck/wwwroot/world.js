@@ -20,6 +20,7 @@ import * as T from './vendor/three.module.min.js'
 import {scenery,stream} from './scenery.js'
 import {worldOptics} from './world-optics.js'
 import {worldLighting} from './world-light.js'
+import {mobile} from './device.js'
 import {sizeScreen,watchResolution} from './browser-screen.js'
 import {monitor,celEdges,roomLight} from './room.js'
 import {playerModel} from './actors.js'
@@ -52,7 +53,7 @@ import {overlay,study,action,element,setHint} from './menus.js'
 
 const vector = (m) => new T.Vector3(m[3], m[7], m[11])
 let practiceView
-export function enter({ host, scene, settings,cameraProfile,definition,schoolStore,photoStore,saveProfile,homeSlot,prefs={},mission,shops,get, call, transition, title, night, classic, uniforms, customHero, bar, dialog }) {
+export function enter({ host, scene, settings,cameraProfile,definition,schoolStore,photoStore,saveProfile,homeSlot,prefs={},mission,shops,get, call, transition, retry, title, night, classic, uniforms, customHero, bar, dialog }) {
   const school = scene === 'SchoolScene'
   const town = scene === 'StreetScene'
   const home = scene === 'HomeScene'
@@ -89,12 +90,37 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     target.addEventListener(event, cb, { signal: abort.signal })
   // Keep touch input and HUD at CSS coordinates. Limit only the 3D buffer
   // and its multisample attachments on devices with a primary touch screen.
-  const handheld=matchMedia('(pointer: coarse)').matches
-  const renderer = new T.WebGLRenderer({
-    canvas,
-    antialias: !handheld&&!prefs.DisablePostAliasing,
-    powerPreference: 'high-performance',
-  })
+  const handheld=mobile
+  let renderer,started=false,loaded=false,graphicsLost=false,restoreTimer
+  function recovery(message,reason,again){
+    const box=element(host,'section','sceneRecovery')
+    box.setAttribute('role','alert')
+    element(box,'h2',null,message)
+    element(box,'p',null,reason)
+    if(again)action(box,'Retry loading',again,'sceneRetry')
+    action(box,'Return to title',title,'sceneTitle')
+    box.querySelector('button').focus({preventScroll:true})
+    return box
+  }
+  function failedToLoad(error){
+    host.dispatchEvent(new CustomEvent('sceneerror',{bubbles:true,detail:error}))
+    console.error(error)
+    recovery('Couldn’t load '+(school?'school':town?'the shopping street':'home'),
+      'Check your connection and try again. Your saves are unchanged.',retry)
+  }
+  try{
+    renderer=new T.WebGLRenderer({
+      canvas,
+      antialias: !handheld&&!prefs.DisablePostAliasing,
+      powerPreference: 'high-performance',
+    })
+  }catch(e){
+    contacts.dispose()
+    status.remove()
+    canvas.remove()
+    failedToLoad(e)
+    return
+  }
   const normalFov=town?54:60
   const camera = new T.PerspectiveCamera(normalFov, 1, school?.1:home?.01:.035, home?192:190)
   const focus=new T.Vector3()
@@ -171,7 +197,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     dirty=true
     return true
   }
-  const paused=()=>dialog.open||sheet.open||document.hidden||!!encounter||!!loss?.active||!!campusMap?.active
+  const paused=()=>graphicsLost||dialog.open||sheet.open||document.hidden||!!encounter||!!loss?.active||!!campusMap?.active
   let hour=7
   const keys = new Set()
   let elapsed = 0,
@@ -816,7 +842,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   if(shopButton){shopButton.hidden=true;bar.prepend(button,shopButton)}
   on(button,'click',interact)
   on(window, 'keydown', (e) => {
-    if (paused() || handling?.busy || bag?.working || computer?.active || e.metaKey || e.altKey) return
+    if (!started || paused() || handling?.busy || bag?.working || computer?.active || e.metaKey || e.altKey) return
     if(e.code==='PadAim'||e.code==='PadShoot'){
       if(cabinets?.bundleButton(e.code==='PadAim'?'aim':'fire'))return
       if(e.code==='PadAim')startAim()
@@ -1334,9 +1360,42 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     host.dispatchEvent(new CustomEvent('sceneerror', { bubbles: true, detail: e }))
     console.error(e)
   }
+  let graphicsNotice
+  on(canvas,'webglcontextlost',e=>{
+    // Let Three rebuild the GPU state from live geometry and images.
+    e.preventDefault()
+    if(done||graphicsLost)return
+    graphicsLost=true
+    cancelAnimationFrame(frame)
+    keys.clear()
+    unlock()
+    status.hidden=false
+    status.textContent='Restoring graphics…'
+    restoreTimer=setTimeout(()=>{
+      if(!graphicsLost||done)return
+      status.hidden=true
+      graphicsNotice=recovery('Graphics paused',started?
+        'Waiting for your browser to restore graphics. Returning to the title will lose unsaved progress.':
+        'The browser interrupted graphics while loading.',started?null:retry)
+    },12000)
+  })
+  on(canvas,'webglcontextrestored',()=>{
+    if(done||!graphicsLost)return
+    clearTimeout(restoreTimer)
+    graphicsNotice?.remove()
+    graphicsLost=false
+    status.hidden=loaded
+    if(!loaded)status.textContent='Finishing loading…'
+    dirty=true
+    last=clockLast=performance.now()
+    resize()
+    if(loaded)frame=requestAnimationFrame(safeDraw)
+  })
   function safeDraw(t) {
+    if(done||graphicsLost)return
     try {
       draw(t)
+      started=true
       if(campusMap&&!done){
         const hide=paused()||!actor||!pos||!schoolView?.navigation||speaker||showing||clubShot||
           shutter?.active||bag?.wheelOpen||computer?.active||events?.active||host.dataset.cabinet
@@ -1345,7 +1404,20 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
           challenge&&!challenge.atGate?null:goal())
       }
     } catch (e) {
-      error(e)
+      if(done||graphicsLost)return
+      if(!started)throw e
+      cancelAnimationFrame(frame)
+      keys.clear()
+      unlock()
+      console.error(e)
+      const box=recovery('Game paused','Try resuming here. Returning to the title will lose unsaved progress.',null)
+      const resume=action(box,'Resume',()=>{
+        box.remove()
+        last=clockLast=performance.now()
+        frame=requestAnimationFrame(safeDraw)
+      },'sceneRetry')
+      box.insertBefore(resume,box.querySelector('.sceneTitle'))
+      resume.focus({preventScroll:true})
     }
   }
   on(window, 'resize', () => (dirty = true))
@@ -1402,7 +1474,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
           events?.bind(doorSet.joints)
           const counts=call('PrepareRoutes',samples)
           canvas.dataset.connected=counts[1]
-          active=stream(result,fetchBytes,canvas,error,doorSet.joints,prefs)
+          active=stream(result,fetchBytes,canvas,()=>notify('Campus download interrupted. Retrying…'),doorSet.joints,prefs)
           await active.refresh(pos)
         }else{
           active=result
@@ -1436,8 +1508,20 @@ weekday?fetchBytes('weekday/'+weekday):undefined])
         level.add(crowd.group)
         canvas.dataset.students=crowd.people.length
       }
-      const [tracks]=await Promise.all([school?fetchBytes('school-actions').then(packet):null,
-        setup(),player(),roster(),schoolView?.ready])
+      const actionsPack=()=>school?fetchBytes('school-actions').then(packet):null
+      let tracks
+      if(handheld){
+        // Avoid inflating the cast, campus and animations in the same heap peak.
+        await Promise.all([setup(),schoolView?.ready])
+        if(done)return
+        await player()
+        if(done)return
+        await roster()
+        if(done)return
+        tracks=await actionsPack()
+      }else{
+        [tracks]=await Promise.all([actionsPack(),setup(),player(),roster(),schoolView?.ready])
+      }
       if(done){tracks?.images.forEach(i=>i?.close());return}
       if(tracks)actions=schoolActions(tracks,{actor,crowd,bag,call,level,canvas,signal:abort.signal,notify})
       handling?.init(actor,crowd,tracks)
@@ -1496,13 +1580,24 @@ weekday?fetchBytes('weekday/'+weekday):undefined])
       })
       if(done)return
       environment(scene,night,{boxes:[...boxes,...slabs.filter(s=>!s.tilted)],doors:doorSet?.portals??[],classic,canvas})
-      status.hidden=true
-      safeDraw(performance.now())
-    } catch(e){error(e)}
+      loaded=true
+      if(!graphicsLost){
+        status.hidden=true
+        safeDraw(performance.now())
+      }
+    } catch(e){
+      if(done)return
+      dispose()
+      failedToLoad(e)
+    }
   }
   load()
-  return () => {
+  return dispose
+  function dispose() {
+    if(done)return
     done = true
+    clearTimeout(restoreTimer)
+    graphicsNotice?.remove()
     hearAt(null)
     contacts.dispose()
     environment(null)

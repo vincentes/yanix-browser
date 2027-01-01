@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 
 sealed partial class Player : IDisposable
 {
+    readonly JsonDocument document;
     readonly JsonElement data;
     readonly HashSet<string> buildScenes;
     readonly Dictionary<string, Slot> items = new();
@@ -13,10 +14,12 @@ sealed partial class Player : IDisposable
     readonly List<string> route = [];
     string scene = "", script = "";
     Slot root = new();
-    public Player(byte[] assembly, string json)
+    public Player(byte[] assembly, string json) : this(assembly, JsonDocument.Parse(json)) {}
+    public Player(byte[] assembly, JsonDocument document)
     {
         module = ModuleDefinition.ReadModule(new MemoryStream(assembly, false));
-        data = JsonSerializer.Deserialize<JsonElement>(json);
+        this.document = document;
+        data = document.RootElement;
         buildScenes = data.GetProperty("scenes").EnumerateArray().Select(x => x.GetString()!).ToHashSet();
     }
     Slot Node(int file, long id)
@@ -332,11 +335,22 @@ public static partial class BrowserPlayer
     static Player? live;
     [JSInvokable]
     public static string Open(byte[] bytes, string json, string start)=>OpenGame(bytes,json,start,"{}");
-    static string OpenGame(byte[] bytes, string json, string start,string profiles)
+    // Byte arrays use Blazor's binary interop. Do not stringify and escape the
+    // entire scene database for a second JSON parse on the WASM heap.
+    [JSInvokable]
+    public static string OpenPacked(byte[] bytes, byte[] utf8, string start, string profiles)
+        => OpenGame(bytes, () => JsonDocument.Parse(utf8.AsMemory()), start, profiles);
+    static string OpenGame(byte[] bytes, string json, string start, string profiles)
+        => OpenGame(bytes, () => JsonDocument.Parse(json), start, profiles);
+    static string OpenGame(byte[] bytes, Func<JsonDocument> parse, string start, string profiles)
     {
         if (!OperatingSystem.IsBrowser() || Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant() != RuntimeCheck.Expected)
             throw new InvalidDataException("Original Windows build required.");
-        live?.Dispose(); live = new Player(bytes, json); live.Restore(profiles); live.Load(start); return live.Tick("", 1, .016f);
+        live?.Dispose();
+        live = new Player(bytes, parse());
+        live.Restore(profiles);
+        live.Load(start);
+        return live.Tick("", 1, .016f);
     }
     [JSInvokable] public static string Tick(string button, int steps, float seconds) => live!.Tick(button, steps, seconds);
     [JSInvokable] public static string Trace() => live!.Trace();

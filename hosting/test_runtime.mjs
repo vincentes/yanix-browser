@@ -1,8 +1,15 @@
 // Run with node hosting/test_runtime.mjs. Synthetic packs, no game files needed.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { usesMobileBudget } from '../BrowserCheck/wwwroot/device.js'
 import { gzipSync } from 'node:zlib'
 import { setTimeout as wait } from 'node:timers/promises'
 import { loadCatalog, request } from './runtime.js'
+
+assert(usesMobileBudget({ navigator: { platform: 'MacIntel', maxTouchPoints: 5 } }))
+assert(usesMobileBudget({ navigator: { userAgent: 'iPhone' } }))
+assert(usesMobileBudget({ matchMedia: () => ({ matches: true }) }))
+assert(!usesMobileBudget({ navigator: { platform: 'MacIntel', maxTouchPoints: 0 } }))
 
 const packs = new Map(), requests = []
 const index = {}
@@ -56,4 +63,20 @@ assert.ok(requests.filter(p => p.startsWith('/stop')).length <= 4)
 const broken = await request('/runtime/broken')
 await assert.rejects(broken.arrayBuffer(), /Data download failed/)
 assert.equal(requests.filter(p => p === '/broken2.bin').length, 3)
+const id = 'assets/' + createHash('sha256').update(expected).digest('hex')
+index['/runtime/check'] = ['application/octet-stream', null, expected.length, [[id, 0, expected.length]]]
+packs.set('/catalog.bin', gzipSync(JSON.stringify(index)))
+await loadCatalog()
+const attempts = []
+globalThis.fetch = async (url, options) => {
+  assert.equal(url, '/' + id + '.bin')
+  attempts.push(options.cache)
+  if (attempts.length === 1) return new Response(expected.subarray(1))
+  if (attempts.length === 2) return new Response(Buffer.alloc(expected.length))
+  return new Response(expected)
+}
+const verified = await request('/runtime/check')
+assert.deepEqual(Buffer.from(await verified.arrayBuffer()), expected)
+assert.deepEqual(attempts, ['force-cache', 'reload', 'reload'])
+console.log('PASS mobile selection, truncated and corrupt pack recovery')
 console.log('PASS bounded asset streams, ordered bytes, shared requests, gzip, cancellation and retries')

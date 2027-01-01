@@ -1,3 +1,4 @@
+import {mobile} from './device.js'
 import * as T from './vendor/three.module.min.js'
 import {floorOcclusion} from './soft-contact.js'
 import {skybox} from './title-effects.js'
@@ -23,7 +24,7 @@ export function worldLighting(scene,camera,renderer,prefs,{home,school,town,nigh
   const shadow=sun.shadow
   const right=new T.Vector3(Math.SQRT1_2,0,-Math.SQRT1_2),up=new T.Vector3()
   const radius=school?17:13
-  const resolution=renderer.capabilities.maxTextureSize>=2048?2048:1024
+  const resolution=!mobile&&renderer.capabilities.maxTextureSize>=2048?2048:1024
   shadow.mapSize.set(resolution,resolution)
   Object.assign(shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,near:.4,far:85})
   shadow.camera.updateProjectionMatrix()

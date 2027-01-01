@@ -1,3 +1,4 @@
+import {mobile} from './device.js'
 import * as T from './vendor/three.module.min.js'
 import {theme} from './skin.js'
 
@@ -239,7 +240,7 @@ export function titleEffects(scene,world,camera,renderer,rigs,extra){
   const frame=new T.WebGLRenderTarget(1,1,{
     type:T.UnsignedByteType,minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true,
     depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),
-    samples:2
+    samples:mobile?0:2
   })
   const u={frame:{value:frame.texture},depthMap:{value:frame.depthTexture},
     staticNoise:{value:staticNoise},
@@ -275,7 +276,7 @@ export function titleEffects(scene,world,camera,renderer,rigs,extra){
     }
     for(const [map,speed] of flow)map.offset.y=(speed*age)%1
     renderer.getDrawingBufferSize(size)
-    const samples=opt.antialiasing?Math.min(2,renderer.capabilities.maxSamples):0
+    const samples=!mobile&&opt.antialiasing?Math.min(2,renderer.capabilities.maxSamples):0
     if(frame.samples!==samples){frame.dispose();frame.samples=samples}
     if(size.x!==frame.width||size.y!==frame.height)frame.setSize(size.x,size.y)
     if(petals){

@@ -1,3 +1,4 @@
+import {mobile} from './device.js'
 import {fitSenpai} from './story-senpai.js'
 // Draw native game scenes behind their active WebAssembly controllers.
 import * as T from './vendor/three.module.min.js'
@@ -258,7 +259,7 @@ function stagePlayer(name,get){
         for(const mat of [mesh.material].flat())mat.color.convertLinearToSRGB()
       }
     }
-    renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+    renderer=new T.WebGLRenderer({canvas,antialias:!mobile,powerPreference:'high-performance'})
     if(!studio)watchResolution(()=>{width=0},abort.signal)
     if(title)effects=titleEffects(scene,world,camera,renderer,rigs,extra)
     if(sideStages.includes(name))film=sideStage({name,canvas,world,rigs,scene,camera,hemi,sun,s,get})

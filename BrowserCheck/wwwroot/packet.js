@@ -1,27 +1,33 @@
+import {decodeImages} from './bitmaps.js'
 import * as T from './vendor/three.module.min.js'
 
 // Framed JSON followed by 4-byte aligned binary sections. Keep vertex buffers
 // backed by the response, and release image bitmaps as soon as the scene retires.
-export async function packet(bytes) {
+export function unpack(bytes) {
   const length = new DataView(bytes).getUint32(0, true)
   const data = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,4,length)))
-  const read = ([offset, size], Type=Uint8Array) =>
-    new Type(bytes,4+length+offset,size/Type.BYTES_PER_ELEMENT)
-  const images = []
-  try {
-    for (let i=0;i<data.textures.length;i+=12) {
-      const group = data.textures.slice(i,i+12)
-      await Promise.all(group.map(async(t,k)=>{
-        if(!t)return
-        images[i+k]=await createImageBitmap(new Blob([read(t)],{type:'image/png'}), {
-          imageOrientation:'flipY',premultiplyAlpha:'none',
-        })
-      }))
+  const skips=data.textureSkips
+  const read = ([offset, size], Type=Uint8Array) => {
+    // Mobile packs shorten interleaved images, preserving all other buffers.
+    if(skips){
+      let lo=0,hi=skips.length
+      while(lo<hi){
+        const mid=(lo+hi)>>>1
+        if(skips[mid][0]<=offset)lo=mid+1
+        else hi=mid
+      }
+      if(lo)offset-=skips[lo-1][1]
     }
-  } catch(e) {
-    images.forEach(img=>img.close())
-    throw e
+    return new Type(bytes,4+length+offset,size/Type.BYTES_PER_ELEMENT)
   }
+  return {data,read}
+}
+
+export async function packet(bytes) {
+  const {data,read}=unpack(bytes)
+  const images=await decodeImages(data.textures,read,{
+    imageOrientation:'flipY',premultiplyAlpha:'none',
+  })
   const maps = new Map()
   function texture(index,uv) {
     if(index<0||!images[index]) return null

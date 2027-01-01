@@ -2,7 +2,8 @@ import {installController} from './controller.js'
 import {installTouch} from './touch.js'
 import {installSound,menuSound,soundGraph,voiceOptions} from './sound.js'
 import {installDialogue,scheduleDialogue,localVoices} from './dialogue.js'
-import {closePanel,presentPanel,preloadPanels,loadingPanel} from './ngui.js'
+import {mobile} from './device.js'
+import {closePanel,presentPanel,preloadPanels,loadingPanel,releasePanels} from './ngui.js'
 import {loadSkin,paintSkin,theme} from './skin.js'
 import {cafe} from './cafe.js'
 import {arcade} from './arcade.js'
@@ -48,7 +49,7 @@ const call = (name, ...args) => {
   if(name!=='Dialogue')scheduleDialogue()
   return state
 }
-let bytes, facts, s, stopped, bindings, timer
+let bytes, facts, schoolData, landmarks, cafeData, s, stopped, bindings, timer
 function node(tag, parent, text, cls) {
   const e = document.createElement(tag)
   if (cls) e.className = cls
@@ -86,7 +87,7 @@ function start(startup = false) {
   clearPortrait()
   clearTimeout(timer)
   stopped = false
-  s = call('OpenSaved', bytes, facts, startup ? 'ResolutionScene' : 'NewTitleScene',files.snapshot())
+  s = call('OpenPacked', bytes, facts, startup ? 'ResolutionScene' : 'NewTitleScene',files.snapshot())
   readScreen(call)
   tick('', 120)
   if (!startup) {
@@ -222,10 +223,12 @@ function boundary(name, info) {
 }
 function render(){
   closePanel()
+  if(mobile)releasePanels(s.scene)
   renderScene()
   paintSkin({s,view,bar,files})
   if(!isStory(s)&&!s.arcade&&!s.side)showOriginal(s)
   if(s.scene==='SchoolScene'&&!s.arcade&&!s.next)loadingPanel(view,panels?.LoadingScene,call,resource)
+  if(mobile)return
   if(s.scene==='HomeScene'&&panels?.LoadingScene)preloadPanels(resource,'LoadingScene')
   if(s.scene==='NewTitleScene'&&s.phase===1&&panels?.NewTitleScene)preloadPanels(resource,'NewTitleScene/Files')
   if(s.scene==='NewTitleScene'&&s.phase===3&&panels?.SenpaiScene)preloadPanels(resource,'SenpaiScene','CalendarScene')
@@ -281,7 +284,7 @@ function renderScene() {
   }
   if(['MaidMenuScene','MaidGameScene'].includes(s.scene)){
     $('#player').classList.add('inWorld','cafeWorld')
-    leave=cafe({s,view,bar,dialog,call,get:resource,metadata:JSON.parse(facts).cafe,guard,advance:state=>{
+    leave=cafe({s,view,bar,dialog,call,get:resource,metadata:cafeData,guard,advance:state=>{
       s=state
       if(s.scene==='CalendarScene')tick('',135)
       render()
@@ -357,12 +360,10 @@ function renderScene() {
     }
     if (s.scene === 'HomeScene')
       help(s.night?'E    Sleep by the bed':'E    Leave by the door')
-    const sceneData=JSON.parse(facts)
-    if(s.scene==='SchoolScene')sceneData.school.landmarks=campusLandmarks(sceneData,!!s.era)
     leave = enter({
       host: view,
       scene: s.scene,
-      settings: sceneData.school,
+      settings: {...schoolData,landmarks:landmarks[s.era?1:0]},
       cameraProfile: cameraProfiles?.[s.scene],
       definition: panels?.[s.scene],
       schoolStore: files.school,photoStore: files.photos,saveProfile:files.save,
@@ -381,6 +382,7 @@ function renderScene() {
         if(s.scene==='CalendarScene'&&!s.next)tick('',135)
         render()
       }),
+      retry:()=>guard(render),
       title:()=>guard(()=>start()),
     })
     return
@@ -715,9 +717,12 @@ export async function launch(token) {
     loadSkin(get),
     profiles(token,get).then(f=>files=f),
     get('assembly').then(r=>r.arrayBuffer()).then(b=>bytes=new Uint8Array(b)),
-    get('scene').then(r=>r.text()).then(t=>facts=t)
+    get('scene').then(r=>r.arrayBuffer()).then(b=>facts=new Uint8Array(b))
   ])
-  const metadata=JSON.parse(facts)
+  const metadata=JSON.parse(new TextDecoder().decode(facts))
+  schoolData=metadata.school
+  landmarks=[campusLandmarks(metadata,false),campusLandmarks(metadata,true)]
+  cafeData=metadata.cafe
   voiceOptions(metadata.localVoices,localVoices,metadata.cloudVoices)
   panels=metadata.panels
   cameraProfiles=metadata.cameraProfiles

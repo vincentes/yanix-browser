@@ -1,5 +1,6 @@
 // The managed Screen calls choose a 3D resolution. Keep DOM and NGUI at
 // browser resolution so scaling the 3D buffer cannot move input targets.
+import {mobile} from './device.js'
 const changes=new EventTarget()
 let mode,pending=false,owner=false
 const active=()=>owner&&document.fullscreenElement===document.documentElement
@@ -16,7 +17,8 @@ export function sizeScreen(renderer,w,h,cap){
   // No explicit selection retains the adaptive backing scale. A selected
   // resolution is a maximum, fitted to the actual aspect and display pixels.
   const scale=mode?.selected?Math.min(mode.width/w,mode.height/h):cap
-  const ratio=Math.min(scale,devicePixelRatio,renderer.capabilities.maxTextureSize/Math.max(w,h))
+  const pixels=mobile?Math.sqrt(921600/(w*h)):Infinity
+  const ratio=Math.min(scale,pixels,devicePixelRatio,renderer.capabilities.maxTextureSize/Math.max(w,h))
   if(mode?.selected)renderer.setDrawingBufferSize(Math.round(w*ratio),Math.round(h*ratio),1)
   else renderer.setDrawingBufferSize(w,h,ratio)
 }

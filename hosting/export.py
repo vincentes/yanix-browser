@@ -12,6 +12,11 @@ import subprocess
 import sys
 import traceback
 
+if __package__:
+    from .mobile_packs import prepare
+else:
+    from mobile_packs import prepare
+
 
 def unpack(packet):
     size = struct.unpack_from("<I", packet)[0]
@@ -179,7 +184,8 @@ def export(source, dest, jobs, web=None):
     if failures:
         raise RuntimeError(f"Incomplete export: {failures}")
     (dest / "index.json").write_text(json.dumps(table, sort_keys=True, separators=(",", ":")))
-    print(f"Completed {len(table)} routes. {sum(x['size'] for x in table.values()) / 1e6:.1f} MB before deduplication.")
+    prepare(dest)
+    print(f"Completed {len(table)} base routes. {sum(x['size'] for x in table.values()) / 1e6:.1f} MB before deduplication.")
 
 
 if __name__ == "__main__":

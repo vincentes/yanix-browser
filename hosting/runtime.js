@@ -1,24 +1,37 @@
+import { mobile } from '../BrowserCheck/wwwroot/device.js'
 import { isSave, checkpoint } from './storage.js'
 
 let index, onProgress, active = 0
 const pending = new Map(), cached = new Map(), queue = []
 const encoder = new TextEncoder()
 let cachedBytes = 0
+const sizes = new Map()
 
 async function download(id) {
   let bytes
   for (let attempt = 0; ; attempt++) {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 45000)
     try {
       const r = await fetch('/' + id + '.bin', {
-        cache: id === 'catalog' ? 'no-store' : 'force-cache', credentials: 'omit',
+        cache: id === 'catalog' ? 'no-store' : attempt ? 'reload' : 'force-cache',
+        credentials: 'omit', signal: controller.signal,
       })
-      if (!r.ok) throw Error('Data download failed (' + r.status + ')')
+      if (!r.ok || r.status === 206) throw Error('Data download failed (' + r.status + ')')
       bytes = new Uint8Array(await r.arrayBuffer())
+      if (sizes.has(id) && sizes.get(id) !== bytes.length) throw Error('Incomplete game data')
+      if (id.startsWith('assets/') && globalThis.crypto?.subtle) {
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+        const hash = Array.from(digest, n => n.toString(16).padStart(2, '0')).join('')
+        if (id !== 'assets/' + hash) throw Error('Damaged game data')
+      }
       break
     } catch (err) {
       if (attempt >= 2) throw err
-      await new Promise(resolve => setTimeout(resolve, (attempt + 1) * 500))
+    } finally {
+      clearTimeout(timeout)
     }
+    await new Promise(resolve => setTimeout(resolve, (attempt + 1) * 500))
   }
   onProgress?.()
   return bytes
@@ -33,17 +46,23 @@ export async function loadCatalog(progress) {
   const catalog = await download('catalog')
   const decoded = await new Response(inflate(new Blob([catalog]).stream())).json()
   if (!decoded['/runtime/assembly'] || !decoded['/runtime/scene']) throw Error('Invalid game data')
+  sizes.clear()
+  for (const entry of Object.values(decoded)) {
+    for (const [id, start, length] of entry?.[3] || []) {
+      if (id.startsWith('assets/')) sizes.set(id, Math.max(sizes.get(id) || 0, start + length))
+    }
+  }
   index = decoded
 }
 
 // Share concurrent requests and keep small packs in memory for nearby reads.
 async function loadPack(id) {
-  if (active >= 10) await new Promise(resolve => queue.push(resolve))
+  if (active >= (mobile ? 4 : 10)) await new Promise(resolve => queue.push(resolve))
   active++
   try {
     const data = await download(id)
     if (data.length <= 512 * 1024) {
-      while (cachedBytes + data.length > 24 * 1024 * 1024) {
+      while (cachedBytes + data.length > (mobile ? 4 : 24) * 1024 * 1024) {
         const oldest = cached.keys().next().value
         cachedBytes -= cached.get(oldest).length
         cached.delete(oldest)
@@ -64,6 +83,7 @@ async function part([id, start, length], signal) {
   if (!cached.has(id) && !pending.has(id)) pending.set(id, loadPack(id))
   const data = cached.get(id) || await pending.get(id)
   signal?.throwIfAborted()
+  if (start + length > data.length) throw Error('Incomplete game data')
   return data.subarray(start, start + length)
 }
 
@@ -75,7 +95,7 @@ function streamParts(parts, signal) {
   return new ReadableStream({
     async pull(controller) {
       signal?.throwIfAborted()
-      while (next < parts.length && ahead.length < 4) {
+      while (next < parts.length && ahead.length < (mobile ? 2 : 4)) {
         // A later request can fail before the reader reaches it.
         ahead.push(part(parts[next++], signal).then(bytes => ({ bytes }), error => ({ error })))
       }
@@ -94,6 +114,10 @@ function streamParts(parts, signal) {
 }
 
 async function asset(path, signal) {
+  if (mobile) {
+    const variant = '/runtime/mobile/' + path.replace(/^\/runtime\//, '')
+    if (index[variant]) path = variant
+  }
   if (!index[path]) throw Error('Unavailable resource ' + path)
   const [mime, encoding, length, parts] = index[path]
   const data = parts.length > 1

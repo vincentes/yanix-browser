@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
+import { unpack } from '../BrowserCheck/wwwroot/packet.js'
 
 const [staging, site] = process.argv.slice(2)
 if (!site) throw Error('Usage: node verify.mjs EXPORT SITE')
@@ -27,6 +28,47 @@ function header(body) {
   return JSON.parse(body.subarray(4, 4 + body.readUInt32LE()))
 }
 
+function checkMip(bytes, limit) {
+  const png = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  assert.equal(png.subarray(1, 4).toString(), 'PNG')
+  assert.equal(png.subarray(-8, -4).toString(), 'IEND')
+  assert(Math.max(png.readUInt32BE(16), png.readUInt32BE(20)) <= limit)
+}
+
+// Exercise the player’s real offset translation. Everything outside texture
+// spans, including all collision data, rigging and animation, must be identical.
+function checkMobile(name, body) {
+  const route = name.slice('/runtime/mobile/'.length)
+  if (route.startsWith('campus/maps/')) {
+    assert(table[route])
+    return checkMip(body, 256)
+  }
+  const source = table['/runtime/' + route]
+  const pack = readFileSync(join(staging, 'blobs', source.sha256))
+  const base = source.encoding ? gunzipSync(pack) : pack
+  const { data, read } = unpack(body.buffer.slice(body.byteOffset, body.byteOffset + body.length))
+  const original = header(base)
+  const raw = base.subarray(4 + base.readUInt32LE())
+  const spans = new Map()
+  assert(data.textureSkips?.length)
+  assert.equal(data.textures.length, original.textures.length)
+  for (const [i, ref] of original.textures.entries()) {
+    if (!ref) continue
+    assert.equal(data.textures[i][0], ref[0])
+    checkMip(read(data.textures[i]), route === 'actor' ? 512 : 256)
+    spans.set(ref[0], ref[1])
+    data.textures[i][1] = ref[1]
+  }
+  delete data.textureSkips
+  assert.deepEqual(data, original, name)
+  let tail = 0
+  for (const [offset, size] of [...spans].sort(([a], [b]) => a - b)) {
+    assert(raw.subarray(tail, offset).equals(read([tail, offset - tail])), name)
+    tail = (offset + size + 3) & ~3
+  }
+  assert(raw.subarray(tail).equals(read([tail, raw.length - tail])), name)
+}
+
 assert.deepEqual(Object.keys(catalog).sort(), Object.keys(table).sort())
 let total = 0
 for (const [name, meta] of Object.entries(catalog)) {
@@ -42,6 +84,7 @@ for (const [name, meta] of Object.entries(catalog)) {
   assert.deepEqual([mime, encoding, length], [source.mime, source.encoding, source.raw], name)
   const body = encoding ? gunzipSync(bytes) : bytes
   assert.equal(body.length, length, name)
+  if (name.startsWith('/runtime/mobile/')) checkMobile(name, body)
   if (name === '/runtime/scene') {
     const scene = JSON.parse(body)
     assert(!scene.cloudVoices && !scene.localVoices && !scene.recordings && !scene.effects)

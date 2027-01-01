@@ -1,3 +1,4 @@
+import {mobile} from './device.js'
 import * as T from './vendor/three.module.min.js'
 import {surface,finishSurface} from './surfaces.js'
 import {campusAir} from './campus-air.js'
@@ -149,7 +150,7 @@ export function stream(campus,fetchBytes,canvas,onError,joints,prefs={}) {
   const facade=new Set(data.facades)
   const air=campusAir(campus,canvas,prefs)
   const cells=data.cells.map(([x,y,z,x2,y2,z2],id)=>({id,x,y,z,x2,y2,z2,exterior:facade.has(id)}))
-  let center,loading=false,closed=false,failed=false
+  let center,loading=false,closed=false,retryAt=0,failures=0
 
   async function textures(chunks){
     const need=new Set(),materials=new Set()
@@ -165,8 +166,9 @@ export function stream(campus,fetchBytes,canvas,onError,joints,prefs={}) {
       materials.add(id)
     }
     const list=[...need]
-    for(let k=0;k<list.length;k+=48){
-      const ids=list.slice(k,k+48)
+    const batch=mobile?16:48
+    for(let k=0;k<list.length;k+=batch){
+      const ids=list.slice(k,k+batch)
       const byteData=await fetchBytes('campus/maps/'+ids.join(','))
       if(closed)return
       const result=await packet(byteData)
@@ -208,7 +210,7 @@ export function stream(campus,fetchBytes,canvas,onError,joints,prefs={}) {
     canvas.dataset.maps=stored.size
   }
   async function refresh(position) {
-    if(closed||loading||failed)return
+    if(closed||loading)return
     loading=true
     center=position.clone()
     const {x,y,z}=position
@@ -229,14 +231,18 @@ export function stream(campus,fetchBytes,canvas,onError,joints,prefs={}) {
       for(let i=0;i<needed.length&&!closed;i+=10){
         await add(needed.slice(i,i+10).map(entry=>entry[1]))
       }
+      retryAt=failures=0
       if(!closed)canvas.dataset.region=[Math.round(x),Math.round(z)].join(',')
     } catch(e){
-      failed=true
+      center=null
+      retryAt=performance.now()+Math.min(30000,2000*2**failures++)
       if(!closed)throw e
     } finally {loading=false}
   }
   function tick(pos){
-    if(!loading&&(!center||Math.abs(center.y-pos.y)>1.25||center.distanceToSquared(pos)>25))refresh(pos).catch(onError)
+    if(!loading&&performance.now()>=retryAt&&(!center||Math.abs(center.y-pos.y)>1.25||center.distanceToSquared(pos)>25)){
+      refresh(pos).catch(e=>{if(failures===1)onError(e)})
+    }
   }
   function dispose(){
     closed=true

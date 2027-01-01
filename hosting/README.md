@@ -6,6 +6,14 @@ The public site starts automatically. Each browser profile stores its own saves 
 
 The player runs WebAssembly and WebGL in the browser. Vercel serves static files. The Python reader and installed game are needed only to prepare a release. The export excludes personal saves, private photos and speech services. Game resources are public and download as needed. The first visit to school can transfer hundreds of megabytes.
 
+## Mobile loading and recovery
+
+Touch devices and iPads using desktop mode automatically select the smaller scene textures. The same models, navigation data, UI and save format are used on every device. If a scene download keeps failing, check your connection and tap **Retry loading**. A temporary graphics interruption pauses play until the browser restores the display.
+
+The export step generates mobile variants using Pillow. For a complete export made before mobile support, run `python hosting/mobile_packs.py "$work/export"` on a private staging copy before packing. The verifier reads mobile packets with the actual game reader and compares every non-image buffer with the desktop build.
+
+Run `python hosting/test_recovery.py "$DEPLOYED_URL"` for the Chrome recovery test. Add `--webkit` for WebKit. Both use a temporary touch profile and interrupt the student download before testing graphics recovery.
+
 ## Build a release
 
 Run these commands in the repository root on the build Mac with the installed game, DisplayPatch backup, .NET 10 SDK, Node.js, FFmpeg with libopus, Chrome, and the existing Python environment. Keep the sources and game files unchanged during export. Allocate several gigabytes for temporary files.

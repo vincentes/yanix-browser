@@ -6,34 +6,52 @@ import {liveStoryPanel,attachStoryPanel} from './story-panel.js'
 import {schoolLoading} from './story-loading.js'
 import {projectedControl,collectControls,pointedSleeve} from './ngui-pointer.js'
 import * as T from './vendor/three.module.min.js'
+import {decodeImages} from './bitmaps.js'
 const banks=new Map()
 const keys={A:'E_Key',B:'Q_Key',X:'F_Key',Y:'R_Key',LB:'Shift_Key',RB:'Ctrl_Key'}
 let current
 function color(v){return 'rgba('+v.slice(0,3).map(c=>Math.round(255*c)).join(',')+','+(v[3]??1)+')'}
 function bank(get,scene){
-  if(!banks.has(scene))banks.set(scene,load(get,scene).catch(e=>{banks.delete(scene);throw e}))
+  if(!banks.has(scene)){
+    const pending=load(get,scene).catch(e=>{
+      if(banks.get(scene)===pending)banks.delete(scene)
+      throw e
+    })
+    banks.set(scene,pending)
+  }
   return banks.get(scene)
+}
+// A closed title or calendar bank can otherwise survive every school day.
+export function releasePanels(scene){
+  for(const [name,pending] of banks){
+    if(name===scene||name.startsWith(scene+'/')||name==='LoadingScene'&&scene==='SchoolScene')continue
+    banks.delete(name)
+    pending.then(loaded=>{
+      loaded.closed=true
+      loaded.decoded.forEach(image=>image.close())
+      loaded.faces.forEach(font=>document.fonts.delete(font))
+      loaded.tint.forEach(canvas=>{canvas.width=canvas.height=0})
+      loaded.images.clear()
+      loaded.tint.clear()
+    },()=>{})
+  }
 }
 async function load(get,scene){
   const raw=await(await get('panels/'+scene)).arrayBuffer()
   const n=new DataView(raw).getUint32(0,true)
   const meta=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,n)))
   const bytes=([at,size])=>new Uint8Array(raw,4+n+at,size)
-  const images=new Map(),fonts=new Map()
-  await Promise.all([
-    ...Object.entries(meta.images).map(async([id,ref])=>{
-      const bitmap=await createImageBitmap(new Blob([bytes(ref)],{type:'image/png'}))
-      images.set(id,bitmap)
-    }),
-    ...Object.entries(meta.fonts).map(async([id,ref])=>{
-      const name='gui'+scene.replace(/\W/g,'')+id
-      const font=new FontFace(name,bytes(ref))
-      await font.load()
-      document.fonts.add(font)
-      fonts.set(id,name)
-    })
-  ])
-  return {images,fonts,borders:meta.borders,tint:new Map()}
+  const fonts=new Map()
+  const faces=await Promise.all(Object.entries(meta.fonts).map(async([id,ref])=>{
+    const name='gui'+scene.replace(/\W/g,'')+id
+    fonts.set(id,name)
+    return new FontFace(name,bytes(ref)).load()
+  }))
+  const ids=Object.keys(meta.images)
+  const decoded=await decodeImages(Object.values(meta.images),bytes)
+  const images=new Map(ids.map((key,i)=>[key,decoded[i]]))
+  faces.forEach(font=>document.fonts.add(font))
+  return {images,decoded,fonts,faces,borders:meta.borders,tint:new Map()}
 }
 // Mount a recovered interface within an already running world.
 export async function scenePanel(get,scene,definition,canvas,send){
@@ -45,7 +63,7 @@ export async function scenePanel(get,scene,definition,canvas,send){
       const path=ref.startsWith('portrait/')?ref:'art/'+scene+'/'+ref
       const response=await get(path,signal)
       const image=await createImageBitmap(await response.blob())
-      if(signal.aborted||images.has(ref))image.close()
+      if(signal.aborted||record.bank.closed||images.has(ref))image.close()
       else images.set(ref,image)
     },
     has(ref){return record.bank.images.has(ref)},
@@ -449,7 +467,7 @@ export function drawPortraits(record,get,valid){
   if(portraits.length)Promise.all([...new Set(portraits)].map(async id=>{
     const blob=await (await get(id)).blob()
     const face=await createImageBitmap(blob)
-    if(loaded.images.has(id))face.close()
+    if(loaded.closed||loaded.images.has(id))face.close()
     else loaded.images.set(id,face)
   })).then(()=>{if(valid())draw(record)}).catch(e=>console.warn('Portrait unavailable',e))
 }

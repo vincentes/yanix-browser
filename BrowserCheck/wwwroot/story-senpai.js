@@ -1,18 +1,18 @@
 // Keep the actor's animated skeleton from each level. Read the player's
 // selected clothing and accessories from the same packet as the editor.
+import {unpack} from './packet.js'
 const colors={Black:[.5,.5,.5],Red:[1,0,0],Yellow:[1,1,0],Green:[0,1,0],Cyan:[0,1,1],
   Blue:[0,0,1],Purple:[1,0,1],Orange:[1,.5,0],Brown:[.5,.25,0],White:[1,1,1]}
 const shade=name=>[...(colors[name]??colors.Black),1]
 let cached
 
 function select(bytes,look,signature){
-  const length=new DataView(bytes).getUint32(0,true)
-  const data=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,4,length)))
+  const {data,read:view}=unpack(bytes)
   const male=data.cast.Senpai
   const [skin,face]=[male.skin[look.skin],male.face[look.skin]]
   // Copy just the selected typed sections. Holding a view would retain every
   // mesh, texture and camera in the editor after the player left that scene.
-  const read=([offset,size])=>bytes.slice(4+length+offset,4+length+offset+size)
+  const read=ref=>view(ref).slice().buffer
   const textures=new Map()
   function part(index,tint){
     const item={...male.renderers[index]}

@@ -26,7 +26,11 @@ sealed partial class Player : IDisposable
     Instruction? stopAt;
     sealed record FieldAddress(Slot Target,string Key);
     sealed record LocalAddress(object?[] Values,int Index);
-    public void Dispose() => module.Dispose();
+    public void Dispose()
+    {
+        module.Dispose();
+        document.Dispose();
+    }
 
     static object? Empty(TypeReference t) => t.MetadataType switch
     {

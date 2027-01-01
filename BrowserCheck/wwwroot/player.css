@@ -400,6 +400,26 @@ dialog pre {
   z-index: 2;
   max-width: 85vw;
 }
+.sceneRecovery {
+  position: fixed;
+  z-index: 45;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(410px, 90vw);
+  padding: 24px;
+  border-radius: 16px;
+  background: #fff9fd;
+  color: #352137;
+  box-shadow: 0 16px 64px #20062555;
+  text-align: center;
+}
+.sceneRecovery h2 {margin: 0; font: 650 22px/1.3 system-ui}
+.sceneRecovery p {margin: 10px 0 18px; font: 15px/1.45 system-ui}
+body:has(.sceneRecovery) :is(.touchDeck, .hud, .campusHud, .context, .schoolMinimap, #player footer) {display:none}
+.sceneRecovery button {display: inline-flex; min-height: 44px; margin: 3px; padding: 9px 14px; color: #4b2640; background: #f5e3f0; border: 0; border-radius: 8px; font: 600 14px system-ui}
+.sceneRecovery .sceneRetry {color: white; background: #9c245a}
+.sceneRecovery button:focus-visible {outline: 2px solid #9c245a; outline-offset: 2px}
 .inWorld main {
   grid-row: 2;
   padding: 0;
