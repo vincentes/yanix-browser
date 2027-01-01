@@ -28,8 +28,8 @@ sealed partial class Player {
             var c=ConversationContext(s);
             cast[c.Id]=new{male=s.Int("Male")!=0,persona=s.Int("Persona"),voice=c.Voice.ToString(),topic=c.Topic,club=s.Int("Club")};
         }
-        // Sample the real interaction controller, including the player greeting
-        // and passing lines. Traversing the social wheel never clicks a task.
+        // Sample the greeting, passing remarks and task opener. Stop before
+        // accepting any request or recording a conversation choice.
         var hour=schoolClock.Num("HourTime");
         foreach(var s in batch){
             int id=s.Int("StudentID");
@@ -44,6 +44,15 @@ sealed partial class Player {
                     if(serial!=nextLine)Turn(0);
                 }
             }
+            int previousFriend=s.Int("Friend");
+            foreach(var memory in new[]{new Rapport{Confided=SocialDay},new Rapport{Betrayed=true},new Rapport()}){
+                Remember(id,memory);
+                s["Friend"]=1;
+                int prior=nextLine;
+                PassingLine(id,"hello");
+                if(nextLine!=prior)Turn(1);
+            }
+            s["Friend"]=previousFriend;
             preferences.Remove(MemoryKey(id));
             schoolClock["HourTime"]=hour;
             var wheel=JsonSerializer.Deserialize<JsonElement>(SchoolDialogue(id,"Open"));
@@ -130,9 +139,47 @@ sealed partial class Player {
                 Slot clip when clip.Int("recording")>0=>(object)clip.Int("recording"),
                 string text=>text,_=>null
             }).ToArray());
-        var result=new{classic,cast,requests,turns=lines.Select(v=>new{v.person,v.text,v.mood,v.cue,v.rank}),
-            subtitles=Banks(dialogueSubtitle),persona=Banks(dialogueSubtitle.Child("PersonaSubtitle")),social=Banks(social)};
+        var recovered=sharedReactions.Keys.GroupBy(pair=>pair.cue).ToDictionary(
+            group=>group.Key,group=>group.Select(pair=>pair.text).ToArray());
+        var result=new{classic,cast,requests,recovered,turns=lines.Select(v=>new{v.person,v.text,v.mood,v.cue,v.rank}),
+            subtitles=Banks(dialogueSubtitle),persona=Banks(dialogueSubtitle.Child("PersonaSubtitle")),social=Banks(social),
+            timed=EventVoices(classic)};
         File.WriteAllText(destination,JsonSerializer.Serialize(result));
         Console.WriteLine($"Collected {lines.Count} dialogue turns for {cast.Count} speakers.");
+    }
+
+    // At setup time the actors' transforms have not yet been assigned. Read
+    // the controller's speaking order and cast IDs, just as the event does
+    // once they arrive. Never fill a background conversation over a live take.
+    List<object> EventVoices(bool classic){
+        var results=new List<object>();
+        var grid=data.GetProperty("scan").GetBytesFromBase64();
+        for(int day=1;day<=5;day++){
+            fuel=600000;
+            Run("DateGlobals","set_Week",null,classic?1:2);
+            Run("DateGlobals","set_Weekday",null,day);
+            Load("SchoolScene");
+            Clock(30);
+            PrepareRoutes(grid);
+            void Turns(Slot owner,string script,string cast,string clocks,int first,int second){
+                var texts=owner.ArrayOf(script);
+                var speakers=owner.ArrayOf(cast);
+                var times=owner.ArrayOf(clocks);
+                for(int i=1;i<Math.Min(texts.Length,Math.Min(times.Length,speakers.Length));i++){
+                    if(texts[i] is not string text||!Pronounceable(text))continue;
+                    float seconds=classic?(i+1<times.Length?Convert.ToSingle(times[i+1])-Convert.ToSingle(times[i]):0):
+                        times[i] is Slot clip&&clip.Int("recording")==0?clip.Num("length"):0;
+                    if(seconds<=0)continue;
+                    int person=I(speakers[i])==1?first:second;
+                    if(!people.TryGetValue(person,out var p))continue;
+                    results.Add(new{day,person,male=p.Script.Int("Male")!=0,text,seconds});
+                }
+            }
+            foreach(var meeting in classicMeetings)
+                Turns(meeting,"SpeechText","SpeakerID","SpeechTime",1,manager.Int("RivalID"));
+            foreach(var pair in ambient)
+                Turns(pair.Script,"EventSpeech","EventSpeaker","EventClip",pair.A,pair.B);
+        }
+        return results;
     }
 }

@@ -9,6 +9,7 @@ export function speechRenderer(token){
       method:'POST',headers:{'X-Session':token,'Content-Type':'application/json'},
       body:JSON.stringify(fill)
     })
+    if(response.status===204)return null
     if(!response.ok){
       const error=Error('Voice unavailable ('+response.status+')')
       // Only rejected queue entries are safe to resubmit.

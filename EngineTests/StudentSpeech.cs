@@ -81,6 +81,23 @@ sealed partial class Player
             track["Timer"]=0f;
             Run("SubtitleScript","UpdateLabel",track,DialogueConstant("SubtitleType",type),value,3f);
         }
+        if(manager.Int("Eighties")!=0){
+            Need(sharedReactions.Count>=90,$"Missing shared recordings ({sharedReactions.Count})");
+            var first=(Slot)manager.ArrayOf("Students")[76]!;
+            var second=(Slot)manager.ArrayOf("Students")[81]!;
+            Say("DelinquentAnnoy",0,first);
+            var shared=Cue();
+            var words=track.Child("Label").Read("text") as string??"";
+            Need(shared.GetProperty("id").GetInt32()==sharedReactions[("DelinquentAnnoy",words)].Int("recording")
+                &&shared.GetProperty("speaker").GetInt32()==76&&shared.GetProperty("fill").ValueKind==JsonValueKind.Null,
+                "Original group reaction did not reach its 1989 speaker.");
+            Need(!SharedReaction(first,"DelinquentAnnoy",words+" changed")&&
+                 !SharedReaction(second,"DelinquentAnnoy",words)&&!SharedReaction(who,"DelinquentAnnoy",words),
+                "A mismatched text or speaker borrowed an unrelated recording.");
+            Say("DelinquentShove",0,second);
+            Unrecorded(Cue(),81);
+            Console.WriteLine($"Matched {sharedReactions.Count} supplied group reactions by speaker, cue and caption.");
+        }
         Say("WeaponReaction",1,who);
         Unrecorded(Cue(),2,track.Child("Label").Read("text") as string);
         int seq=Cue().GetProperty("serial").GetInt32();

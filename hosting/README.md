@@ -28,9 +28,9 @@ speech="$(mktemp -d)"
 .venv/bin/python -m hosting.elevenlabs "$speech/modern.json" "$speech/classic.json"
 ```
 
-For paid rendering, add `--render --batch NAME --limit CREDITS` to the last command with a fixed batch name and cumulative credit limit. Use the same name for all passes. The tool reads the API key from the build Mac’s keychain or `ELEVENLABS_API_KEY`. Each request is reserved in a private ledger before transmission. Failed or interrupted attempts retain their reservation. To replace specific takes, supply `--retakes FILE` with a JSON object mapping cue hashes to take numbers. Preserve that file for subsequent packing.
+For paid rendering, add `--render --batch NAME --limit CREDITS` to the last command with a fixed batch name and cumulative credit limit. Use the same name for all passes. The tool reads the API key from the build Mac’s keychain or `ELEVENLABS_API_KEY`. Each request is reserved in a private ledger before transmission. Failed or interrupted attempts retain their reservation. The default take choices live in `hosting/voice-takes.json`. To try alternate reads, supply `--retakes FILE` with a JSON object mapping cue hashes to take numbers. Use the same choices for rendering and packing.
 
-To package cached audio without contacting ElevenLabs, add `--pack hosting/voice-audio` to the dry run. A partial pack is supported. Only referenced clips and a hash index enter the public release. Keep the cache, scripts, key and ledger on the build machine. Run `node hosting/test_voice_bank.mjs` and `python -m unittest hosting.test_elevenlabs` for offline checks.
+To package cached audio without contacting ElevenLabs, add `--pack hosting/voice-audio` to the dry run. This also makes the local WASM preview use the pack on restart, without a key or live synthesis. A partial pack is supported. The packer fits long lines into their scripted time slots and skips silent stage directions. It requires FFmpeg for timing adjustments. Only referenced clips and a hash index enter the public release. Keep the cache, scripts, key and ledger on the build machine. Run `node hosting/test_voice_bank.mjs` and `python -m unittest hosting.test_elevenlabs` for offline checks.
 
 ## Build a release
 

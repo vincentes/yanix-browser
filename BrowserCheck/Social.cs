@@ -18,6 +18,7 @@ sealed partial class Player {
         if(manager.Int("CustomMode")==0)json["topics"]=Run("TopicJson","LoadFromJson",null,Run("TopicJson","get_FilePath",null));
         Run("SocialScript","Start",social);
         Run("DialogueWheelScript","Start",wheel);
+        RememberReactions();
         Run("SubtitleScript","Awake",dialogueSubtitle);
         Run("SubtitleScript","Start",dialogueSubtitle);
         dialogueSubtitle.Child("Yandere")["YandereScript"]=root;

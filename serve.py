@@ -178,7 +178,7 @@ class Handler(SimpleHTTPRequestHandler):
                 size=int(self.headers.get("Content-Length",""))
                 if not 0<size<=4096:
                     return self.send_error(413)
-                wav=self.server.voices.line(json.loads(self.rfile.read(size)))
+                audio=self.server.voices.line(json.loads(self.rfile.read(size)))
             except (ValueError,TypeError,RecursionError):
                 return self.send_error(400,"Invalid speech cue")
             except VoiceQueueFull:
@@ -186,7 +186,10 @@ class Handler(SimpleHTTPRequestHandler):
             except (OSError,subprocess.SubprocessError):
                 return self.send_error(503,"Voice renderer unavailable")
             try:
-                return self.send_bytes("audio/wav",wav)
+                if audio is None:
+                    self.send_response(204)
+                    return self.end_headers()
+                return self.send_bytes(getattr(self.server.voices,"mime","audio/wav"),audio)
             except (BrokenPipeError,ConnectionResetError):
                 return
         match=re.fullmatch(r"/runtime/profiles/(0|1|2|3|11|12|13)",self.path)
@@ -305,7 +308,13 @@ def create(profile_root=None, *, live_reload=False, cloud=False):
         "/runtime/scene": ("application/json", raw),
     }
     settings = json.loads(resources["/runtime/scene"][1])
-    if cloud:
+    bank = HERE / "hosting/voice-audio"
+    if (bank / "index.json").is_file():
+        from hosting.elevenlabs import VoicePack
+        voices = VoicePack(bank)
+        settings["preparedVoices"] = True
+        cloud = False
+    elif cloud:
         import cloud_voices
         voices=cloud_voices.voices()
     else:

@@ -1,10 +1,10 @@
 """Render a fixed set of missing game lines offline. No request path for visitors."""
 import argparse
-import fcntl
 import http.client
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -37,6 +37,13 @@ def performance(actor, line, take=0):
     _, _, _, _, mood, text, cue, _, _ = request_key(line)
     direction, stability, _ = reading(text, mood, cue)
     # Preserve written pauses. A short acting cue is enough for a reply.
+    if line.get("seconds") and len(text) > 14 * line["seconds"]:
+        direction = "speaking quickly"
+    if take and not line.get("timed"):
+        # A clean alternate read is useful when a hesitation or acting tag
+        # was pronounced as a word. Keep all dialogue and change the seed.
+        text = re.sub(r"^\.{2,}", "", text).strip()
+        direction, stability = "natural, conversational", .5
     if direction not in ("natural, conversational", "lively", "curious"):
         text = f"[{direction.split(',')[0]}] {text}"
     body = {"text": text, "model_id": MODEL, "language_code": "en",
@@ -82,6 +89,7 @@ def generate(secret, actor, body):
 class Budget:
     """Reserve before sending. Even an interrupted or ambiguous request counts."""
     def __init__(self, path, limit):
+        import fcntl
         self.file = path.open("a+")
         fcntl.flock(self.file, fcntl.LOCK_EX | fcntl.LOCK_NB)
         self.file.seek(0)
@@ -141,6 +149,37 @@ def identity(actor, text):
     return sha256((actor + "\n" + script_text(text)).encode()).hexdigest()[:32]
 
 
+class VoicePack:
+    """Read-only provider for the local WASM preview. No renderer or account."""
+    available = True
+    mime = "audio/mpeg"
+
+    def __init__(self, directory):
+        self.directory = directory
+        data = json.loads((directory / "index.json").read_bytes())
+        if data["model"] != MODEL or data["version"] != 1:
+            raise ValueError("Unexpected voice bank model or version")
+        self.clips = data["clips"]
+
+    def line(self, data):
+        _, person, male, classic, _, text, *_ = request_key(data)
+        key = identity(casting(person, male, classic), text)
+        digest = self.clips.get(key)
+        if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+            return None
+        file = self.directory / (digest + ".mp3")
+        if file.is_symlink() or not file.is_file() or file.stat().st_size > 2 * 1024 * 1024:
+            return None
+        audio = file.read_bytes()
+        return audio if sha256(audio).hexdigest() == digest else None
+
+    def warm(self, _text):
+        pass
+
+    def close(self):
+        pass
+
+
 def collect(paths, retakes):
     plan = {}
     for path in paths:
@@ -148,13 +187,15 @@ def collect(paths, retakes):
         classic = source["classic"]
         cast = source["cast"]
 
-        def add(person, text, mood, cue, rank, male=None, *, cast=cast, classic=classic):
+        def add(person, text, mood, cue, rank, male=None, *, seconds=None, cast=cast, classic=classic):
             if not text or not any(c.isalpha() for c in text):
                 return
             if male is None:
                 male = bool(person and cast[str(person)]["male"])
             actor = casting(person, male, classic)
             line = {"person": person, "text": text, "mood": mood, "male": male, "classic": classic, "cue": cue}
+            if seconds:
+                line.update(timed=True, seconds=seconds)
             name = identity(actor, text)
             if name in plan and plan[name]["rank"] <= rank:
                 return
@@ -164,6 +205,10 @@ def collect(paths, retakes):
         for turn in source["turns"]:
             add(**turn)
         extra_lines(source, add)
+        for turn in source.get("timed", ()):
+            if re.fullmatch(r"\s*\([^()]*\)\s*", turn["text"]):
+                continue  # action caption with no spoken words
+            add(turn["person"], turn["text"], "normal", "Event", 3, turn["male"], seconds=turn["seconds"])
     return sorted(plan.values(), key=lambda x: x["rank"])
 
 
@@ -282,7 +327,7 @@ def extra_lines(source, add):
                     add(leaders[club], text, "normal", "ClubInfo", 4)
             continue
         cue = {"ClubActivities": "ClubActivity", "ClubEarlies": "ClubEarly",
-               "ClubYeses": "ClubYes", "ClubNoes": "ClubNo",
+               "ClubDenies": "ClubDeny", "ClubYeses": "ClubYes", "ClubNoes": "ClubNo",
                "ClubPracticeYeses": "ClubPracticeYes", "ClubPracticeNoes": "ClubPracticeNo"
                }.get(field, field.removesuffix("s"))
         common = cue in ("ClubGreeting", "ClubJoin", "ClubAccept", "ClubFarewell", "ClubActivity")
@@ -311,10 +356,12 @@ def extra_lines(source, add):
                     add(int(person), text, "normal", "Task", 5)
         for field in table:
             if field.startswith("Delinquent") and "Clips" not in field:
+                cue = field.removesuffix("s")
                 for _, text in missing(field):
                     rank = 5 if re.search("Shove|Annoy|React|Weapon|Threat", field) else 6
-                    student(text, field.removesuffix("s"), rank,
-                            ids=[i for i, p in pupils if p["club"] == 14])
+                    restored = text in source.get("recovered", {}).get(cue, ())
+                    student(text, cue, rank, ids=[i for i, p in pupils if p["club"] == 14
+                            and not (restored and 76 <= i <= 80 and p["male"])])
 
 
 def render(plan, cache, budget, count, jobs):
@@ -347,6 +394,49 @@ def render(plan, cache, budget, count, jobs):
     print(f"Completed {budget.finished} takes. Budget used or reserved {budget.used}/{budget.limit}")
 
 
+def compact_pauses(samples):
+    """Trim only quiet blocks. Keep a short natural breath at each break."""
+    block = 441  # 10 ms at 44.1 kHz
+    quiet = [max(abs(x) for x in samples[i:i+block]) < 195 for i in range(0, len(samples), block)]
+    start = 0
+    keep = []
+    for i, silent in enumerate(quiet + [False]):
+        if silent:
+            continue
+        before, after = (0, 8) if not start else (13, 0) if i == len(quiet) else (10, 9)
+        if i - start > before + after + 3:
+            keep.extend((samples[block*start:block*(start+before)], samples[block*(i-after):block*i]))
+        else:
+            keep.append(samples[block*start:block*i])
+        keep.append(samples[block*i:block*(i+1)])
+        start = i+1
+    return b"".join(keep)
+
+
+def fit_to_scene(audio, seconds):
+    # Only scripted events have a hard end time. Ordinary conversations and
+    # original performances keep their complete audio and natural speaking rate.
+    target = seconds - .16
+    if not .3 < seconds <= 120:
+        raise ValueError("Invalid dialogue duration")
+    if len(audio) <= target * 16000:  # source is constant 128 kbit/s MP3
+        return audio
+
+    def convert(data, *options):
+        return subprocess.run(["ffmpeg", "-v", "error", *options, "pipe:1"], input=data,
+                              stdout=subprocess.PIPE, check=True).stdout
+
+    pcm = convert(audio, "-f", "mp3", "-i", "pipe:0", "-ac", "1", "-ar", "44100", "-f", "s16le")
+    pcm = compact_pauses(memoryview(pcm).cast("h"))
+    # Preserve pitch and fit the whole utterance, including its last word.
+    tempo = max(1, len(pcm) / (88200 * target))
+    if tempo > 1.6:
+        raise ValueError("A scheduled turn needs a faster take")
+    return convert(pcm, "-f", "s16le", "-ac", "1", "-ar", "44100", "-i", "pipe:0",
+                   "-af", f"atempo={tempo:.6f}", "-map_metadata", "-1", "-c:a", "libmp3lame",
+                   "-b:a", "128k", "-f", "mp3")
+
+
 def assemble(plan, cache, output):
     clips = {}
     for item in plan:
@@ -354,6 +444,8 @@ def assemble(plan, cache, output):
         if not file.is_file():
             continue
         audio = file.read_bytes()
+        if item["line"].get("timed"):
+            audio = fit_to_scene(audio, item["line"]["seconds"])
         digest = sha256(audio).hexdigest()
         clips[item["name"]] = digest
         target = output / (digest + ".mp3")
@@ -370,7 +462,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("script", type=Path, nargs="+")
     parser.add_argument("--cache", type=Path, default=HOME)
-    parser.add_argument("--retakes", type=Path, help="Optional map of cue hashes to replacement take numbers")
+    parser.add_argument("--retakes", type=Path, default=Path(__file__).with_name("voice-takes.json"),
+                        help="Map of cue hashes to approved replacement take numbers")
     parser.add_argument("--render", action="store_true", help="Explicitly request paid synthesis")
     parser.add_argument("--batch", help="Stable budget ledger name shared by all passes of this batch")
     parser.add_argument("--limit", type=int, help="Cumulative credit limit, including previous passes")
@@ -378,7 +471,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=2, choices=range(1, 5))
     parser.add_argument("--pack", type=Path, help="Write only mp3 files and a hashed lookup index")
     args = parser.parse_args()
-    plan = collect(args.script, json.loads(args.retakes.read_text()) if args.retakes else {})
+    plan = collect(args.script, json.loads(args.retakes.read_text()))
     missing = [item for item in plan if not (args.cache / (item["key"] + ".mp3")).is_file()]
     print(f"{len(plan)} directed takes, {len(missing)} uncached, "
           f"{sum(len(item['body']['text']) for item in missing)} uncached characters", flush=True)

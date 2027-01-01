@@ -7,18 +7,19 @@ import {deviceReader,bundledVoices} from './speech-source.js'
 let ctx,master,noise,mixer,bank,catalog,scene,night,layout,stage,latest,reader,removeVoiceOptions
 const levels={...defaults}
 function speechVolume(){reader?.adjust(muted?0:volume*levels.dialogue/10000)}
-export function voiceOptions(available,changed,cloud=false){
+export function voiceOptions(available,changed,cloud=false,prepared=false){
+  const packed=bundledVoices||prepared
   removeVoiceOptions?.()
   const mix=document.querySelector('#soundMix')
   if(!mix){changed(false);return}
-  if(bundledVoices)available=true
+  if(packed)available=true
   reader=available?undefined:deviceReader()
   if(!available&&!reader){changed(false);return}
   speechVolume()
   const label=document.createElement('label'),select=document.createElement('select')
   label.className='voiceMode'
   select.setAttribute('aria-label','Student voices')
-  select.add(new Option(bundledVoices?'Original + ElevenLabs':reader?'Use device for gaps':cloud?'Original and generated voices':'Original and local voices','all'))
+  select.add(new Option(packed?'Original + ElevenLabs':reader?'Use device for gaps':cloud?'Original and generated voices':'Original and local voices','all'))
   select.add(new Option('Original recordings only','original'))
   try{if(localStorage.getItem('preview.studentVoices')==='original')select.value='original'}catch{}
   select.onkeydown=e=>e.stopPropagation()
@@ -27,7 +28,7 @@ export function voiceOptions(available,changed,cloud=false){
     try{localStorage.setItem('preview.studentVoices',select.value)}catch{}
   }
   label.append('Students',select)
-  label.title=bundledVoices?'Original recordings play first. Additional lines use prerecorded ElevenLabs voices.':
+  label.title=packed?'Original recordings play first. Additional lines use prerecorded ElevenLabs voices.':
     reader?'Hear original recordings first. For missing lines, use English voices installed on this device.':
     cloud?'Missing recordings can use ElevenLabs. Those lines are sent to ElevenLabs when a key is configured.':'Missing recordings use speech generated on this device.'
   function refresh(){

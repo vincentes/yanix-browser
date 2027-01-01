@@ -7,6 +7,35 @@ sealed partial class Player
     Dictionary<int,string>? speechKinds;
     int subtitleWrites,socialWrites;
     bool playerSpeaking;
+    // The 1989 controller clears its mixed-gender group's shared voice
+    // arrays. Keep the original male performances for the same roles and
+    // words only. Never assign them to the additional female members.
+    readonly Dictionary<(string cue,string text),Slot> sharedReactions=new();
+    void RememberReactions(){
+        sharedReactions.Clear();
+        if(manager.Int("Eighties")==0||manager.Int("CustomMode")!=0)return;
+        foreach(string field in dialogueSubtitle.Keys){
+            if(!field.StartsWith("Delinquent",StringComparison.Ordinal)||!field.EndsWith("Clips",StringComparison.Ordinal))continue;
+            string cue=field[..^5];
+            if(dialogueSubtitle.Read(field) is not object?[] clips||
+               dialogueSubtitle.Read(cue+"s") is not object?[] lines||clips.Length!=lines.Length)continue;
+            for(int i=0;i<clips.Length;i++)
+                if(clips[i] is Slot clip&&clip.Int("recording")>0&&clip.Num("length")>0&&lines[i] is string text&&Pronounceable(text))
+                    sharedReactions.TryAdd((cue,text),clip);
+        }
+    }
+
+    bool SharedReaction(Slot actor,string cue,string text){
+        int id=actor.Int("StudentID");
+        if(id is <76 or >80||actor.Int("Male")==0||actor.Int("Club")!=14||
+           !sharedReactions.TryGetValue((cue,text),out var clip))return false;
+        if(NewLine(clip,"subtitle") is not {} line)return false;
+        line.Speaker=id;
+        line.Anchor=actor.Read("transform") as Slot;
+        line.Near=5;line.Far=15;
+        return true;
+    }
+
     int CurrentSpeech=>speechChannels.TryGetValue("subtitle",out var line)?line.Serial:0;
 
     static bool Pronounceable(string? line)=>line is {Length:>0 and <=480}&&line.Any(char.IsLetter);
@@ -76,6 +105,7 @@ sealed partial class Player
             who=partner??(people.TryGetValue(n,out var p)?p.Script:null);
         }
         if(!player&&who==null)return;
+        if(!player&&who!=null&&SharedReaction(who,kind,text))return;
         string mood=kind switch{
             "Greeting" or "StudentFarewell" or "PlayerCompliment" or "Forgiving"=>"happy",
             "Dismissive" or "Impatience" or "GrudgeWarning" or "RepeatReaction"=>"upset",

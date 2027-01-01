@@ -95,6 +95,7 @@ def export(source, dest, jobs, web=None):
             if name == "/runtime/scene":
                 # Local speech synthesis and cloud credentials never leave the Mac.
                 scene = json.loads(data)
+                scene.pop("preparedVoices", None)
                 scene.update(localVoices=False, cloudVoices=False)
                 data = json.dumps(scene, separators=(",", ":")).encode()
             if isinstance(provider, serve.Worker):
