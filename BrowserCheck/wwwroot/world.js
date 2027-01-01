@@ -3,6 +3,7 @@ import {schoolGear} from './school-gear.js'
 import {schoolMap} from './school-map.js'
 import {padAxes,padOwner,connectedPad} from './controller.js'
 import {touchLook} from './touch.js'
+import {bindTouchActions,samePrompt} from './touch-actions.js'
 import {schoolInput,promptCode,schoolZoom,wheelSteps,cameraFov} from './school-input.js'
 import {schoolTrail} from './school-trail.js'
 import {schoolAftermath} from './school-aftermath.js'
@@ -851,6 +852,18 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     effect('open')
     transition(call('Street'))
   }
+  let visibleChoice
+  bindTouchActions(host,()=>context.hidden||paused()?null:visibleChoice,(expected,key)=>{
+    if(!started||context.hidden||paused()||contact?.freeze||laugh||!pos||bag?.working||
+       computer?.active||shutter?.active||bedroomMenu?.active)return
+    const current=nearest()
+    const choice=current&&[current,...current.alternates??[]].find(row=>samePrompt(expected,row))
+    if(!choice)return
+    if(key==='KeyF'&&home)leaveForStreet()
+    else if(key&&choice.social){passing.tick(choice.social);passing.key(key)}
+    else if(school){choice.action();dirty=true}
+    else interact()
+  },abort.signal)
   const shopButton=home?action(bar,'F    Shopping street',leaveForStreet,'depart'):null
   if(shopButton){shopButton.hidden=true;bar.prepend(button,shopButton)}
   on(button,'click',interact)
@@ -1300,13 +1313,16 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       if(!contact?.freeze&&!laugh&&!bag?.working&&!computer?.active&&!shutter?.active)option=nearest()
       if(controls?.progress(option,keys,performance.now()))option=undefined
       context.hidden=!option
+      visibleChoice=option
       if(option){
+        if(home&&option.id===1)option.street=true
         const label=schoolView?(option.caption??option.label):option.label
         const shortcut=promptCode(option).slice(-1)
         const hint=option.locked?label:shortcut+'    '+label
         if(context.dataset.hint!==hint||context.dataset.target!==option.label){
           setHint(context,hint)
           context.dataset.target=option.label
+          context.dataset.marker=option.social?.info?.name||option.label
           context.setAttribute('aria-label',(option.locked?'':shortcut+' ')+option.label)
           context.disabled=!!option.locked
         }

@@ -13,11 +13,12 @@ Open the game in a browser with WebGL 2 enabled. On phones, landscape gives you 
 - At school, use the phone, map or backpack in the upper left. Tap the crouching figure to crouch or hold it to crawl. Tap the camera to aim, **E** to switch to a selfie, then the shutter to take a photo.
 - Tap the wheel beside the backpack to switch weapons. Tap a weapon or the hand to select it, or tap the center to close.
 - On the school map, tap an icon to set a trail, drag to pan and pinch to zoom. Use the arrows to change floors. The minimap uses gold for clubs, blue for classrooms and labs, white for facilities and green for outdoor landmarks.
-- To talk, hold **E** near a student. Point the stick at a reply and press **E** with your other thumb. Use the arrows for follow-up choices.
+- Tap **Talk**, **Open**, **Exit** or **Pick up** when the action appears. Hold a button with a line along its bottom edge for extra options. Hold **Talk** to greet, wave, compliment or tease. A button marked **Hold** requires a sustained press. Slide away to cancel.
+- In a conversation, tap the action you want. Choose **Socialize** and tap a sentence to say it. **Classic menu** opens the original interaction. The backpack also has a row of letter shortcuts for special actions.
 - In town and stealth missions, walk with the stick and swipe to turn. Tap the pause button again to resume. In the bakery, tap the camera to aim. In the asylum, pick up pebbles to unlock the throw controls.
 - In arcade games, drag the stick diagonally to move in two directions at once. Use **Hit** and **Jump** in Yanvania. In Miyuki, hold **Fire** and tap **Slow** to toggle slower movement. In HNS, open the backpack to switch styles.
 
-The controls appear automatically on touch devices. Open **Game tools** at the top of the screen and tap **Touch controls** to change this setting.
+Touch devices start in the **Simple** layout. Open **Game tools** and choose **Touch layout**. Drag the lower controls, switch to **Left-handed**, or tap **Simple** to switch to **Classic**. Tap **Save** to keep your choices on this device. Positions are stored separately for portrait and landscape. **Reset** restores both. In Classic, hold **E** to talk and use the stick to choose a response. **Game tools** also has a **Touch controls** switch.
 
 ### Keyboard and mouse
 
@@ -75,7 +76,7 @@ python3.12 -m venv .venv
 
 Run `for file in test_*.mjs; do node "$file" || exit 1; done` for standalone JavaScript checks. With a local installation, run `.venv/bin/python EngineTests/run.py` for both eras or pass a single scenario, such as `.venv/bin/python EngineTests/run.py hearing floor --classic`. For the full player with a temporary profile, run `.venv/bin/python test_school_physics.py` and `.venv/bin/python test_school_controls.py`.
 
-Run `.venv/bin/python hosting/test_touch_layout.py` to check control placement in Chrome across phone and tablet sizes without loading game data.
+Run `.venv/bin/python hosting/test_touch_actions.py` to check direct actions, cancelled holds and editor changes in Chrome and WebKit. Set `WEBKIT_PATH` to use an existing WebKit executable. Run `.venv/bin/python hosting/test_touch_layout.py` to check control placement in Chrome across phone and tablet sizes without loading game data.
 
 See [hosting and deployment](hosting/README.md) for a complete static release. To check an existing site with an empty Chrome profile, run `.venv/bin/python hosting/smoke.py https://yanix-browser.vercel.app/ --school`.
 

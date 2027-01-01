@@ -206,7 +206,10 @@ export function talk({person,call,sheet,finish,signal,transition,club,activity})
       wheelFrame??=requestAnimationFrame(pollStick)
       patience??=setInterval(tickWheel,100)
       for(const [i,name] of s.options.entries()){
-        const option=action(pane,name,()=>{input('Select'+(i+1));input('A')})
+        const option=action(pane,name,()=>{
+          if(i===1&&!s.prefix&&document.documentElement.classList.contains('simpleTouch'))input('Digit2')
+          else{input('Select'+(i+1));input('A')}
+        })
         option.disabled=!s.enabled[i]
         if(i+1===s.selected)option.setAttribute('aria-current','true')
       }

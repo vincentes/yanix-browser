@@ -1,3 +1,5 @@
+import {touchActions} from './touch-actions.js'
+import {touchLayout} from './touch-layout.js'
 import {inputMode,touchKey,touchStick} from './controller.js'
 
 // Feed the same axes and button edges as desktop. Keep each contact separate
@@ -70,6 +72,17 @@ export function installTouch(){
   surface.setAttribute('aria-label','Touch controls')
   surface.hidden=true
   document.body.append(surface)
+  let contextual,primary
+  const editor=touchLayout({surface,dialog:player.querySelector('dialog'),edit:document.getElementById('touchLayout'),
+    preview(container,simple){
+      layout('game','SchoolScene',container)
+      if(simple){primary.textContent='Talk';primary.hidden=false;primary.classList.add('hasMore')}
+    },
+    finish(){
+      layout('disabled','',document.body)
+      apply()
+    },
+  })
   const down=new Map(),held=new Map()
   let mode='',scene='',target,stick,tray,more,aim,run,joystick,trigger,showTray=false
   function group(name,parent=surface){
@@ -102,6 +115,7 @@ export function installTouch(){
     touchKey(code,on,cancel)
   }
   function stop(cancel=true){
+    contextual?.close()
     down.clear()
     for(const b of [...held.values()])setKey(b,false,cancel)
     joystick=null
@@ -110,6 +124,7 @@ export function installTouch(){
     if(tray)openTray(false)
   }
   function openTray(show){
+    if(show)contextual?.close()
     showTray=show
     tray.hidden=!show
     more.setAttribute('aria-expanded',String(show))
@@ -120,7 +135,8 @@ export function installTouch(){
     target=container
     if(surface.parentNode!==container)container.append(surface)
     surface.replaceChildren()
-    stick=tray=more=aim=run=trigger=null
+    stick=tray=more=aim=run=trigger=primary=contextual=null
+    surface.classList.toggle('simple',editor.simple)
     surface.classList.remove('aiming')
     surface.dataset.mode=mode
     surface.dataset.scene=scene??''
@@ -134,6 +150,11 @@ export function installTouch(){
       return
     }
     const game=mode==='game',school=scene==='SchoolScene'
+    if(mode==='wheel'&&editor.simple){
+      const groupKeys=group('touchReplies')
+      button(groupKeys,'KeyQ','Back')
+      return
+    }
     const stealth=['stealth','aimable','townMap'].includes(mode)
     if(game||stealth||mode==='wheel'||mode.startsWith('arcade')){
       const pad=group('touchStick')
@@ -152,6 +173,12 @@ export function installTouch(){
       for(const code of ['E','Q','F','R'])button(face,'Key'+code,combat?.[code]??code,null,combat?'touchWord':'')
     }
     if(game){
+      if(editor.simple){
+        primary=extras('KeyE','Interact',null,'touchMain')
+        primary.hidden=true
+        const list=group('touchShortcuts')
+        contextual=touchActions({view,surface,main:primary,list,button})
+      }
       if(scene!=='StreetScene')extras('Enter','Phone or notepad','phone','touchPhone')
       if(school){
         extras('Space','School map','map','touchMap')
@@ -214,6 +241,11 @@ export function installTouch(){
       more=extras('Tools','More controls','gear','touchMore')
       tray=group('touchTray')
       openTray(false)
+      // Keep the original face buttons available for uncommon scripted inputs.
+      if(game&&editor.simple){
+        const row=group('touchItems game',tray)
+        for(const code of ['E','Q','F','R'])button(row,'Key'+code,code)
+      }
       for(const [name,rows] of Object.entries(panels)){
         if(name==='styles'&&mode!=='arcade62')continue
         if(name==='game'&&(!game||!school)||name==='aim'&&!aim||name==='other'&&game&&school)continue
@@ -229,6 +261,7 @@ export function installTouch(){
         }
       }
     }
+    if(game)editor.arrange()
   }
   function moveStick(e,record){
     const {x,y,r}=record
@@ -244,6 +277,7 @@ export function installTouch(){
     e.preventDefault()
     e.stopPropagation()
     const code=b.dataset.code
+    if(b===primary||b.action)return contextual.start(e,b)
     if(code==='Tools'){openTray(!showTray);return}
     if(code==='stick'&&joystick!=null)return
     if(!b.closest('.touchTray')&&showTray)openTray(false)
@@ -270,6 +304,7 @@ export function installTouch(){
     }
   }
   function release(e){
+    contextual?.release(e)
     const touch=down.get(e.pointerId)
     if(!touch)return
     down.delete(e.pointerId)
@@ -282,8 +317,29 @@ export function installTouch(){
       if(touch.once&&tray)openTray(false)
     }
   }
+  // A touch can replace the whole deck before its compatibility click.
+  // Suppress that one click even if the browser retargets it to a reply
+  // directly underneath. A fresh physical press always starts a new gesture.
+  let deckContact,ended
+  window.addEventListener('pointerdown',e=>{
+    ended=null
+    if(surface.contains(e.target)&&e.isPrimary)deckContact=e.pointerId
+  },true)
+  window.addEventListener('pointerup',e=>{
+    if(e.pointerId!==deckContact)return
+    deckContact=null
+    ended={x:e.clientX,y:e.clientY,at:performance.now()}
+  },true)
+  window.addEventListener('pointercancel',e=>{if(deckContact===e.pointerId)deckContact=null},true)
+  window.addEventListener('click',e=>{
+    if(!ended||!e.isTrusted||!e.detail||performance.now()-ended.at>550||
+       Math.hypot(e.clientX-ended.x,e.clientY-ended.y)>10)return
+    ended=null
+    e.preventDefault();e.stopImmediatePropagation()
+  },true)
   surface.addEventListener('pointerdown',press)
   surface.addEventListener('pointermove',e=>{
+    contextual?.move(e)
     if(e.pointerId===joystick)moveStick(e,down.get(e.pointerId))
   })
   for(const event of ['pointerup','pointercancel','lostpointercapture'])surface.addEventListener(event,release)
@@ -297,9 +353,10 @@ export function installTouch(){
     const world=view.querySelector('canvas.world')
     return world?.dataset.throwing||world?.dataset.camera
   }
-  let frame
+  let frame,lastSimple
   function sync(){
     frame=requestAnimationFrame(sync)
+    if(editor.editing)return
     const field=document.activeElement
     const skip=player.hidden||document.hidden||!tools.hidden||player.querySelector('dialog:not(.sheet)[open]')||
       field?.matches('input:not([type=range]),textarea,select,[contenteditable=true]')||
@@ -307,6 +364,7 @@ export function installTouch(){
     const next=skip?'disabled':view.dataset.touchMode||inputMode()
     const container=player.querySelector('dialog.sheet[open]')??document.body
     if(mode!==next||scene!==view.dataset.scene||container!==target)layout(next,view.dataset.scene,container)
+    contextual?.sync(showTray||surface.classList.contains('aiming'))
     if(!aim)return
     const camera=targetCamera()
     const aiming=!!camera&&camera!=='review'
@@ -319,11 +377,17 @@ export function installTouch(){
     if(trigger.hidden===aiming){
       trigger.hidden=!aiming
       surface.classList.toggle('aiming',aiming)
+      contextual?.sync(aiming||showTray)
+      editor.arrange()
     }
   }
   function apply(){
     enabled=choice==='on'||choice==='auto'&&(coarse.matches||touched)
-    const changed=root().classList.contains('touchEnabled')!==enabled
+    document.getElementById('touchLayout').hidden=!enabled
+    root().classList.toggle('simpleTouch',enabled&&editor.simple)
+    root().classList.toggle('leftTouch',enabled&&editor.left)
+    const changed=root().classList.contains('touchEnabled')!==enabled||root().classList.contains('simpleTouch')!==lastSimple
+    lastSimple=enabled&&editor.simple
     root().classList.toggle('touchEnabled',enabled)
     if(changed)window.dispatchEvent(new Event('controlschemechange'))
     toggle.textContent='Touch controls '+({auto:'(auto)',on:'on',off:'off'}[choice])
@@ -342,6 +406,7 @@ export function installTouch(){
       touched=true
       if(!enabled&&choice==='auto')apply()
     }
+    contextual?.outside(e.target)
     if(showTray&&!surface.contains(e.target))openTray(false)
   },true)
   coarse.addEventListener('change',apply)

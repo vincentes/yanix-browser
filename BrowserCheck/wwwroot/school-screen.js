@@ -42,6 +42,8 @@ function studyHit(entry,ui){
 export function schoolScreen({host,definition,sheet,call,get,signal,prefs,mission,context,error}){
   const hud=element(host,'canvas','campusHud')
   hud.setAttribute('aria-hidden','true')
+  const touchLine=element(host,'div','roamingLine')
+  const simpleTouch=()=>document.documentElement.classList.contains('simpleTouch')
   const aux=element(host,'canvas','campusHeldPrompt')
   const other=element(host,'canvas','campusHeldPrompt')
   aux.hidden=other.hidden=true
@@ -227,8 +229,12 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
   let policeCalled=false
   function paintHud(){
     if(!art||!lastClock||signal.aborted)return
+    const simple=simpleTouch()
+    const nativeSpeech=spoken&&!simple
+    const liveCaption=simple&&!viewfinder&&(spoken||!closeup&&stageScale>0&&stageLine)||''
+    if(touchLine.textContent!==liveCaption)touchLine.textContent=liveCaption
     if(closeup){
-      record(hud,spoken?widgets('Subtitle'):[])
+      record(hud,nativeSpeech?widgets('Subtitle'):[])
       hud.hidden=front.hidden||!!modal
       return
     }
@@ -283,8 +289,8 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
       }
     }))
     if(watching)entries.push(...widgets('Controls'))
-    if(stageLine&&stageScale>0)entries.push(...widgets(office?'Office':'Event'))
-    if(spoken)entries.push(...widgets('Subtitle'))
+    if(!simple&&stageLine&&stageScale>0)entries.push(...widgets(office?'Office':'Event'))
+    if(nativeSpeech)entries.push(...widgets('Subtitle'))
     // Pending reputation adds a two-line label above the graph.
     hud.classList.toggle('repPending',entries.some(e=>e.node.id===173582&&e.widget.text&&e.node.alpha>.01))
     // The 1989 controller changes the clock's font after the scene loads.
@@ -350,6 +356,10 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
     point.set(x,y,-z).project(camera)
     if(point.z>1||point.z< -1){aux.hidden=true;return}
     const scale=axis(innerHeight,innerWidth,true).map(n=>n*.001)
+    if(simpleTouch()&&aux.height*scale[1]<42&&aux.height>0){
+      const factor=42/(aux.height*scale[1])
+      scale[0]*=factor;scale[1]*=factor
+    }
     if(aux.dataset.label!==choice.label||aux.amount!==choice.held){
       aux.span=paintPrompt(choice.label,false,aux,choice)
       aux.amount=choice.held
@@ -429,7 +439,7 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
   }
   clear()
   for(const event of ['resize','controlschemechange'])window.addEventListener(event,()=>{paintHud();paintPanel()},{signal})
-  signal.addEventListener('abort',()=>{host.classList.remove('campusGui');hud.remove();screen.remove();aux.remove();other.remove();for(const b of altButtons)b.remove()},{once:true})
+  signal.addEventListener('abort',()=>{host.classList.remove('campusGui');hud.remove();touchLine.remove();screen.remove();aux.remove();other.remove();for(const b of altButtons)b.remove()},{once:true})
   function insert(id,image,page){
     if(!art){image?.close();return}
     art.images.get(id)?.close()
@@ -441,7 +451,10 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
   const thumbnail=(slot,image)=>insert('school-thumb/'+slot,image,'SaveLoad')
   const photograph=(slot,image)=>insert('photo/'+slot,image,'Gallery')
   function aim(state){viewfinder=state;paintHud()}
-  function speech(text){spoken=text;paintHud()}
+  function speech(text){
+    spoken=text
+    paintHud()
+  }
   function eventCaption(line,scale,observe,atDesk=false){
     if(office===atDesk&&watching===observe&&line===stageLine&&Math.abs(scale-stageScale)<.025&&!!scale===!!stageScale)return
     watching=observe

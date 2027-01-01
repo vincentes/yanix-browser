@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 async function scriptUrl(file){
   let src=await readFile(new URL('./BrowserCheck/wwwroot/'+file+'.js',import.meta.url),'utf8')
-  if(file==='touch')src=src.replace('./controller.js',await scriptUrl('controller'))
+  if(file==='touch')for(const module of ['controller','touch-actions','touch-layout'])
+    src=src.replace('./'+module+'.js',await scriptUrl(module))
+  if(file==='touch-actions')src=src.replace('./school-input.js',await scriptUrl('school-input'))
   return 'data:text/javascript;base64,'+Buffer.from(src).toString('base64')
 }
 async function script(file){
@@ -219,4 +221,25 @@ console.log('PASS school posture, vision, trail, moving targets, prompt timing, 
   assert.deepEqual(samples.at(-1).slice(3),[0,0,0])
   abort.abort()
   console.log('PASS event observation touch pan, pinch, independent lift and rotation')
+}
+
+{
+  const {touchVerb,samePrompt,requiresHold}=await script('touch-actions')
+  const {decodeLayout}=await script('touch-layout')
+  const p={key:'KeyE',caption:'Talk',label:'Talk to a student',target:8,at:[1,0,2],social:{}}
+  assert.equal(touchVerb(p),'Talk')
+  assert.equal(touchVerb({label:'Pick up a broom'}),'Pick up')
+  assert.equal(touchVerb({label:'Go to class'}),'Class')
+  assert.equal(touchVerb({label:'Open  Door'}),'Open')
+  assert(samePrompt(p,{...p,at:[1,0,3]}))
+  assert(!samePrompt(p,{...p,target:9}))
+  assert(!samePrompt(p,{...p,locked:true}))
+  assert(!samePrompt(p,{...p,caption:'Give Snack'}))
+  assert(!samePrompt({...p,social:null},{...p,social:null,at:[2,0,1]}))
+  assert(requiresHold({label:'Confront a student',caption:'Attack',hold:0}))
+  assert(requiresHold({label:'Dispose of evidence'}))
+  assert(!requiresHold(p))
+  assert.equal(decodeLayout('{').simple,true)
+  assert.deepEqual(decodeLayout('{"portrait":{"Run":[0.4,0.7],"Stick":[2,-1],"test":[]}}').portrait,{Run:[.4,.7]})
+  console.log('PASS touch prompt continuity, hold guards and layout validation')
 }
