@@ -15,8 +15,10 @@ for(const [w,h] of [[320,568],[390,844],[768,1024]]){
 }
 const placesSource=url(await source('school-places'))
 const {campusPlaces}=await import(placesSource)
+const keySource=url((await source('school-key')).replace('./school-places.js',placesSource))
+const {placeIndex}=await import(keySource)
 const {floorAt,mapOffset,edge,visiblePlaces}=await import(url((await source('school-minimap'))
-  .replace('./school-hud.js',hud).replace('./school-places.js',placesSource)))
+  .replace('./school-hud.js',hud).replace('./school-places.js',placesSource).replace('./school-key.js',keySource)))
 for(const [width,height] of [[1366,768],[1024,768],[1680,780],[2560,1440]]){
   const f=hudFrame(width,height)
   function placed(id,x,y,parent=0){
@@ -84,6 +86,11 @@ assert.deepEqual(old.slice(0,2).map(p=>p.kind),['Newspaper Club','Sociology Clas
 assert.equal(old.length,6)
 assert.equal(old.at(-1).z,72)
 assert.equal(old.at(-1).kind,'Storage Room')
+const directory=placeIndex([[{name:'Pool',x:-32,z:72},model[2]],[old[1]],[old[0]],[]])
+assert.deepEqual([...directory.keys()],['1F','2F','3F','Grounds'])
+assert.equal(directory.get('1F')[0].name,'Cooking Club')
+assert.equal(directory.get('Grounds')[0].name,'Pool')
+assert.equal(directory.get('3F')[0].name,'Newspaper Club')
 
 const candidates=[[0,0],[1,11],[-28,1],[42,15],[44,16],[0,110],[76,10]].map(([x,z])=>({x,z}))
 for(const scale of [1,1.18]){
@@ -115,6 +122,22 @@ if(process.argv[2]){
       locker:school.points[school.anchors.YandereShoeLockerScript]})
     assert.ok(places.every(p=>[p.x,p.y,p.z].every(Number.isFinite)))
     for(const place of places)assert.ok(place.name&&place.kind)
+    const levels=view.floors.map((_,i)=>places.filter(p=>floorAt(view.floors,p.y)===i))
+    const indexByFloor=placeIndex(levels)
+    assert.deepEqual([...indexByFloor.keys()],['1F','2F','3F','Grounds'])
+    assert.deepEqual(new Set([...indexByFloor.values()].flat()),new Set(places))
+    assert.ok(indexByFloor.get('Grounds').some(p=>p.name==='Swimming Pool'))
+    assert.ok(indexByFloor.get('1F').some(p=>p.name==='Shoe locker'))
+    assert.ok(indexByFloor.get('2F').some(p=>p.name===(classic?'Sociology Classroom':'Gaming Club')))
+    assert.ok(indexByFloor.get('3F').some(p=>p.name===(classic?'Newspaper Club':"Info-chan's Room")))
+    // Each small room must be visible together with the room containing it.
+    for(const [x,z,lab,inner] of [[-17,-12,'Announcement Room','Interview Room'],[17,0,'Biology Lab','Freezer Room']]){
+      for(const size of [1,1.18]){
+        const scale=216/56
+        const visible=visiblePlaces(levels[2],p=>mapOffset(p.x-x,p.z-z,0,scale),scale,size,[[108,134*.61,11]],[])
+        for(const name of [lab,inner])assert.ok(visible.some(v=>v.place.name===name),name)
+      }
+    }
     console.log('PASS',classic?1989:2026,rooms.length,'room labels and',places.length,'places')
   }
 }

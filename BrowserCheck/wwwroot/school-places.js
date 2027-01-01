@@ -103,8 +103,20 @@ export function campusPlaces(view,{classic,areas,gate,locker,doors}={}){
         gym.set(name,place)
         places.push(place)
       }
-    }else if(['Storage Room','Tea House','Greenhouse','Shed','Interview Room','Freezer Room','Pool Pump Room'].includes(name)){
-      places.push({x,y,z,name,kind:name})
+    }else if(name==='Interview Room'||name==='Freezer Room'){
+      // Each of these doors splits a 3F room into two. The map label sits
+      // on the divider. Place the symbols inside the two halves instead.
+      const outer=name==='Interview Room'?'Announcement Room':'Biology Lab'
+      const room=places.find(p=>p.name===outer&&Math.hypot(p.x-x,p.y-y,p.z-z)<4)
+      if(room){
+        const side=Math.sign(x)
+        places.push({x:x+2*side,y,z:room.z-3,name,kind:name})
+        room.x-=side
+        room.z+=2.5
+      }else places.push({x,y,z,name,kind:name})
+    }else if(['Storage Room','Tea House','Greenhouse','Shed','Pool Pump Room'].includes(name)){
+      const label=name==='Storage Room'?(x<0?'West':'East')+' Storage Room':name
+      places.push({x,y,z,name:label,kind:name})
     }
   }
   if(gate)places.push({x:gate.x,z:gate.z,y:gate.y,name:'School gate',kind:'School gate'})

@@ -1,3 +1,4 @@
+import {installMapKey} from './school-key.js'
 import {campusPlaces,drawPlace} from './school-places.js'
 import {hudFrame} from './school-hud.js'
 
@@ -126,6 +127,20 @@ function stairs(ctx,x,y){
   return true
 }
 
+function north(ctx,x,y){
+  ctx.beginPath();ctx.arc(x,y,7.2,0,TAU)
+  ctx.fillStyle=ink;ctx.fill()
+  lettering(ctx,'N',x,y+.5,9.5)
+}
+const navigation=[
+  {name:'You',paint(ctx){ctx.translate(-originX,-originY);arrow(ctx,0)}},
+  {name:'North',paint(ctx){north(ctx,0,0)}},
+  {name:'Stairs',paint(ctx){ctx.translate(-16,-16);stairs(ctx,16,16)}},
+  {name:'Your class',paint(ctx){destination(ctx,0,0,'desk',0)}},
+  {name:'Exit',paint(ctx){destination(ctx,0,0,'gate',0)}},
+  {name:'Destination',paint(ctx){destination(ctx,0,0,'other',0)}}
+]
+
 function trace(ctx,points,index,position,floor,scale,follow,lines){
   ctx.beginPath()
   if(follow)ctx.moveTo(0,0)
@@ -229,9 +244,7 @@ function paint(ctx,texture,floors,n,landings,position,look,facing,route,trail,go
     const type=!points?.length||goal&&target.distanceTo?.(goal)<2?(goal===gate?'gate':'desk'):'other'
     destination(ctx,...pin,type,floorDelta)
   }
-  ctx.beginPath();ctx.arc(nx,ny,7.2,0,TAU)
-  ctx.fillStyle=ink;ctx.fill()
-  lettering(ctx,'N',nx,ny+.5,9.5)
+  north(ctx,nx,ny)
   lettering(ctx,n===floors.length-1?'RF':(n+1)+'F',floorX,height-10,11)
   arrow(ctx,facing-look)
   return visible
@@ -257,18 +270,20 @@ export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,
   window.addEventListener('resize',resize,{signal})
   const toggle=document.querySelector('#minimap')
   const cache=new Map()
-  let floors,places,description,pending=false,retry=0,previous=-1,prior=-Infinity,lastKey
+  let floors,places,description,shown=[],pending=false,retry=0,previous=-1,prior=-Infinity,lastKey
   function hide(){if(!canvas.hidden)canvas.hidden=true}
   async function prepare(y){
     pending=true
     try{
       if(!floors){
         const view=await metadata()
+        if(signal.aborted)return
         floors=view.floors
         places=floors.map(()=>[])
         for(const place of campusPlaces(view,{classic,areas,gate,locker,doors})){
           places[floorAt(floors,place.y)].push(place)
         }
+        if(toggle)installMapKey(toggle,signal,places,canvas,()=>shown,navigation)
       }
       if(signal.aborted)return
       const n=floorAt(floors,y,previous)
@@ -321,7 +336,8 @@ export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     ctx.setTransform(w/width,0,0,h/height,0,0)
     const visible=paint(ctx,texture,floors,n,landings,pos,look,facing,route,trail,goal,gate,places[n],iconScale)
-    const names=visible.map(item=>item.place.name).join(', ')
+    shown=visible.map(item=>item.place)
+    const names=shown.map(place=>place.name).join(', ')
     if(names!==description){
       canvas.setAttribute('aria-description',names)
       description=names
