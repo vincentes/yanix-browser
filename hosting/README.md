@@ -1,0 +1,47 @@
+# Hosting the browser game
+
+[Play online](https://yanix-browser.vercel.app/) or [go straight to the bedroom](https://yanix-browser.vercel.app/?play=1). On macOS, double-click **Play Hosted Browser.command** in the repository root. Use a current desktop browser with WebGL 2, a keyboard and a mouse. Chrome, Firefox and WebKit have been tested. Use the arrow keys, **E** to confirm and **Q** to go back.
+
+The public site starts automatically. Each browser profile stores its own saves and photos in IndexedDB. Clearing site data removes that progress. If the browser blocks storage, the game displays a warning and lets you play until you reload or close the tab. The local Mac and Windows versions keep separate saves. Recorded dialogue and sound effects are included. Lines that rely on speech synthesis use subtitles.
+
+The player runs WebAssembly and WebGL in the browser. Vercel serves static files. The Python reader and installed game are needed only to prepare a release. The export excludes personal saves, private photos and speech services. Game resources are public and download as needed. The first visit to school can transfer hundreds of megabytes.
+
+## Build a release
+
+Run these commands in the repository root on the build Mac with the installed game, DisplayPatch backup, .NET 10 SDK, Node.js, FFmpeg with libopus, Chrome, and the existing Python environment. Keep the sources and game files unchanged during export. Allocate several gigabytes for temporary files.
+
+```sh
+set -eu
+umask 077
+work="$(mktemp -d "${TMPDIR:-/tmp}/yanix.XXXXXXXX")"
+echo "$work"
+npm --prefix hosting ci --ignore-scripts --no-audit --no-fund
+dotnet publish BrowserCheck/BrowserCheck.csproj -c Release \
+    -p:DebugType=None -p:DebugSymbols=false -p:PathMap="$PWD=/_/" \
+    -o "$work/published"
+.venv/bin/python hosting/export.py "$work/export" --web "$work/published/wwwroot"
+node hosting/pack.mjs "$work/export" "$work/site"
+node hosting/build.mjs "$work/published/wwwroot" "$work/site"
+node hosting/verify.mjs "$work/export" "$work/site"
+.venv/bin/python hosting/test_storage.py
+```
+
+Use a new working directory for each release. An interrupted export can resume in its existing directory if the inputs are unchanged. The packer groups small resources and splits larger ones into chunks up to 4 MiB. File names are SHA-256 digests, so unchanged chunks can be reused. The verifier reconstructs each resource and compares it with the exported data.
+
+For a local preview, run `python3 -m http.server 8090 --bind 127.0.0.1 --directory "$work/site/.vercel/output/static"`. Run `.venv/bin/python hosting/smoke.py http://127.0.0.1:8090/ --school` in a second terminal from the repository root. Run `.venv/bin/python hosting/test_startup.py http://127.0.0.1:8090/` to test two open tabs, storage permissions, missing WebGL and recovery from interrupted downloads.
+
+## Publish to Vercel
+
+Set `VERCEL_PROJECT` to your own project name. Use the signed-in Vercel CLI from the same shell as the build. Link only the isolated staging directory. The `--prod` command updates the live site.
+
+```sh
+(
+    cd "$work/site"
+    vercel link --yes --project "$VERCEL_PROJECT"
+    vercel deploy --prebuilt --prod --yes
+)
+.venv/bin/python hosting/smoke.py "$DEPLOYED_URL" --school
+```
+
+Set `DEPLOYED_URL` to your new production URL. The smoke test uses an empty Chrome profile. It checks startup, title controls, the bedroom, school, the minimap, browser saves and network requests. To exercise a full save and restore, use `--restore` in place of `--school`. This takes about four minutes because the game disables saving during the opening event. The test saves through the school phone, reloads the page and restores the character’s position through the home phone.
+

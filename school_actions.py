@@ -1,0 +1,87 @@
+"""Stream the installed school's matching action, reaction and movement tracks."""
+import json
+from pathlib import Path
+import sys
+
+from arcade_particles import emitter
+from school_cabinet_art import motion
+from world import World
+
+
+def build(path, settings):
+    world = World(path, 12, mip_limit=512)
+    hero = settings["player"]
+    poses = []
+    movement = {hero[k+"Anim"] for k in ("CrouchIdle", "CrouchWalk", "CrouchRun", "CrawlIdle", "CrawlWalk")}
+    from school_struggle import player_clips
+    movement.update(player_clips)
+    grips = set(hero["ArmedAnims"] + hero["CarryAnims"])
+    grips.update(("f02_reachForWeapon_00", "f02_phonePose_01", "f02_reachIntoWeaponBag_00"))
+    grips.add("f02_mopping_00")
+    movement.add("f02_dipping_00")
+    movement.update(grips)
+    movement.update(("f02_shoveA_01","f02_sprayed_00","f02_tied_00"))
+    from school_loss import MOTIONS
+    movement.update(MOTIONS)
+    movement.update(("f02_disappointed_00","f02_whimper_00","f02_surprised_00"))
+    movement.update("f02_giggle_0"+str(i) for i in range(1,4))
+    movement.add("f02_removeGloves_00")
+    movement.update(("f02_heavyWeightLift_00",hero["HeavyIdleAnim"],hero["HeavyWalkAnim"],hero["CarryRunAnim"]))
+    movement.add("f02_evilLaugh_00")
+    movement.update("f02_laugh_0"+str(i) for i in range(1,5))
+    for i, (source, actor) in enumerate([(world.scene,hero)] + [
+            (world.load(t["source"]), t["StudentScript"]) for t in settings["templates"]]):
+        animation = actor["CharacterAnimation"]["m_PathID"]
+        names = set() if i else movement.copy()
+        role = "B" if i else "A"
+        for ref in source.objects[animation].read().m_Animations:
+            if not ref.path_id:
+                continue
+            obj = world.resolve(source, ref)
+            name = obj.peek_name() if obj else None
+            if name and name.endswith(("Sanity"+role+"_00", "Stealth"+role+"_00")):
+                names.add(name)
+        poses.append(motion(world, animation, source, names, keep_bind=grips if not i else ()))
+    world.out["poses"] = poses
+    from school_storage import build as storage
+    if "book" in settings:
+        world.out["storage"] = storage(world, hero, settings["book"])
+    from school_vision import art
+    world.out["vision"] = art(world, hero)
+    from school_blood import materials
+    world.out["pools"] = materials(world, settings["templates"][0]["blood"])
+    blood = settings["effect"]
+    source = world.load(Path(world.scene.externals[blood["m_FileID"]-1].path).name)
+    cache = {}
+    particles = world.out["particles"] = {}
+    if "sign" in settings:
+        from school_pool_sign import art as sign
+        world.out["poolSign"] = sign(world, settings["sign"])
+    if "weight" in settings:
+        from school_weight import art as weight
+        world.out["weight"] = weight(world, settings["weight"])
+    if "wear" in settings:
+        from school_wear import art as wear
+        world.out["wear"] = wear(world, settings["wear"], hero)
+    if "vending" in settings:
+        from school_snacks import art as snacks
+        world.out["vending"] = snacks(world, settings["vending"], settings["templates"])
+    def visit(game):
+        for part in source.objects[game].read().m_Component:
+            obj = source.objects[part.component.path_id]
+            if obj.type.name == "Transform":
+                for child in obj.read().m_Children:
+                    visit(source.objects[child.path_id].read().m_GameObject.path_id)
+            if obj.type.name == "ParticleSystem":
+                info = emitter(world, source, obj, cache)
+                if info:
+                    particles[obj.path_id] = info
+    visit(blood["m_PathID"])
+    if settings.get("tools"):
+        from school_equipment import build as equipment
+        world.out["equipment"] = equipment(world, settings["tools"])
+    return world
+
+
+if __name__ == "__main__":
+    sys.stdout.buffer.write(build(Path(sys.argv[1]),json.load(sys.stdin)).packet())

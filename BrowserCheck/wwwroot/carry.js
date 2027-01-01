@@ -1,0 +1,393 @@
+import {connectedPad} from './controller.js'
+import {effect} from './sound.js'
+import * as T from './vendor/three.module.min.js'
+import {action,element} from './menus.js'
+import {equipment,propMesh} from './equipment.js'
+import {storageArt} from './school-storage.js'
+import {vendingArt} from './school-snacks.js'
+import {wearArt} from './school-wear.js'
+import {weightArt} from './school-weight.js'
+import {poolSignArt} from './school-pool-sign.js'
+
+// Live reload can pair this script with a WASM build from before wearables.
+function inventory(snapshot){
+  if(Array.isArray(snapshot.wear)&&snapshot.weight&&snapshot.sign)return snapshot
+  return {...snapshot,wear:Array.isArray(snapshot.wear)?snapshot.wear:[],
+    sign:snapshot.sign??{active:false,held:false,closed:false},
+    weight:snapshot.weight??{active:false,held:false,lifting:false}}
+}
+
+export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,clearGuide,bar,keys,signal,witnesses,hour}){
+  let bag=inventory(call('Carry','List',0)),actor
+  let work,elapsed=0
+  const models=new Map()
+  let terrain,storage,stored,vending,gear,gloves,mask,box,gloveHold,weight,sign
+  let panels=0,heldSlot=0
+  const padEdges=new Set()
+  function panelState(value,repaint=false){
+    const mask=value&3
+    if(repaint||mask!==panels||value&4)schoolView?.weapons(mask)
+    panels=mask
+  }
+  function tickMenu(dt,allowInput){
+    storage?.tick(dt)
+    vending?.tick(dt)
+    gear?.tick(dt)
+    weight?.tick(dt)
+    sign?.tick(dt)
+    for(const model of models.values())model.advance(dt)
+    const pad=connectedPad()
+    if(pad){
+      // Digital left, right, up, down and A, B, X, Y are the prompt order.
+      const buttons=[14,15,12,13,0,1,2,3]
+      for(let i=0;i<buttons.length;i++){
+        if(!pad.buttons[buttons[i]]?.pressed){padEdges.delete(i);continue}
+        if(padEdges.has(i))continue
+        padEdges.add(i)
+        if(allowInput&&(i<4||panels&1))change('Menu',i+7)
+      }
+    }else padEdges.clear()
+    if(gear&&gloves){
+      const down=!!pad?.buttons[13]?.pressed
+      const held=(allowInput||bag.degloving)&&(down||keys.has('Digit1'))
+      if(held||gloveHold||bag.degloving){
+        const next=call('WearFrame',held,down||gloveHold==='pad',dt,gear.duration)
+        if(next)apply(next,'Wear')
+        gloveHold=held?(down?'pad':'keyboard'):null
+      }
+    }
+    // A tap selects. YandereScript.DropWeapon runs while a number key
+    // or corresponding D-pad direction stays down, even after the menu hides.
+    const left=allowInput&&bag.slots[1]&&(keys.has('Digit2')||pad?.buttons[14]?.pressed)
+    const right=allowInput&&bag.slots[2]&&(keys.has('Digit3')||pad?.buttons[15]?.pressed)
+    const slot=left&&(!right||heldSlot!==2)?1:right?2:0
+    if(slot||heldSlot){
+      const next=call('WeaponHold',slot,dt)
+      if(next)apply(next,'Drop',slot)
+      heldSlot=slot
+    }
+    if(panels&&dt>0)panelState(call('WeaponFrame',dt))
+  }
+  const hotkey=action(bar,'Find an item',()=>open(1))
+  function bind(root,joints){
+    terrain=root
+    for(const item of [...bag.storage,...bag.wear,bag.weight,bag.sign]){
+      if(!settings.props[item.id])continue
+      const hide={attach(mesh){mesh.visible=false}}
+      for(const id of settings.props[item.id].ids)joints.set(id,hide)
+    }
+    for(const item of bag.props){
+      const meta=settings.props[item.id]
+      if(meta)models.set(item.id,propMesh(meta,item,joints,root))
+    }
+  }
+  let ground=[],returning=[],cast
+  function syncTool(item){
+    const pose=settings.hands[Number(!!settings.props[item.id]?.left)]
+    let hand=item.slot===bag.equipped&&item.slot>0?actor?.joint(pose.joint):null
+    if(item.holder){
+      const student=cast?.people.find(p=>p.info.id===item.holder)
+      const rig=student?.rig
+      if(rig)hand=rig.bones[student.proto.bones.findIndex(b=>b[1].endsWith('/RightHand'))]
+    }
+    const model=models.get(item.id)
+    model?.update(item,hand,pose)
+    if(stored?.has(item.id))storage.conceal(stored.get(item.id),model?.group)
+  }
+  function occupants(){
+    ground=bag.props.filter(q=>q.ground)
+    returning=bag.props.filter(q=>q.holder)
+  }
+  function recovered(tools,crowd){
+    cast=crowd
+    vending?.students(crowd)
+    if(tools){
+      for(const state of tools){
+        const item=bag.props.find(q=>q.id===state.id)
+        if(!item)continue
+        const holder=item.holder
+        Object.assign(item,state)
+        syncTool(item)
+        if(holder&&!item.holder&&item.active){
+          const impact=models.get(item.id)?.impact
+          if(impact)effect('drop',impact)
+        }
+      }
+      occupants()
+    }else{
+      // A student's rig is only allocated on first entering the camera range.
+      for(const p of returning)syncTool(p)
+    }
+  }
+  function sync(){
+    canvas.dataset.held=bag.slots[bag.equipped]??bag.purchases.find(row=>row.carried)?.name??bag.wear.find(row=>row.held)?.name??(bag.weight.held?bag.weight.name:bag.sign.held?bag.sign.name:'')
+    vending?.sync(bag.purchases)
+    gear?.sync(bag)
+    weight?.sync(bag.weight)
+    sign?.sync(bag.sign)
+    if(cast&&bag.sign.lunch)for(const {id,place,action} of bag.sign.lunch){
+      const meal=cast.people.find(p=>p.info.id===id)?.info.plan[4]
+      if(meal){meal[1]=place;meal[2]=action}
+    }
+    gloves=bag.wear.find(item=>item.worn&&item.kind==='GloveScript')
+    mask=bag.wear.find(item=>item.worn&&item.kind==='MaskScript')
+    box=bag.wear.find(item=>item.worn&&item.kind==='CardboardBoxScript')
+    if(!gloves)gloveHold=null
+    canvas.dataset.grip=bag.grip??''
+    actor?.grip(bag.grip,bag.reach,bag.reachBag)
+    stored=storage?.sync(bag.storage)
+    panelState(bag.panels,!!bag.panels)
+    occupants()
+    for(const item of bag.props)syncTool(item)
+  }
+  function change(cmd,id=0){
+    if(bag.sign.held&&cmd==='Menu')apply(call('PoolSignMenu',id,sign?.point()??[],mask?witnesses():[]),cmd)
+    else if(mask&&cmd==='Menu')apply(call('WearableAction',0,id,witnesses()),cmd)
+    else apply(call('Carry',cmd,id),cmd)
+  }
+  function wear(item,index){
+    clearGuide()
+    const seen=item.kind==='MaskScript'&&index===0?witnesses():[]
+    apply(call('WearableAction',item.id,index,seen),'Wear')
+  }
+  function apply(next,cmd,held=bag.equipped){
+    const old=held?bag.props.find(q=>q.slot===held):null
+    if(cmd==='Drop'&&old&&held!==bag.equipped){
+      // Opening the D-pad menu stows both short tools. A long press
+      // still releases the selected tool from its actual hand.
+      const pose=settings.hands[Number(!!settings.props[old.id]?.left)]
+      models.get(old.id)?.update(old,actor.joint(pose.joint),pose)
+    }
+    bag=inventory(next)
+    if((cmd==='Take'||cmd==='Slot'||cmd==='Menu')&&bag.equipped&&(bag.equipped!==held||bag.slots[bag.equipped]!==old?.name))effect('pickup',{name:bag.slots[bag.equipped]})
+    if(cmd==='Slot'&&!bag.message)notify(bag.slots[bag.equipped]||'Empty hands',1100)
+    if(bag.message&&!bag.notified)notify(bag.message,1600)
+    sync()
+    const impact=old&&models.get(old.id)?.impact
+    if(impact)effect('drop',impact)
+  }
+  function facility(p){
+    if(p.type==='YandereShowerScript'&&bag.stained)return [p.name,0]
+    if(p.type==='SinkScript'&&bag.dirty)return ['Wash '+bag.slots[bag.equipped],1]
+    if(p.type==='IncineratorScript'&&!p.busy){
+      if(bag.evidence||bag.dirty)return ['Deposit '+bag.slots[bag.equipped],3]
+      if(p.ready)return ['Activate incinerator',0]
+    }
+    if(p.type==='VendingMachineScript')return [p.caption,0]
+    if(p.type==='BentoScript'&&!p.used&&hour()<13){
+      const keys=['Emetic','Lethal','Sedative','Headache']
+      const i=keys.findIndex(k=>bag.supplies[k]>0)
+      if(i!==-1)return [p.name+'   '+keys[i],i]
+    }
+  }
+  function use(p,index){
+    clearGuide()
+    bag=inventory(call('Facility',p.id,index,p.type==='BentoScript'?witnesses():[]))
+    if(bag.message)notify(bag.message)
+    sync()
+  }
+  function job(id,frames=0){
+    work=undefined
+    const state=call('SchoolWork',id,frames)
+    if(state.busy)work=id
+    else change('List')
+    return state
+  }
+  function tick(dt){
+    if(bag.weight.lifting){
+      const next=call('SchoolWeight',false,dt,weight.duration)
+      if(!next)return {busy:true,clip:weight.lift,position:actor.root.position.toArray(),yaw:bag.weight.face}
+      apply(next,'Lift')
+      return
+    }
+    if(bag.degloving)return {busy:true,clip:'f02_removeGloves_00',position:actor.root.position.toArray(),yaw:actor.root.rotation.y}
+    if(!work)return
+    elapsed+=dt
+    const frames=Math.min(6,Math.floor(elapsed*30))
+    if(!frames)return
+    elapsed-=frames/30
+    return job(work,frames)
+  }
+  function prompt(index){
+    return {key:['KeyE','KeyQ','KeyF','KeyR'][index],button:['','B','X','Y'][index],hold:.5}
+  }
+  function stow(index,id=0){
+    clearGuide()
+    apply(call('SchoolStorage',id,index),'Store')
+  }
+  function weightEvent(state){
+    if(weight?.event(state))change('List')
+  }
+  function lift(){
+    clearGuide()
+    apply(call('SchoolWeight',true,0,weight.duration),'Lift')
+  }
+  function nearest(pos,look){
+    let best,score=2.8
+    for(const item of bag.props){
+      if(!item.active)continue
+      const [x,y,z]=item.at,dx=x-pos.x,dz=z-pos.z
+      if(y-pos.y>2.14||pos.y-y>.85)continue
+      const dist=Math.hypot(dx,dz)
+      if(dist>1.7)continue
+      const aim=(Math.sin(look)*dx+Math.cos(look)*dz)/(dist||1)
+      const d=dist+.46*(1-aim)
+      if(d<score){score=d;best=item}
+    }
+    for(const item of bag.purchases){
+      if(item.carried)continue
+      const [x,y,z]=item.at,dx=x-pos.x,dz=z-pos.z
+      const dist=Math.hypot(dx,dz)
+      if(dist>item.distance||Math.abs(y-pos.y)>1)continue
+      const d=dist+.46*(1-(Math.sin(look)*dx+Math.cos(look)*dz)/(dist||1))
+      if(d<score){score=d;best={...item,at:[x,y+item.offset,z],prompt:item.name}}
+    }
+    for(const item of [bag.weight,bag.sign]){
+      if(!item.active||!settings.props[item.id])continue
+      const [x,y,z]=item.at,dx=x-pos.x,dz=z-pos.z
+      const dist=Math.hypot(dx,dz)
+      const d=dist+.46*(1-(Math.sin(look)*dx+Math.cos(look)*dz)/(dist||1))
+      if(dist<=item.distance&&Math.abs(y-pos.y)<1&&d<score){
+        score=d
+        best=item
+      }
+    }
+    let carrier
+    for(const item of [...bag.storage,...bag.wear]){
+      if(!item.active||item.worn||item.carrying||!item.buttons.some(Boolean))continue
+      const [x,y,z]=item.at,dx=x-pos.x,dz=z-pos.z
+      const dist=Math.hypot(dx,dz)
+      if(dist>item.distance||y-pos.y>2.14||pos.y-y>.85)continue
+      const aim=(Math.sin(look)*dx+Math.cos(look)*dz)/(dist||1)
+      const d=dist+.46*(1-aim)
+      if(d<score){score=d;carrier=item}
+    }
+    if(carrier){
+      const {id,at,buttons}=carrier
+      const options=[]
+      for(const button of carrier.height?[0,3]:[3,0,1]){
+        const caption=buttons[button]
+        if(!caption)continue
+        const spot=carrier.height?[at[0],at[1]+carrier.height[button],at[2]]:at
+        options.push({...prompt(button),at:spot,caption,label:caption,action:()=>carrier.height?wear(carrier,button):stow(button,id)})
+      }
+      const [first,...alternates]=options
+      return {...first,alternates}
+    }
+    if(best===bag.weight||best===bag.sign){
+      const at=best.at.slice()
+      at[1]+=settings.props[best.id].height
+      const action=best===bag.weight?lift:()=>{clearGuide();change('Take',best.id)}
+      return {...prompt(3),at,caption:best.caption,label:best.caption,action}
+    }
+    if(best)return {...prompt(best.button),at:best.at,label:best.prompt||'Pick up '+best.name,action(){clearGuide();change('Take',best.id)}}
+    let choice
+    for(const p of bag.work){
+      const [x,y,z]=p.at,dx=x-pos.x,dz=z-pos.z
+      if(y-pos.y>2.1||pos.y-y>.85)continue
+      const distance=Math.hypot(dx,dz)
+      if(distance>1.6||distance>=score)continue
+      score=distance
+      choice={...prompt(p.button),at:p.at,label:p.name,action(){
+        clearGuide();keys.clear();elapsed=0;job(p.id)
+      }}
+    }
+    for(const p of bag.facilities){
+      const [x,y,z]=p.at,dx=x-pos.x,dz=z-pos.z
+      if(y-pos.y>2.1||pos.y-y>.85)continue
+      const distance=Math.hypot(dx,dz)
+      if(distance>p.distance||distance>=score)continue
+      const option=facility(p)
+      if(!option)continue
+      score=distance
+      choice={...prompt(option[1]),at:p.at,label:option[0],action:()=>use(p,option[1])}
+    }
+    return choice
+  }
+  function key(code){
+    if(!actor)return false
+    if(code==='ControlLeft'&&box){wear(box,-1);return true}
+    if(panels&1){
+      const button=({ArrowLeft:7,ArrowRight:8,ArrowUp:9,ArrowDown:10,KeyE:11,KeyQ:12,KeyF:13,KeyR:14})[code]
+      if(button){change('Menu',button);return true}
+    }
+    if(!/^Digit[1-6]$/.test(code))return false
+    keys.add(code)
+    change('Menu',Number(code.slice(-1)))
+    return true
+  }
+  let page=0
+  function open(which=0){
+    if(!actor)return
+    page=which
+    keys.clear()
+    const panel=sheet.show('backpack',k=>{
+      if(k==='B')sheet.close()
+      if(k==='Left'||k==='Right')open((page+(k==='Left'?2:1))%3)
+    })
+    const top=element(panel,'div','paperHead')
+    element(top,'span','eyebrow','School')
+    element(top,'strong',null,'$'+bag.money.toFixed(2))
+    const tabs=element(panel,'div','inventoryTabs')
+    for(const [i,label] of ['Inventory','Find an item','Facilities'].entries())
+      action(tabs,label,()=>open(i),page===i?'ink':'')
+    if(page===0){
+      const list=element(panel,'div','loadout')
+      for(const [i,text] of bag.slots.entries()){
+        if(i===3&&!text)continue
+        const slot=action(list,'',()=>{change('Slot',i);open()})
+        slot.disabled=i>0&&!text
+        slot.setAttribute('aria-pressed',i===bag.equipped)
+        if(i<3)element(slot,'kbd',null,i+1)
+        element(slot,'span',null,i===0?'Empty hands':text??'Empty slot')
+        element(slot,'small',null,i===bag.equipped?'Selected':i&&text?'Concealed':'')
+      }
+      const status=element(panel,'div','vitals')
+      for(const [label,value] of [['Reputation',Math.round(bag.reputation)],['Sanity',Math.round(bag.sanity)+'%'],['Uniform',bag.stained?'Stained':'Clean'],...Object.entries({...bag.supplies,Snacks:bag.snacks,Drinks:bag.drinks}).filter(([,n])=>n)]){
+        const cell=element(status,'div')
+        element(cell,'small',null,label)
+        element(cell,'strong',null,value)
+      }
+    }else{
+      const grid=element(panel,'div','propFinder')
+      const items=(page===1?[...[...bag.props,bag.weight,bag.sign].filter(p=>p.active),
+        ...[...bag.storage,...bag.wear].filter(p=>p.active&&!p.worn&&!p.carrying&&p.buttons.some(Boolean))]:[...bag.work,...bag.facilities]).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))
+      for(const item of items){
+        const row=action(grid,'',()=>{
+          sheet.close()
+          clearGuide()
+          const [x,y,z]=item.at
+          guide(new T.Vector3(x,Math.round(y/4)*4,z),item.name)
+        })
+        row.dataset.item=item.id
+        element(row,'span',null,item.name+(item.price?'  $'+item.price:''))
+        element(row,'small',null,['Ground floor','Second floor','Third floor','Roof'][Math.round(item.at[1]/4)])
+      }
+    }
+    const buttons=element(panel,'div','paperActions')
+    action(buttons,'Q    Back',sheet.close)
+    if(page===0&&bag.equipped)element(buttons,'small',null,(bag.equipped===3?'Press 1':'Hold '+(bag.equipped+1))+' to drop '+bag.slots[bag.equipped])
+    else if(page)element(buttons,'small',null,'Select a destination to walk there.')
+  }
+  function init(body,source,classic){
+    actor=body
+    const build=equipment(source,classic)
+    for(const model of models.values())model.install(build)
+    weight=weightArt({settings,root:terrain,actor,source,canvas})
+    sign=poolSignArt({settings,root:terrain,actor,source,classic})
+    gear=wearArt({settings,root:terrain,actor,source,classic,canvas})
+    vending=vendingArt({settings,root:terrain,actor,source})
+    storage=storageArt({settings,items:bag.storage,root:terrain,actor,source})
+    sync()
+  }
+  function inHand(){
+    const held=bag.props.find(item=>item.slot===bag.equipped&&item.slot>0)
+    return models.get(held?.id)
+  }
+  return {bind,recovered,get ground(){return ground},init,refresh:()=>change('List'),nearest,key,open,stow,
+    tick,tickMenu,weightEvent,get wheelOpen(){return !!(panels&1)},get working(){return !!work||bag.degloving||bag.weight.lifting},get boxed(){return !!box},
+    get weapon(){return inHand()?.group},
+    animateTool(tool,complete){inHand()?.animate(tool,complete)},
+    get snack(){return bag.snack},get equipped(){return bag.equipped},get name(){return bag.slots[bag.equipped]},
+    dispose(){for(const m of models.values())m.dispose();models.clear();storage?.dispose();vending?.dispose();gear?.dispose();weight?.dispose();sign?.dispose();hotkey.remove()}}
+}

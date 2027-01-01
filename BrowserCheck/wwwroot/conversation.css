@@ -1,0 +1,96 @@
+/* Use the school typeface and selection outline for extra conversations. */
+#view dialog.sheet:has(>.exchange){
+  position:fixed;inset:0;width:100%;height:100%;max-height:100dvh;max-width:none;
+  margin:0;padding:0;background:none;border:0;box-shadow:none;color:white;border-radius:0;
+  --paper:#ffc0fa;--select:#fff0fc;--border:clamp(1.5px,.32vh,4px);
+}
+#player.vintage #view dialog.sheet:has(>.exchange){--paper:#ffdeb4;--select:#fff3e4}
+#view dialog.sheet:has(>.exchange)::backdrop{background:none;backdrop-filter:none}
+#player:has(.sheet[open]>.exchange) :is(.campusHud,.campusHeldPrompt,.campusDetection,.context,.hud,.passing,footer),
+#view:has(dialog[open]) .passing{visibility:hidden}
+#view .paper.exchange{
+  display:grid;width:100%;height:100%;grid-template-columns:1.06fr 1fr;align-items:end;
+  gap:6vw;padding:0 4.5vw 12vh;border:none;background:none;
+  text-shadow:none;color:#fff;font:400 clamp(22px,min(2.3vw,4.1vh),48px)/1.15 menuFont,sans-serif;
+  animation:reply-in .16s ease-out
+}
+#view .exchange .speech{
+  position:relative;background:var(--paper);color:black;border:var(--border) solid black;
+  border-radius:clamp(16px,3.45vh,48px);padding:1em .84em .63em;
+  box-shadow:0 0 9px #fff8
+}
+#view .exchange .speakerName{
+  position:absolute;bottom:calc(100% - .54em);left:.6em;max-width:93%;
+  color:#fff;background:#100d12;border-radius:1em;line-height:1.12;
+  font-size:.93em;padding:.2em .68em;white-space:nowrap
+}
+#view .exchange .lastLine{
+  color:#573d52;margin:0 0 .25em;font-size:.79em;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+#view .exchange p.spoken{
+  margin:0;color:#fff;paint-order:stroke fill;-webkit-text-stroke:.11em black;
+  font:inherit;text-shadow:none;white-space:normal;text-wrap:pretty
+}
+#view .exchange .answers{display:grid;gap:1.4vh;align-content:end}
+#view .exchange .sentence{
+  position:relative;display:flex;align-items:center;gap:.55em;text-align:left;
+  justify-content:flex-start;width:100%;padding:.3em .75em .3em .35em;
+  background:var(--paper);color:#0c060b;font:inherit;font-size:.92em;
+  border:var(--border) solid black;border-radius:1.5em;white-space:normal;
+  box-shadow:0 0 7px #fff7;transition:background .12s,transform .12s
+}
+#view .exchange .sentence[aria-current=true]{
+  background:var(--select);transform:translateX(-.27em);
+  box-shadow:0 0 0 var(--border) white,0 0 0 calc(2 * var(--border)) black
+}
+#view .exchange .sentence[aria-current=true]::before{
+  content:"";position:absolute;right:calc(100% + .52em);width:.86em;height:1.5em;
+  background:var(--paper);clip-path:polygon(0 0,100% 50%,0 100%)
+}
+#view .exchange .sentence kbd{
+  display:grid;place-items:center;min-width:1.6em;height:1.6em;font:inherit;
+  border-radius:50%;border:var(--border) solid black;color:black;background:white;
+  text-shadow:none;box-shadow:none
+}
+#view .exchange .chatKeys,.passingKeys{
+  display:flex;align-items:center;justify-content:flex-start;gap:2.1vw
+}
+#view .exchange .chatKeys{
+  position:fixed;inset:auto 0 0;background:#08070bf0;
+  min-height:5.5vh;padding:.4vh 2.1vw;font-size:.84em
+}
+#view :is(.chatKeys,.passingKeys) button{
+  background:none;color:white;border:none;box-shadow:none;padding:.12em 0;
+  font:inherit;text-shadow:none;white-space:nowrap
+}
+#view :is(.chatKeys,.passingKeys) button:hover{color:#ffbbea}
+#view :is(.chatKeys,.passingKeys) kbd{font-size:.64em}
+#view .passing{
+  position:absolute;bottom:11vh;left:50%;transform:translateX(-50%);z-index:6;
+  padding:0;width:max-content;max-width:82vw;text-align:center;
+  font:400 clamp(21px,min(2.2vw,3.8vh),46px)/1.14 menuFont,sans-serif;
+  color:white;paint-order:stroke fill;-webkit-text-stroke:.105em black
+}
+#view .passingKeys{padding:.22em .7em;background:#0a0810e8;-webkit-text-stroke:0;font-size:.86em}
+.passing [hidden],.passing[hidden]{display:none}
+.passing strong{color:#ffb7f4;font-weight:400;margin-right:.23em}
+.passingReply small{display:block;color:#fff}
+.passingReply:not([hidden]){animation:reply-in .17s ease-out}
+@keyframes reply-in{from{opacity:0;transform:translateY(6px)}}
+@media(max-width:760px),(max-aspect-ratio:1/1){
+  #view .paper.exchange{grid-template-columns:1fr;align-content:end;gap:1.6vh;padding:0 5vw 8vh;font-size:clamp(19px,4.6vw,32px)}
+  #view .exchange .lastLine{display:none}
+  #view .exchange .sentence[aria-current=true]::before{content:none}
+  #view .exchange .answers{gap:1.1vh}
+  #view .passingKeys{flex-wrap:wrap;justify-content:center}
+}
+@media(max-height:500px){
+  #view .paper.exchange{grid-template-columns:1fr 1.2fr;padding:0 3vw 11vh;font-size:clamp(16px,4.6vh,21px);gap:4vw}
+  #view .exchange .lastLine{display:none}
+  #view .exchange .chatKeys{min-height:8vh}
+}
+@media(prefers-reduced-motion:reduce){
+  #view .paper.exchange,.passingReply:not([hidden]){animation:none}
+  #view .exchange .sentence{transition:none}
+}

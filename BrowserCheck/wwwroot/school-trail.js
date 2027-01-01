@@ -1,0 +1,110 @@
+import * as T from './vendor/three.module.min.js'
+
+// The moving end of the trail follows the navigation grid. No movement input
+// is applied to the player. A tagged student can change floors mid-route.
+export function schoolTrail({level,canvas,call,sheet,pos,gate,time,signal,notify}){
+  const max=1400
+  const strip=new T.BufferGeometry()
+  const positions=new T.BufferAttribute(new Float32Array(max*6),3)
+  const coords=new T.BufferAttribute(new Float32Array(max*4),2)
+  positions.setUsage(T.DynamicDrawUsage)
+  coords.setUsage(T.DynamicDrawUsage)
+  strip.setAttribute('position',positions)
+  strip.setAttribute('uv',coords)
+  const faces=[]
+  for(let i=0;i<(max-1)*2;i+=2)faces.push(i,i+1,i+2,i+1,i+3,i+2)
+  strip.setIndex(faces)
+  const material=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,side:T.DoubleSide,
+    vertexShader:'varying vec2 v; void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:`varying vec2 v;
+      void main(){
+        float edge=abs(v.x);
+        float core=1.0-smoothstep(.03,.33,edge);
+        float light=1.0-smoothstep(.05,1.0,edge);
+        gl_FragColor=vec4(mix(vec3(1.0,.17,.58),vec3(1.0,.89,.96),core),
+          (.42*light+.56*core)*v.y);
+      }`
+  })
+  const ribbon=new T.Mesh(strip,material)
+  ribbon.frustumCulled=false
+  ribbon.visible=false
+  ribbon.renderOrder=6
+  level.add(ribbon)
+  let line,age,extent,destination,next,route
+  const start=new T.Vector3()
+  function clear(){
+    route=line=undefined
+    ribbon.visible=false
+    delete canvas.dataset.trail
+  }
+  function trace(from=pos()){
+    const target=call('SchoolTrail','Route')
+    if(target.scheme&&!target.point){clear();notify('Trails Only Valid For Expel Schemes');return}
+    let end=!target.scheme&&target.index===1&&!target.id&&time()>=15.5?[gate.x,gate.y,gate.z]:target.point
+    if(!end){clear();notify('No destination available.');return}
+    if(!target.scheme&&!target.id&&target.index===1&&time()<15.5)end[1]-=1
+    const raw=call('Route',from.x,from.y,from.z,...end)
+    if(!raw.length){clear();notify('No route here.');return}
+    const points=[from.clone(),...raw.map(p=>new T.Vector3(...p))]
+    let total=0
+    line=points.map((p,i)=>{
+      if(i)total+=p.distanceTo(points[i-1])
+      return {p,d:total}
+    }).filter((entry,i,list)=>i===0||entry.d-list[i-1].d>.001)
+    if(line.length<2){clear();return}
+    route=points
+    destination=target.id
+    age=0
+    extent=total
+    next=1.5
+    canvas.dataset.trail=String(target.index)
+  }
+  function menu(){
+    function change(input){
+      if(!['Up','Down','B','Open'].includes(input))return
+      const result=call('SchoolTrail',input)
+      if(result.close){
+        sheet.close()
+        trace()
+        return
+      }
+      sheet.show('trail',change,{tags:'Trail,Controls',state:result})
+    }
+    change('Open')
+  }
+  function tick(dt){
+    if(!line||dt<=0)return
+    age+=dt
+    const head=age*6.4,tail=Math.max(0,head-25)
+    if(tail>extent){clear();return}
+    const end=Math.min(head,extent)
+    let j=0,count=0
+    for(let dist=tail;count<max;dist+=.17){
+      const d=Math.min(end,dist)
+      while(j<line.length-2&&line[j+1].d<d)j++
+      const a=line[j],b=line[j+1]
+      start.lerpVectors(a.p,b.p,(d-a.d)/(b.d-a.d))
+      const dx=b.p.x-a.p.x,dz=b.p.z-a.p.z
+      const width=.22*(1-.48*Math.min(1,(head-d)/25))/Math.max(.001,Math.hypot(dx,dz))
+      const alpha=Math.min(1,Math.max(0,(25-head+d)/12),Math.max(.32,(end-d)*3))
+      for(let side=0;side<2;side++){
+        const sign=side?1:-1
+        positions.setXYZ(count*2+side,start.x+dz*sign*width,start.y+.1,-start.z+dx*sign*width)
+        coords.setXY(count*2+side,sign,alpha)
+      }
+      count++
+      if(d>=end)break
+    }
+    strip.setDrawRange(0,Math.max(0,count-1)*6)
+    positions.needsUpdate=coords.needsUpdate=true
+    ribbon.visible=true
+    if(destination&&age>=next&&head>=extent){
+      next=age+1.5
+      const point=call('SchoolTrail','Route').point
+      if(point&&start.distanceTo(new T.Vector3(...point))>2)trace(start)
+    }
+  }
+  signal.addEventListener('abort',()=>{level.remove(ribbon);strip.dispose();material.dispose()},{once:true})
+  return {trace,menu,tick,clear,get route(){return route}}
+}

@@ -1,0 +1,177 @@
+"""Test an unauthenticated browser session against the hosted build."""
+import argparse
+from time import monotonic
+from urllib.parse import urlsplit
+from playwright.sync_api import sync_playwright
+
+
+def verify_restore(page, log):
+    """Save a moved character, reload and restore the school file through the phone."""
+    def press(*keys):
+        for key in keys:
+            page.keyboard.press(key)
+            page.wait_for_timeout(220)
+
+    def record():
+        return page.evaluate("""() => new Promise((resolve, reject) => {
+          const req = indexedDB.open('yanix-web')
+          req.onerror = () => reject(req.error)
+          req.onsuccess = () => {
+            const db = req.result
+            const read = db.transaction('saves').objectStore('saves').get('school/1/1')
+            read.onsuccess = () => {
+              const row = read.result
+              db.close()
+              resolve(row && [row.revision, row.values.state.length, row.values.thumbnail.length])
+            }
+            read.onerror = () => reject(read.error)
+          }
+        })""")
+
+    world = page.locator('canvas.world')
+    page.keyboard.down('w')
+    try:
+        page.wait_for_function("() => Number(document.querySelector('canvas.world').dataset.position.split(',')[1]) > -70")
+    finally:
+        page.keyboard.up('w')
+    # Saving is disabled during the opening rival event. Let the school clock
+    # advance naturally so the test needs no private game hooks or debug flags.
+    page.wait_for_function(r"""() => /7:1\d AM/.test(document.querySelector('.hud')?.innerText)""", timeout=300000)
+    position = world.get_attribute('data-position')
+    press('Enter')
+    page.wait_for_selector('dialog.sheet[open]')
+    page.wait_for_timeout(1100)
+    press('ArrowRight', 'ArrowDown', 'e')
+    page.wait_for_selector('dialog.sheet[open][data-panel*="SaveLoad"]')
+    page.wait_for_timeout(1300)
+    for _ in range(3):
+        press('e')
+        page.wait_for_timeout(750)
+        if record():
+            break
+    saved = record()
+    assert saved and saved[1] > 10000 and saved[2] > 500, saved
+    log("PASS school save and thumbnail")
+    page.reload(wait_until='domcontentloaded')
+    page.wait_for_selector('#view[data-scene="HomeScene"] canvas.world[data-triangles]', timeout=150000)
+    page.locator('#splash').wait_for(state='hidden')
+    assert record() == saved
+    press('Enter')
+    page.wait_for_timeout(1350)
+    press('ArrowLeft', 'ArrowDown', 'e')
+    page.wait_for_selector('.roomPanel[data-page="SaveLoad"]')
+    page.wait_for_timeout(1300)
+    for _ in range(3):
+        press('e')
+        page.wait_for_timeout(650)
+        if page.locator('#view').get_attribute('data-scene') != 'HomeScene':
+            break
+    page.wait_for_selector('#view[data-scene="SchoolScene"] canvas.world[data-triangles]', timeout=180000)
+    restored = world.get_attribute('data-position')
+    assert max(abs(float(a) - float(b)) for a, b in zip(position.split(','), restored.split(','))) < .22, (position, restored)
+    assert 'BEFORE CLASS' in page.locator('.hud').inner_text()
+    log("PASS school position and morning restored after reload", restored)
+
+
+def verify(base, school, restore=False):
+    base = base.rstrip("/") + "/"
+    assert urlsplit(base).scheme == "https" or base.startswith("http://127.0.0.1:")
+    start = monotonic()
+    def log(*message):
+        print(round(monotonic() - start, 1), *message, flush=True)
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="chrome")
+        context = browser.new_context(viewport={"width": 1280, "height": 720})
+        page = context.new_page()
+        errors, requests = [], []
+        def request(r):
+            path = urlsplit(r.url).path
+            if r.url.startswith(("blob:", "data:")): return
+            if r.method != "GET" or not r.url.startswith(base) or path.startswith("/runtime/"):
+                errors.append("Unexpected request " + path[:80])
+            requests.append(path)
+        def error(e):
+            errors.append(str(e)[:250])
+            log('Error', errors[-1])
+
+        page.on("request", request)
+        page.on("pageerror", error)
+        page.on("response", lambda r: error((urlsplit(r.url).path, r.status)) if r.status >= 400 else None)
+        page.on("console", lambda m: error(m.text) if m.type == 'error' else None)
+        page.set_default_timeout(30000)
+        try:
+            page.goto(base)
+            assert page.title() == 'Yandere Simulator'
+            assert not page.locator('input[type="password"], #unlock, #lockGame').count()
+            page.wait_for_selector("#splash[hidden], #retry:not([hidden])", state="attached", timeout=175000)
+            assert page.locator("#splash").is_hidden(), page.inner_text("#issue")
+            page.wait_for_selector('#view[data-scene="NewTitleScene"] .eras button')
+            assert page.locator('.eras button small').all_text_contents() == ['2026', '1989']
+            assert not page.locator('.eras img').count()
+            assert 'WebAssembly' not in page.locator('body').text_content()
+            assert page.locator('link[rel=icon][href="favicon.svg"]').count() == 1
+            assert page.locator('#wait img').evaluate('el => el.naturalWidth > 0')
+            page.wait_for_selector('canvas.set[data-triangles]')
+            assert page.evaluate("typeof DotNet.invokeMethod==='function'")
+            assert any(p.endswith('.wasm') and 'BrowserCheck' in p for p in requests)
+            log('PASS public .NET WebAssembly and title', page.locator('canvas.set').get_attribute('data-triangles'), 'triangles')
+            page.keyboard.press("ArrowRight")
+            page.keyboard.press("e")
+            page.wait_for_selector('#view[data-phase="2"]')
+            page.keyboard.press("q")
+            page.wait_for_selector('#view[data-phase="1"]')
+            log('PASS menu selection and back')
+            page.goto(base + "?play=1")
+            page.wait_for_selector('#view[data-scene="HomeScene"] canvas.world[data-triangles]', timeout=180000)
+            page.locator('#splash').wait_for(state='hidden',timeout=30000)
+            canvas = page.locator("canvas.world")
+            assert int(canvas.get_attribute("data-triangles")) > 1000
+            assert "MONDAY" in page.inner_text("#view")
+            log('PASS direct quick start and room', canvas.get_attribute('data-triangles'), 'triangles')
+            if school or restore:
+                def travel(key, axis, value):
+                    page.keyboard.down(key)
+                    try:
+                        page.wait_for_function("([i,v])=>Number(document.querySelector('canvas.world').dataset.position.split(',')[i])<v", arg=[axis, value])
+                    finally:
+                        page.keyboard.up(key)
+                page.wait_for_timeout(550)
+                travel("w", 1, -1.62)
+                travel("d", 0, -1.90)
+                for tag in ("Exit","BringItem"):
+                    page.keyboard.press("e")
+                    page.wait_for_selector('.roomPanel[data-tag="'+tag+'"][data-widgets]', timeout=45000)
+                page.keyboard.press("f")
+                log("PASS walking, exit and school selection")
+                page.wait_for_selector('#view[data-scene="SchoolScene"] canvas.world[data-triangles]', timeout=270000)
+                page.wait_for_selector("canvas.schoolMinimap", timeout=20000)
+                stats = canvas.evaluate("c=>Object.fromEntries(['students','cells','maps','triangles'].map(k=>[k,Number(c.dataset[k])]))")
+                assert stats['students'] > 75 and min(stats.values()) > 0
+                log('PASS school rendering and minimap', stats)
+                if restore:
+                    verify_restore(page, log)
+            records = page.evaluate("""()=>new Promise((resolve,reject)=>{
+              const db=indexedDB.open('yanix-web')
+              db.onerror=()=>reject(db.error)
+              db.onsuccess=()=>{
+                const read=db.result.transaction('saves').objectStore('saves').getAllKeys()
+                read.onsuccess=()=>{ db.result.close(); resolve(read.result) }
+              }
+            })""")
+            assert 'profiles/1' in records, records
+            log('PASS browser save and zero off-site or write requests', len(requests), 'requests')
+            assert not errors, errors[:5]
+        finally:
+            log('End state', page.locator('#view').get_attribute('data-scene'), page.locator('#issue').text_content(),
+                page.locator('#activity').text_content())
+            browser.close()
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser()
+    cli.add_argument('site')
+    cli.add_argument('--school', action="store_true")
+    cli.add_argument('--restore', action="store_true", help="Also save at school and restore after a full reload (about four minutes)")
+    opts = cli.parse_args()
+    verify(opts.site, opts.school, opts.restore)

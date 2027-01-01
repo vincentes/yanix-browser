@@ -1,0 +1,53 @@
+#view[data-scene=SchoolScene] :is(.campusHud,.campusPanel){
+  position:fixed;inset:0;width:100vw;height:100dvh;z-index:2;
+}
+#view .campusHud{pointer-events:none}
+#view:has(canvas.world[data-confrontation]) :is(.handStatus,.campusDetection,.campusHeldPrompt,.context,.frameRate){display:none!important}
+#view.campusGui :is(.hud,.frameRate){
+  clip-path:inset(100%);pointer-events:none;
+}
+#view.campusGui button.context {
+  position:fixed;bottom:auto;transform:none;z-index:3;
+  padding:0;border:0;border-radius:0;box-shadow:none;background:transparent!important;
+  color:transparent;font-size:0;overflow:hidden;touch-action:none;backdrop-filter:none;
+}
+#view.campusGui button.context[hidden]:not(.alternate) ~ .context.alternate{display:none}
+#view.campusGui button.context .controlHint{position:absolute;clip-path:inset(100%);pointer-events:none}
+#view.campusGui button.context .contextArt{position:absolute;inset:0 auto auto 0;max-width:none;pointer-events:none}
+#view.campusGui button.context:focus-visible{outline:1px solid #ff9add}
+#player.inWorld:not(.showHelp) .passingKeys{display:none}
+#player.inWorld:not(.showHelp) .passing:has(.passingReply[hidden]){display:none}
+#view .sheet.campusMenu{
+  position:fixed;inset:0;width:100vw;max-width:none;height:100dvh;max-height:none;
+  margin:0;padding:0;background:transparent;border:0;box-shadow:none;overflow:hidden;
+}
+#view .sheet.campusMenu::backdrop{background:none;backdrop-filter:none}
+#view .sheet.campusMenu>.paper{
+  position:absolute;overflow:hidden;width:1px;height:1px;padding:0;border:0;clip-path:inset(100%);
+}
+#view:has(.campusMenu[data-panel^="Pause,"]:not([data-panel*="Settings"])) canvas.world,
+#view:has(.campusMenu[data-panel="Tutorial"]) canvas.world{filter:blur(3px)}
+
+#view .sheet:has(.schoolLoss){
+  position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;
+  margin:0;padding:0;border:0;border-radius:0;box-shadow:none;overflow:hidden;background:transparent
+}
+#view .sheet:has(.schoolLoss)::backdrop{background:none;backdrop-filter:none}
+#view .sheet .schoolLoss{height:100%;padding:0;border:0;background:none}
+.schoolLoss canvas{display:block;width:100%;height:100%;touch-action:manipulation}
+.schoolLoss output{position:absolute;bottom:8%;left:5%;width:90%;text-align:center;color:white}
+#player:has(.sheet[open]>.schoolLoss) :is(.campusHud,.campusHeldPrompt,.campusDetection,.context,.hud,.worldStatus,footer){visibility:hidden}
+#view canvas.schoolMap{
+  position:fixed;inset:0;width:100vw;height:100dvh;z-index:25;touch-action:none;
+}
+#view:has(canvas.schoolMap:not([hidden])) canvas.world{filter:blur(3px)}
+#player:has(canvas.schoolMap:not([hidden])) :is(.campusHud,.campusHeldPrompt,.campusDetection,.context,.handStatus,.frameRate,.hud,.worldStatus,footer){visibility:hidden}
+#view canvas.schoolMinimap{
+  position:fixed;z-index:2;pointer-events:none;user-select:none;
+  height:auto;aspect-ratio:216/134;
+  border:2px solid #201e29e8;border-radius:5px;box-sizing:border-box;
+  box-shadow:0 2px 7px #130e225c,0 0 0 1px #ffedf13d;
+  opacity:.93
+}
+#view canvas.schoolMinimap[hidden]{display:none}
+#view .campusHud.repPending ~ canvas.schoolMinimap{margin-bottom:7.8dvh}

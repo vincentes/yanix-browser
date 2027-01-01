@@ -1,0 +1,107 @@
+// Keep game recordings and optional, locally narrated captions separate.
+// Never guess a clip from a label string or read menu options aloud.
+sealed partial class Player
+{
+    sealed record SpokenText(string text,int person,bool male,bool classic,string mood,string? lead,
+        string cue="",string? before=null,bool timed=false);
+    Dictionary<int,string>? speechKinds;
+    int subtitleWrites,socialWrites;
+    bool playerSpeaking;
+    int CurrentSpeech=>speechChannels.TryGetValue("subtitle",out var line)?line.Serial:0;
+
+    static bool Pronounceable(string? line)=>line is {Length:>0 and <=480}&&line.Any(char.IsLetter);
+
+    void CaptionChanged(string method,Slot caption,int type,int serial){
+        if(serial!=nextLine)return; // The controller already chose a recording.
+        bool persona=method=="PersonaSubtitleScript.UpdateLabel";
+        var track=persona?caption.Read("Subtitle") as Slot:caption;
+        if(track==null||track!=dialogueSubtitle||track.Child("Label").Read("text") is not string text)return;
+        speechKinds??=module.GetType("SubtitleType").Fields.Where(f=>f.HasConstant)
+            .ToDictionary(f=>I(f.Constant),f=>f.Name);
+        string kind=persona?"Persona":speechKinds.GetValueOrDefault(type,"");
+        if(kind is "" or "InfoNotice" or "Dying")return;
+        // Custom, TaskInquiry and SendToLocker are shared by both sides.
+        // UpdateTalking owns player statements. The track can still have
+        // the previous student's transform when the speaker changes.
+        bool player=playerSpeaking||kind=="Greeting"||kind.StartsWith("Player",StringComparison.Ordinal)||
+            kind.EndsWith("Apology",StringComparison.Ordinal)&&kind!="StopFollowApology";
+        var who=track.Read("Speaker") as Slot;
+        if(who==null||who.Int("StudentID")==0){
+            int n=track.Int("StudentID");
+            who=partner??(people.TryGetValue(n,out var p)?p.Script:null);
+        }
+        if(!player&&who==null)return;
+        string mood=kind switch{
+            "Greeting" or "StudentFarewell" or "PlayerCompliment" or "Forgiving"=>"happy",
+            "Dismissive" or "Impatience" or "GrudgeWarning" or "RepeatReaction"=>"upset",
+            "Persona" or "LessDismissive" or "IntrusionReaction" or "SuspiciousReaction"=>"doubt",
+            _ when kind.Contains("Murder")||kind.Contains("Blood")||kind.Contains("Corpse")||
+                kind.Contains("Weapon")||kind.Contains("Terror")||kind.Contains("Limb")=>"alert",
+            _ when kind.EndsWith("Apology",StringComparison.Ordinal)||kind.Contains("Fear")=>"shy",
+            _=>"normal"
+        };
+        SayText(player?null:who,text,mood,cue:kind);
+    }
+
+    partial void ClassicMeetingSpeech(Slot meeting,Slot? speaker,string text,float seconds,float elapsed){
+        const string channel="classic-meeting";
+        Silence(channel);
+        if(speaker==null||seconds<=elapsed)return;
+        var source=new Slot{{"clip",new Slot{{"length",seconds}}},{"isPlaying",1}};
+        int next=meeting.Int("SpeechPhase");
+        if(TimedCaption(channel,source,speaker,text,TurnBefore(meeting.ArrayOf("SpeechText"),next-1)) is not Utterance line)return;
+        line.Timeline=meeting;
+        line.Offset=meeting.Num("Timer")-elapsed;
+        line.Near=4;line.Far=19;
+        if(next+1<meeting.ArrayOf("SpeechTime").Length)
+            line.Upcoming=TimedSpeaker(meeting,"SpeechText","SpeakerID","Speaker",next);
+    }
+
+    // What the other person just said gives the reading its context.
+    static string? TurnBefore(object?[] lines,int turn)=>
+        turn>0&&turn<=lines.Length&&lines[turn-1] is string text&&Pronounceable(text)?text:null;
+
+    // Request one line ahead while this actor is speaking. No playback occurs
+    // until the corresponding controller actually reaches that turn.
+    SpokenText? TimedSpeaker(Slot owner,string texts,string turns,string cast,int next){
+        var lines=owner.ArrayOf(texts);
+        var order=owner.ArrayOf(turns);
+        var actors=owner.ArrayOf(cast);
+        if((uint)next>=lines.Length||next>=order.Length||lines[next] is not string text||!Pronounceable(text))return null;
+        int side=I(order[next]);
+        if((uint)side>=actors.Length||actors[side] is not Slot speaker)return null;
+        return new SpokenText(text,speaker.Int("StudentID"),speaker.Int("Male")!=0,manager.Int("Eighties")!=0,"normal",null,
+            "Event",TurnBefore(lines,next),true);
+    }
+
+    Utterance? TimedCaption(string channel,Slot source,Slot speaker,string text,string? before){
+        if(!Pronounceable(text)||source.Read("clip") is not Slot clip||clip.Num("length")<=0||
+           clip.Int("recording")!=0)return null;
+        int id=speaker.Int("StudentID");
+        var line=new Utterance{
+            Number=0,Serial=++nextLine,Speaker=id,Source=source,Clocked=true,
+            Anchor=speaker.Child("transform"),Duration=clip.Num("length"),
+            Fill=new SpokenText(text,id,speaker.Int("Male")!=0,manager.Int("Eighties")!=0,"normal",null,"Event",before,true)
+        };
+        speechDirty=true;
+        return speechChannels[channel]=line;
+    }
+
+    void SayText(Slot? person,string text,string mood,string? lead=null,string cue="Social"){
+        if(!Pronounceable(text))return;
+        int id=person?.Int("StudentID")??0;
+        if(id is <0 or >100)return;
+        if(!Pronounceable(lead))lead=null;
+        var line=new Utterance{
+            Number=0,Serial=++nextLine,Speaker=id,
+            Fill=new SpokenText(text,id,person!=null&&person.Int("Male")!=0,manager.Int("Eighties")!=0,mood,lead,cue,lead),
+            Duration=0,Anchor=person?.Read("transform") as Slot,Near=5,Far=15
+        };
+        speechChannels["subtitle"]=line;
+        speechDirty=true;
+    }
+
+    void EndUnrecordedSpeech(){
+        if(speechChannels.TryGetValue("subtitle",out var current)&&current.Fill!=null)Silence("subtitle");
+    }
+}

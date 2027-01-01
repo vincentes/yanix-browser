@@ -1,0 +1,791 @@
+import {installController} from './controller.js'
+import {installSound,menuSound,soundGraph,voiceOptions} from './sound.js'
+import {installDialogue,scheduleDialogue,localVoices} from './dialogue.js'
+import {closePanel,presentPanel,preloadPanels,loadingPanel} from './ngui.js'
+import {loadSkin,paintSkin} from './skin.js'
+import {cafe} from './cafe.js'
+import {arcade} from './arcade.js'
+import {missions} from './missions.js'
+import {optionsPanel} from './options.js'
+import {installScreen,readScreen,displayKey} from './browser-screen.js'
+import {updateStage} from './stages.js'
+import {sideInput} from './side-input.js'
+import {isStory,story} from './stories.js'
+import {setHint} from './menus.js'
+import { enter } from './world.js'
+import {profiles} from './profiles.js'
+import {clearPortrait,portraitResponse} from './home-props.js'
+let leave, resource, files,panels,cameraProfiles
+const $ = (q) => document.querySelector(q)
+const view = $('#view'),
+  bar = $('footer'),
+  dialog = $('dialog')
+const menu = [
+  'New Game / Load Game',
+  'Content Checklist',
+  'Mission Mode',
+  'Sponsors',
+  'Settings',
+  'Credits',
+  'Extras',
+  'Exit',
+]
+const options = [
+  'Invincible Raibaru',
+  'No case',
+  'Transparent fence',
+  'Strangling required',
+  'Mud required',
+  'Craft body bags',
+  'Breakable weapons',
+]
+const seal =
+  '<svg class="seal" aria-hidden="true" viewBox="0 0 124 78"><rect x="2" y="2" width="120" height="74" rx="5" fill="#fff6f5" stroke="#d398aa"/><path d="M3 74L62 27L121 74" fill="#fce6e7" stroke="#d398aa"/><path d="M3 5L56 45Q62 50 68 45L121 5" fill="#fffafa" stroke="#d398aa" stroke-width="1.3"/><path d="M62 56C30 36 56 25 62 37C69 25 93 36 62 56" fill="#bf285b"/></svg>'
+const call = (name, ...args) => {
+  const state=JSON.parse(DotNet.invokeMethod('BrowserCheck', name, ...args))
+  if(name!=='Dialogue')scheduleDialogue()
+  return state
+}
+let bytes, facts, s, stopped, bindings, timer
+function node(tag, parent, text, cls) {
+  const e = document.createElement(tag)
+  if (cls) e.className = cls
+  if (text != null) e.textContent = text
+  parent.append(e)
+  return e
+}
+function button(parent, text, action, active, cls) {
+  const e = node('button', parent, text, cls)
+  if (active !== undefined) e.setAttribute('aria-pressed', !!active)
+  e.onclick = () => guard(action)
+  return e
+}
+function guard(fn) {
+  try {
+    fn()
+  } catch (e) {
+    stopped = true
+    clearTimeout(timer)
+    bar.replaceChildren()
+    view.replaceChildren()
+    heading('Controller paused', 'Compatibility error')
+    node('pre', view, String(e).slice(0, 800))
+    restartButton()
+  }
+}
+function tick(key = '', n = 1) {
+  s = call('Tick', key, n, 1 / 30)
+}
+// Advance controller time in batches during fades. Idle menus sleep between inputs.
+function settle() {
+  for (let n = 0; n < 5 && !s.next && !s.voiced && (!s.ready || s.fading); n++) tick('', 32)
+}
+function start(startup = false) {
+  clearPortrait()
+  clearTimeout(timer)
+  stopped = false
+  s = call('OpenSaved', bytes, facts, startup ? 'ResolutionScene' : 'NewTitleScene',files.snapshot())
+  readScreen(call)
+  tick('', 120)
+  if (!startup) {
+    tick('Start', 60)
+    settle()
+  }
+  render()
+}
+function send(...keys) {
+  if(keys.length)menuSound(keys.at(-1))
+  for (const k of keys) {
+    if (stopped || s.next) break
+    if(s.scene==='NewTitleScene' && s.phase===3 && (k==='A'||k==='Y') && files.unavailable(s.prefix+s.slot))return
+    const deleting=s.deleting&&k==='A'?s.prefix+s.slot:null
+    const ack=s.congratulations&&k==='A'?s.profile:null
+    const phase = s.phase,
+      scene = s.scene
+    tick(k, 2)
+    if(ack&&!s.congratulations)files.acknowledgeDemo(ack)
+    displayKey(s,k,call)
+    if(deleting && !s.deleting && !s.files[deleting%10-1])files.save(deleting,{})
+    if (!s.voiced && (phase !== s.phase || s.fading)) tick('', 90)
+    if(s.busy&&!s.voiced)tick('',55)
+    if(s.scene==='MissionModeScene'&&!s.voiced&&s.phase!==7)tick('',24)
+    if(s.scene==='NewTitleScene'&&s.phase===4)tick('',25)
+    if(s.scene==='CalendarScene'&&['B','X','Y'].includes(k))tick('',35)
+    const savedOptions=scene==='NewTitleScene'&&phase===6&&s.phase!==6||scene==='ResolutionScene'&&scene!==s.scene
+    if(savedOptions&&!files.unavailable(0))files.save(0,call('Options'))
+    if (!s.voiced && scene !== 'NewTitleScene' && k === 'A') tick('', 60)
+    if (scene !== s.scene && ['SenpaiScene', 'CalendarScene','MissionModeScene'].includes(s.scene))
+      tick('', 120)
+    settle()
+  }
+  render()
+}
+function move(n, plus = 'Down', minus = 'Up') {
+  return Array(Math.abs(n)).fill(n > 0 ? plus : minus)
+}
+function heading(text, sub) {
+  node('div', view, sub, 'overline')
+  node('h2', view, text)
+}
+function restartButton() {
+  button(view, 'Return to title', () => start(), undefined, 'primary')
+  hint('A', 'Restart', () => start())
+}
+const keyNames = {
+  Up: '↑',
+  Down: '↓',
+  Left: '←',
+  Right: '→',
+  A: 'E',
+  B: 'Q',
+  X: 'F',
+  Y: 'R',
+  LB: 'Shift',
+  Start: 'Enter',
+  Portrait: 'P',
+}
+function hint(key, label, action = () => send(key)) {
+  bindings[key] = action
+  const b = button(bar, null, action)
+  node('kbd', b, keyNames[key])
+  if (label) node('span', b, label)
+  else b.setAttribute('aria-label', key)
+}
+function arrows(keys) {
+  for (const key of keys.split(' ')) hint(key, '')
+}
+function stack(names, index, action, secondary = []) {
+  const parent = node('div', view, null, 'stack')
+  names.forEach((name, i) => {
+    const b = button(parent, name, () => action(i), index === i)
+    if (secondary[i]) node('small', b, secondary[i])
+  })
+}
+function boundary(name, info) {
+  view.insertAdjacentHTML('beforeend', seal)
+  heading(name, 'Yandere Simulator')
+  node('p', view, info)
+  restartButton()
+}
+function render(){
+  closePanel()
+  renderScene()
+  paintSkin({s,view,bar,files})
+  if(!isStory(s)&&!s.arcade&&!s.side)showOriginal(s)
+  if(s.scene==='SchoolScene'&&!s.arcade&&!s.next)loadingPanel(view,panels?.LoadingScene,call,resource)
+  if(s.scene==='HomeScene'&&panels?.LoadingScene)preloadPanels(resource,'LoadingScene')
+  if(s.scene==='NewTitleScene'&&s.phase===1&&panels?.NewTitleScene)preloadPanels(resource,'NewTitleScene/Files')
+  if(s.scene==='NewTitleScene'&&s.phase===3&&panels?.SenpaiScene)preloadPanels(resource,'SenpaiScene','CalendarScene')
+}
+function showOriginal(state,commands=send,controls=bindings){
+  presentPanel({s:state,view,bar,get:resource,call,bindings:controls,send:commands,guard,definition:panels?.[state.storyPanel??state.scene]})
+}
+function renderScene() {
+  leave?.()
+  leave = null
+  $('#player').classList.remove('inWorld','cafeWorld')
+  view.classList.remove('scope')
+  view.tabIndex = -1
+  view.focus({ preventScroll: true })
+  clearTimeout(timer)
+  view.replaceChildren()
+  bar.replaceChildren()
+  bindings = {}
+  $('#player').classList.toggle('vintage', !!s.era)
+  view.dataset.scene = s.scene
+  view.dataset.phase = s.phase
+  view.dataset.next = s.next
+  updateStage(s,resource)
+  if (s.next) {
+    return s.next === 'Exit'
+      ? boundary(
+          'Session ended',
+          'The game requested Exit. You can close this tab.',
+        )
+      : boundary(
+          s.next,
+          'The game requested this scene. Browser support currently ends here. No save file was written.',
+        )
+  }
+  if(s.side){
+    leave=sideInput({s,view,get:resource,call,guard,dialog,files,showOriginal,advance:state=>{
+      s=state
+      if(!s.next&&s.scene==='NewTitleScene'){tick('',120);tick('Start',60);settle()}
+      if(!s.next&&['CalendarScene','LoadingScene'].includes(s.scene))tick('',135)
+      render()
+    }})
+    return
+  }
+  if(s.arcade){
+    $('#player').classList.add('inWorld','cafeWorld')
+    leave=arcade({s,view,bar,dialog,call,get:resource,panels:panels[s.scene],guard,advance:state=>{
+      s=state
+      if(s.scene==='CalendarScene')tick('',135)
+      if(s.scene==='NewTitleScene'){tick('',120);tick('Start',60);settle()}
+      render()
+    }})
+    return
+  }
+  if(['MaidMenuScene','MaidGameScene'].includes(s.scene)){
+    $('#player').classList.add('inWorld','cafeWorld')
+    leave=cafe({s,view,bar,dialog,call,get:resource,metadata:JSON.parse(facts).cafe,guard,advance:state=>{
+      s=state
+      if(s.scene==='CalendarScene')tick('',135)
+      render()
+    }})
+    return
+  }
+  if(isStory(s)){
+    leave=story({s,view,bar,hint,showOriginal,node,call,button,guard,dialog,get:resource,resetKeys:()=>{bindings={}},advance:state=>{
+      s=state
+      if(!s.next&&s.scene==='NewTitleScene'){tick('',120);tick('Start',60);settle()}
+      if(!s.next&&!s.voiced&&['LoadingScene','CalendarScene','PhoneScene','EightiesCutsceneScene'].includes(s.scene))tick('',110)
+      render()
+    }})
+    return
+  }
+  if(s.scene==='DiscordScene'){
+    hint('B','Back',()=>send('q'))
+    return
+  }
+  if(s.scene==='MissionModeScene'){
+    leave=missions({s,view,heading,stack,move,send,arrows,hint,button,node,call,
+      get:resource,showOriginal,guard,dialog,advance:state=>{
+        s=state
+        if(s.scene==='NewTitleScene')settle()
+        render()
+      }})
+    return
+  }
+  if (s.scene === 'ResolutionScene') {
+    heading('Display settings', 'Startup preview')
+    stack(
+      ['Resolution', 'Full screen', 'Quality', 'Continue'],
+      s.id - 1,
+      (i) => send(...move(i + 1 - s.id), i === 3 ? 'A' : 'Right'),
+      [s.resolution, s.fullscreen ? 'On' : 'Off', s.quality],
+    )
+    node('p', view, 'Resolution limits the 3D view to the selected size. Full screen requires browser permission.')
+    arrows('Up Down Left Right')
+    hint('A', 'Confirm', () => send(...move(4 - s.id), 'A'))
+    return
+  }
+  if (['HomeScene','SchoolScene','StreetScene'].includes(s.scene)) {
+    $('#player').classList.add('inWorld')
+    const hud = node('aside', view, null, 'hud')
+    if (s.scene !== 'SchoolScene') {
+      const checkpoint=s.scene==='HomeScene'&&call('Checkpoint')
+      if(checkpoint)files.save(checkpoint.id,checkpoint.values)
+      node('strong', hud, s.hour)
+      node('div', hud, s.weekday)
+      node('div', hud, s.scene==='HomeScene'?'AT HOME':'SHOPPING STREET')
+      node('div', hud, s.money)
+    } else node('div', hud, 'SCHOOL')
+    const help = text => setHint(node('span', bar), text)
+    help('WASD    Move')
+    help(s.scene==='SchoolScene'?'Mouse    Look, click to lock':'Arrows    Look or drag')
+    help('Shift    Run')
+    help('V    Switch view')
+    if(s.scene!=='StreetScene'){
+      help(s.era?'Enter    Notepad':'Enter    Phone')
+      help('Esc    Return to title')
+    }
+    if(s.scene==='SchoolScene'){
+      help('Hold E    Talk or interact')
+      help('WASD    Choose a direction, E confirm, Q back')
+      help('H    Greet    J    Tease    K    Compliment    U    Wave')
+      help('Ctrl    Tap to giggle, hold for vision')
+      help('C    Crouch, hold to crawl')
+      help('1    Empty hands')
+      help('2 3    Equip, hold to drop')
+      help('T    Trail, hold for destinations')
+      help('Space    Map, F and R change floors')
+      help('Hold right mouse to aim, left click to take a photo')
+    }
+    if (s.scene === 'HomeScene')
+      help(s.night?'E    Sleep by the bed':'E    Leave by the door')
+    leave = enter({
+      host: view,
+      scene: s.scene,
+      settings: JSON.parse(facts).school,
+      cameraProfile: cameraProfiles?.[s.scene],
+      definition: panels?.[s.scene],
+      schoolStore: files.school,photoStore: files.photos,saveProfile:files.save,
+      prefs: Object.fromEntries(Object.entries(call('Options')).map(([k,v])=>[k.slice(10),v])),
+      get: resource,
+      call,
+      bar,
+      dialog,
+      night:!!s.night,
+      classic:!!s.era,
+      uniforms:s.uniforms,customHero:s.customHero,mission:s.mission,shops:s.shops,homeSlot:s.homeSlot,
+      transition: (state) => guard(()=>{
+        s=state
+        if(s.scene==='NewTitleScene'&&!s.next){start();return}
+        if(s.scene==='MissionModeScene'&&!s.next){tick('',160);if(s.phase<2)tick('',120);settle()}
+        if(s.scene==='CalendarScene'&&!s.next)tick('',135)
+        render()
+      }),
+      title:()=>guard(()=>start()),
+    })
+    return
+  }
+  if (s.scene === 'CalendarScene') {
+    const days = [
+      'Sunday',
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+    ]
+    if(s.resetError||s.resetConfirmation){
+      heading(s.resetError?'Week unavailable':'Reset save?',s.week)
+      hint('B','Back')
+      if(s.resetConfirmation)hint('A','Confirm')
+      return
+    }
+    if(s.stats||s.reset){
+      heading(s.stats?'Stats':'Reset Week',s.week)
+      if(s.reset){hint('A','Reset week');hint('X','Reset game')}
+      hint('B','Back')
+      return
+    }
+    if(s.won){
+      heading('Rival eliminated',s.week)
+      node('p',view,'You can skip the remaining school days this week or keep attending class.')
+      button(view,'Continue',()=>send('A'),undefined,'primary')
+      hint('A','Continue')
+      return
+    }
+    if(s.confirmSkip){
+      heading('Skip '+days[s.day]+'?',s.week)
+      node('p',view,s.clubWarning?'You could be dismissed from your club if you miss its activities.':s.day>0&&s.day<6?'You’ll receive 10 study points for this school day.':'The calendar will move to the next day.')
+      stack(['Skip day','Go back'],0,i=>send(i?'B':'A'))
+      hint('A','Skip day')
+      hint('B','Back')
+      return
+    }
+    heading(days[s.day], s.week)
+    const week = node('div', view, null, 'week')
+    s.dates.forEach((day, i) => {
+      const cell = node('div', week, null, i === s.day ? 'today' : '')
+      node('span', cell, days[i].slice(0, 3))
+      node('strong', cell, day)
+    })
+    button(view, 'Continue', () => send('A'), undefined, 'primary')
+    hint('A', 'Continue')
+    if(s.skipDay)hint('Y','Skip day')
+    hint('X','Stats')
+    hint('B','Reset week')
+    return
+  }
+  if (s.scene === 'SenpaiScene') {
+    const names = [
+      'Skin tone',
+      'Hairstyle',
+      'Hair color',
+      'Eye color',
+      'Eyewear',
+      'Facial hair',
+      'Male uniform',
+      'Female uniform',
+    ]
+    const values = s.custom.map((v, i) =>
+      [4, 5].includes(i) && v === 0 ? 'None' : String(v),
+    )
+    values[2] = s.hair
+    values[3] = s.eyes
+    if (s.confirm) {
+      heading(s.quick ? 'Skip to calendar?' : 'Skip customization?', 'New game')
+      stack(['Continue', 'Cancel'], 0, (i) => send(i ? 'B' : 'A'))
+      hint('A', 'Continue')
+      hint('B', 'Cancel')
+    } else if (s.phase === 1) {
+      heading('Senpai', 'New game')
+      stack(['Customize', 'Skip customization', 'Quick start'], 0, (i) =>
+        send(['A', 'X', 'Y'][i]),
+      )
+      hint('B', 'Female')
+      hint('A', 'Customize')
+      hint('X', 'Skip')
+      hint('Y', 'Quick start')
+    } else if (s.phase === 3 || s.phase === 7) {
+      const uniforms = s.phase === 7
+      heading(uniforms ? 'Uniforms' : 'Appearance', 'Customization')
+      const section = (a) => (uniforms ? a.slice(6) : a.slice(0, 6))
+      stack(
+        section(names),
+        s.selected - 1,
+        (i) => send(...move(i + 1 - s.selected), 'Right'),
+        section(values),
+      )
+      arrows('Up Down Left Right')
+      hint('A', 'Continue')
+    } else if (s.phase === 5 || s.phase === 9) {
+      heading(
+        s.phase === 5 ? 'Confirm appearance?' : 'Confirm uniforms?',
+        'Customization',
+      )
+      stack(['Confirm', 'Change settings', 'Quick start'], 0, (i) =>
+        send(['A', 'B', 'Y'][i]),
+      )
+      hint('A', 'Confirm')
+      hint('B', 'Back')
+      hint('Y', 'Quick start')
+    } else {
+      heading('Changing scenes', 'New game')
+      timer = setTimeout(
+        () =>
+          guard(() => {
+            tick('', 90)
+            render()
+          }),
+        400,
+      )
+    }
+    return
+  }
+  if (s.scene !== 'NewTitleScene') {
+    const title = {
+      DisclaimerScene: 'Disclaimer',
+      YouTubeWarningScene: 'Video warning',
+      WelcomeScene: 'Welcome',
+      SponsorScene: 'Sponsors',
+    }
+    heading(title[s.scene] || s.scene, 'Startup preview')
+    node(
+      'p',
+      view,
+      'The original controller is running. Artwork and audio are unavailable.',
+    )
+    button(view, 'Continue', () => send('A'), undefined, 'primary')
+    hint('A', 'Continue')
+    timer = setTimeout(
+      () =>
+        guard(() => {
+          tick('', 90)
+          settle()
+          render()
+        }),
+      1400,
+    )
+    return
+  }
+  const era = s.era ? '1989' : '2026'
+  if (s.phase === 0 || s.phase === 1) {
+    if (s.phase === 0) {
+      if(s.congratulations){
+        const label=s.prompts?.[0]||'Continue'
+        button(view,label,()=>send('A'),undefined,'primary')
+        hint('A',label)
+        return
+      }
+      button(view, 'Press Enter', () => send('Start'), undefined, 'primary')
+      hint('Start', 'Start')
+      bindings.A = bindings.Start
+      return
+    }
+    const group = node('div', view, null, 'eras')
+    for (let i = 0; i < 2; i++) {
+      const active = i === s.era
+      const b = button(
+        group,
+        null,
+        () => (active ? send('A') : send(i ? 'Right' : 'Left')),
+        active,
+      )
+      const name = i ? 'Ryoba Aishi' : 'Ayano Aishi'
+      const year = i ? '1989' : '2026'
+      b.setAttribute('aria-label', year + ' / ' + name)
+      node('span', b, name)
+      node('small', b, year)
+    }
+    arrows('Left Right')
+    hint('A', 'Confirm')
+    return
+  }
+  if (s.phase === 2) {
+    stack(menu, s.selection - 1, (i) => send(...move(i + 1 - s.selection), 'A'))
+    arrows('Up Down')
+    hint('A', 'Select')
+    hint('B', 'Back')
+    return
+  }
+  if (s.phase === 3) {
+    if (s.challenge) {
+      heading('Challenges', era)
+      const grid = node('div', view, null, 'grid')
+      s.challengeNames.slice(1, 9).forEach((name, i) => {
+        const old = s.challengeId - 1
+        button(
+          grid,
+          (s.checks[i + 1] ? '✓ ' : '') + name,
+          () =>
+            send(
+              ...move((i >> 2) - (old >> 2)),
+              ...move((i % 4) - (old % 4), 'Right', 'Left'),
+              'A',
+            ),
+          s.challengeId === i + 1,
+        )
+      })
+      arrows('Up Down Left Right')
+      hint('A', 'Toggle')
+      hint('B', 'Back')
+    } else if(s.deleting){
+      heading('Delete file '+s.slot+'?',era)
+      node('p',view,'This removes the browser checkpoint for this file.')
+      button(view,'Keep file',()=>send('B'),undefined,'primary')
+      hint('B','Keep file')
+      hint('A','Confirm delete')
+    } else if (s.newGame) {
+      heading('Start a new game?', era + ' / File ' + s.slot)
+      stack(['Use default difficulty', 'Change difficulty'], 0, (i) =>
+        send(i ? 'B' : 'A'),
+      )
+      hint('A', 'Start')
+      hint('B', 'Change difficulty')
+    } else if (s.difficulty) {
+      const limit = Math.max(1, s.limit)
+      heading('Difficulty', s.rating)
+      stack(
+        options.slice(limit - 1),
+        s.difficultyId - limit,
+        (i) => send(...move(i + limit - s.difficultyId), 'Right'),
+        s.toggles.slice(limit).map((x) => (x ? 'On' : 'Off')),
+      )
+      arrows('Up Down Left Right')
+      hint('A', 'Start')
+      hint('B', 'Back')
+    } else {
+      heading('Choose a file', era)
+      stack(
+        ['File 1', 'File 2', 'File 3'],
+        s.slot - 1,
+        (i) => send(...move(i + 1 - s.slot), 'A'),
+        s.files.map((file,i)=>files.unavailable(s.prefix+i+1)?'Unavailable':
+          !file?'Empty':'Week '+file.week+', '+file.day+(file.night?' evening':'')+(file.rival?' / '+file.rival:'')),
+      )
+      const file=s.files[s.slot-1],available=!files.unavailable(s.prefix+s.slot)
+      node('p',view,!available?'This file cannot be loaded. Your original file is preserved.':
+        file?'Reputation '+Number(file.rep.toFixed(1))+' / Friends '+file.friends+' / $'+file.money.toFixed(2):
+        files.persistent?'The browser saves your progress at home.':'This server keeps saves in memory until it closes.')
+      arrows('Up Down')
+      if(available)hint('A',file?'Load game':'New game')
+      hint('B','Back')
+      if(available)hint('X',file?'Delete':'Challenges')
+      if(!file&&available)hint('Y','Week select')
+      if(s.era&&!file&&available)hint('LB','Custom mode')
+    }
+    return
+  }
+  if(s.phase===6||s.phase===7){
+    optionsPanel({s,heading,stack,send,hint,move,arrows,node,view,button})
+    return
+  }
+  if (s.phase === 4) {
+    heading('Content Checklist', era)
+    node('p', view, s.item + ' / ' + (s.itemNames.length - 1))
+    node('h3', view, s.itemNames[s.item] || '—')
+    hint('A','View image')
+    if(!s.zoom)hint('X','Reset progress')
+    arrows('Up Down Left Right')
+    hint('B', 'Back')
+    return
+  }
+  if (s.phase === 5) {
+    heading('Sponsors', era)
+    node(
+      'p',
+      view,
+      'Row ' +
+        (s.row + 1) +
+        ' of ' +
+        s.rows +
+        ', column ' +
+        (s.column + 1) +
+        ' of ' +
+        s.columns,
+    )
+    node('p', view, 'Sponsor media and external links are disabled.')
+    arrows('Up Down Left Right')
+    hint('B', 'Back')
+    return
+  }
+  boundary(
+    menu[s.selection - 1],
+    'This panel is not connected to the browser yet.',
+  )
+}
+export async function launch(token) {
+  installSound(get)
+  installController()
+  resource = get
+  installDialogue(get,()=>call('Dialogue'),soundGraph,async fill=>{
+    const response=await fetch('/runtime/spoken',{
+      method:'POST',headers:{'X-Session':token,'Content-Type':'application/json'},
+      body:JSON.stringify(fill)
+    })
+    if(!response.ok){
+      const error=Error('Voice unavailable ('+response.status+')')
+      // Only rejected queue entries are safe to resubmit.
+      error.busy=response.status===429
+      throw error
+    }
+    return response
+  })
+  async function get(name, signal) {
+    if(name==='portrait/Live/1'){
+      const live=portraitResponse()
+      if(live)return live
+      name='portrait/2026/1'
+    }
+    if(name.startsWith('portrait/')){
+      const photo=files?.portrait(name)
+      if(photo)return photo
+      name=name.replace('/Custom/','/1989/')
+    }
+    const r = await fetch('/runtime/' + name, {
+      headers: { 'X-Session': token },
+      signal,
+    })
+    if (!r.ok)
+      throw new Error('Session unavailable. Reopen Play Browser.command.')
+    return r
+  }
+  const branch = await (await fetch('blossom.svg')).text()
+  const garden = $('#garden')
+  garden.innerHTML = branch + branch.replaceAll('sakura', 'sakura2')
+  for (let i = 1; i <= 34; i++) {
+    if (Math.abs(((i * 37) % 100) - 50) < 18) continue
+    const petal = node('i', garden)
+    petal.style.cssText =
+      'left:' +
+      ((i * 37) % 100) +
+      '%;top:' +
+      ((i * i * 17 + 11 * i) % 100) +
+      '%;transform:rotate(' +
+      i * 101 +
+      'deg) scale(' +
+      (0.35 + (i % 6) / 8) +
+      ')'
+  }
+  await Promise.all([
+    loadSkin(get),
+    profiles(token,get).then(f=>files=f),
+    get('assembly').then(r=>r.arrayBuffer()).then(b=>bytes=new Uint8Array(b)),
+    get('scene').then(r=>r.text()).then(t=>facts=t)
+  ])
+  const metadata=JSON.parse(facts)
+  voiceOptions(metadata.localVoices,localVoices,metadata.cloudVoices)
+  panels=metadata.panels
+  cameraProfiles=metadata.cameraProfiles
+  installScreen(call,()=>guard(()=>{
+    if(!stopped&&(s?.scene==='ResolutionScene'||s?.scene==='NewTitleScene'&&s.phase===6)){
+      tick('',2)
+      render()
+    }
+  }))
+  $('#walk').onclick = () =>
+    guard(() => {
+      start()
+      if(s.congratulations)return
+      send('A','A')
+      if(s.files?.[0]){
+        send('A')
+        if(s.scene==='CalendarScene')send('A')
+      }else send('A','A','Y','A','A')
+    })
+  $('#startup').onclick = () => guard(() => start(true))
+  const minimap=$('#minimap')
+  if(minimap){
+    const show=enabled=>{
+      minimap.setAttribute('aria-pressed',String(enabled))
+      minimap.textContent=enabled?'Minimap on':'Minimap off'
+    }
+    try{show(localStorage.getItem('preview.minimap')!=='off')}catch{}
+    minimap.onclick=()=>{
+      const enabled=minimap.getAttribute('aria-pressed')!=='true'
+      show(enabled)
+      try{localStorage.setItem('preview.minimap',enabled?'on':'off')}catch{}
+    }
+  }
+  const toggle=$('#tools'),tools=$('#toolmenu')
+  if(toggle){
+    const menu=open=>{
+      tools.hidden=!open
+      toggle.setAttribute('aria-expanded',String(open))
+    }
+    toggle.onclick=()=>menu(tools.hidden)
+    document.addEventListener('click',e=>{
+      if(toggle.contains(e.target)||e.target.closest?.('#mixer,#volume,#sound,#minimap'))return
+      menu(false)
+    })
+  }
+  $('#restart').onclick = () => guard(() => start())
+  $('#inspect').onclick = () => {
+    const t = call('Trace')
+    $('dialog pre').textContent = [
+      ...t.route,
+      s.next,
+      '',
+      s.controller,
+      '',
+      'Executed methods',
+      ...Object.entries(t.visits).map(([k, v]) => k + '  × ' + v),
+      '',
+      'Skipped or isolated calls',
+      ...t.skipped,
+    ].join('\n')
+    dialog.showModal()
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Enter' && e.target.matches('button:focus-visible')) return
+    if (dialog.open || e.altKey || e.metaKey || e.ctrlKey&&e.code!=='ControlLeft' || e.repeat) return
+    if(e.code==='F1'){
+      e.preventDefault()
+      $('#player').classList.toggle('showHelp')
+      return
+    }
+    const k = {
+      KeyW:'Up',KeyS:'Down',KeyD:'Right',KeyA:'Left',
+      ArrowUp: 'Up',
+      ArrowDown: 'Down',
+      ArrowRight: 'Right',
+      ArrowLeft: 'Left',
+      KeyE: 'A',
+      KeyQ: 'B',
+      Escape: 'B',
+      KeyF: 'X',
+      KeyR: 'Y',
+      KeyP: 'Portrait',
+      ShiftLeft: 'LB',
+      ControlLeft:'RB',KeyC:'RS',Space:'Back',
+      Enter: bindings.Start ? 'Start' : 'A',
+    }[e.code]
+    if (bindings[k]) {
+      e.preventDefault()
+      guard(bindings[k])
+    }
+  })
+  // Only active wall-clock time counts. Controller ticks can skip entire fades.
+  let stamp=performance.now(),played=0
+  function account(flush=false){
+    const now=performance.now()
+    if(!document.hidden&&!stopped&&s)played+=Math.min(30,(now-stamp)/1000)
+    stamp=now
+    if(s&&!stopped&&played>=(flush?1:60)&&!files.unavailable(0)){
+      const seconds=Math.floor(played)
+      played-=seconds
+      call('Played',seconds)
+      files.save(0,call('Options'))
+      if(s.scene==='NewTitleScene'&&s.phase===4)render()
+    }
+  }
+  window.setInterval(()=>account(),15000)
+  document.addEventListener('visibilitychange',()=>account(true))
+  if (new URLSearchParams(location.search).has('play')) $('#walk').click()
+  else guard(() => start())
+}

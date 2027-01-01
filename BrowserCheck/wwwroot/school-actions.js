@@ -1,0 +1,114 @@
+import * as T from './vendor/three.module.min.js'
+import {particleSystems} from './arcade-particles.js'
+import {release} from './packet.js'
+import {schoolPools} from './school-pools.js'
+import {effect} from './sound.js'
+
+// Reuse the live rigs, environment and controller-selected timelines.
+export function schoolActions(source,{actor,crowd,bag,call,level,canvas,signal,notify}){
+  const {data}=source
+  const root=new T.Group()
+  root.scale.z=-1
+  root.userData.images=source.images
+  level.add(root)
+  signal.addEventListener('abort',()=>release(root),{once:true})
+  const emitters=Object.keys(data.particles).map(Number)
+  const particles=particleSystems({root,source,data})
+  const durations=Object.fromEntries(Object.entries(data.poses[0].clips).map(([name,clip])=>[name,clip[0]]))
+  actor.extend(source,data.poses[0])
+  function laugh(pos){
+    const start=call('Giggle',pos.x,pos.y,pos.z,0)
+    if(!start.active)return
+    canvas.dataset.listeners=start.listeners
+    canvas.dataset.clip=start.clip
+    let press=false,prior=start.clip
+    // Only successive RB presses advance the laugh. A sustained press
+    // before the first giggle belongs to the vision controller.
+    return {
+      press(){press=true},
+      tick(dt){
+        const pulse=press
+        press=false
+        const state=call('LaughStep',pulse,dt)
+        if(!state.active)return true
+        if(state.listeners)canvas.dataset.listeners=state.listeners
+        if(prior!==state.clip){
+          prior=canvas.dataset.clip=state.clip
+        }
+        actor.seek(state.clip,state.age,true)
+        return false
+      }
+    }
+  }
+  function encounter(person,pos,witnesses,camera,clearance,finish){
+    const rig=crowd.show(person)
+    rig.extend(source,data.poses[1+Number(person.info.male)])
+    const result=call('EncounterMotion',person.info.id,witnesses,durations)
+    if(result.blocked){notify('Out of reach.');return}
+    if(result.defended)return
+    const {clip,reply,spacing}=result.motion
+    const yaw=Math.atan2(person.x-pos.x,person.z-pos.z)
+    const forward=new T.Vector3(Math.sin(yaw),0,Math.cos(yaw))
+    const target=new T.Vector3(person.x,person.y,person.z)
+    const end=pos.clone().addScaledVector(forward,spacing)
+    const focus=pos.clone().addScaledVector(forward,spacing*.5)
+    focus.y+=1
+    const lens=camera.fov
+    const angles=[yaw-1.12,yaw+1.12,yaw]
+    const angle=angles.sort((a,b)=>clearance(focus,b)-clearance(focus,a))[0]
+    const range=Math.max(.65,clearance(focus,angle))
+    const bursts=[]
+    actor.group.visible=true
+    actor.root.position.copy(pos)
+    actor.root.rotation.y=yaw
+    rig.root.rotation.y=yaw+Math.PI
+    canvas.dataset.clip=clip
+    canvas.dataset.reaction=reply
+    canvas.dataset.impacts=0
+    camera.fov=56
+    camera.updateProjectionMatrix()
+    return dt=>{
+      const {age,time,impacts,complete,tool}=call('EncounterStep',dt)
+      rig.root.visible=true
+      rig.root.position.lerpVectors(target,end,T.MathUtils.smoothstep(age,0,.2))
+      actor.seek(clip,time)
+      rig.seek(reply,time)
+      bag.animateTool(tool,!!complete)
+      while(bursts.length<impacts){
+        const weapon=bag.weapon??actor.joint('RightHand')
+        const point=weapon.getWorldPosition(new T.Vector3())
+        point.addScaledVector(weapon.getWorldDirection(new T.Vector3()),.1)
+        bursts.push({start:age,p:[point.x,point.y,-point.z,0,0,0,1,1,1,1]})
+        canvas.dataset.impacts=bursts.length
+        effect('impact')
+      }
+      particles({particles:bursts.flatMap(({start,p},n)=>age-start>.65?[]:
+        emitters.map(id=>({id,serial:n*65536+id,age:age-start,p})))})
+      camera.position.set(focus.x-range*Math.sin(angle),focus.y+range*.28,-focus.z+range*Math.cos(angle))
+      camera.lookAt(focus.x,focus.y,-focus.z)
+      if(!complete)return false
+      particles({particles:[]})
+      person.finished=true
+      person.fallen=true
+      delete canvas.dataset.reaction
+      camera.fov=lens
+      camera.updateProjectionMatrix()
+      finish(complete,yaw)
+      return true
+    }
+  }
+  function restore(fallen){
+    for(const {id,position:[x,y,z],yaw,clip,time} of fallen??[]){
+      const person=crowd.people.find(p=>p.info.id===id)
+      if(!person||!clip)continue
+      const rig=crowd.show(person)
+      rig.extend(source,data.poses[1+Number(person.info.male)])
+      rig.setProps([])
+      rig.root.position.set(x,y,z)
+      rig.root.rotation.y=yaw
+      rig.seek(clip,time)
+      Object.assign(person,{x,y,z,angle:yaw,finished:true,fallen:true})
+    }
+  }
+  return {laugh,encounter,restore,pools:schoolPools(source,root,signal,call)}
+}

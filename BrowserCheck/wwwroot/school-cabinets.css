@@ -1,0 +1,58 @@
+.sheet:has(.cabinetPanel){
+  width:100vw;
+  height:100dvh;
+  max-width:none;
+  max-height:none;
+  overflow:hidden;
+  background:none;
+  color:white;
+  border:0;
+  border-radius:0;
+  box-shadow:none;
+  margin:0;
+  padding:0;
+}
+.sheet:has(.cabinetPanel)::backdrop{background:none;backdrop-filter:none}
+.sheet:has(.cabinetPanel) .paper.cabinetPanel{
+  position:absolute;
+  inset:0;
+  display:grid;
+  place-items:center;
+  border:0;
+  padding:0;
+  background:none;
+}
+.cabinetSurface{
+  position:fixed;
+  inset:0;
+  margin:auto;
+  width:min(100vw,177.77778dvh);
+  height:min(100dvh,56.25vw);
+  pointer-events:none;
+  z-index:12;
+}
+.campusHeldPrompt{
+  position:fixed;
+  max-width:none;
+  z-index:3;
+  cursor:pointer;
+  touch-action:none;
+}
+.sparTransition{
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  z-index:16;
+  background:black;
+}
+#view:is([data-cabinet=Loading],[data-cabinet=Dance],[data-cabinet=Sparring]) :is(.hud,.context,.campusHud,.notice,.frameRate){
+  display:none;
+}
+#view[data-cabinet=Loading] .cabinetPanel{background:black}
+#view[data-cabinet=Dance]{background:black}
+#view[data-cabinet=Dance] canvas.world{
+  inset:0;
+  width:min(100vw,177.77778dvh);
+  height:min(100dvh,56.25vw);
+  margin:auto;
+}

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="UTF-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Yandere Simulator</title>
+  <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" sizes="any" />
+  <link rel="stylesheet" href="player.css" />
+  <body>
+    <div id="player" hidden>
+      <div id="garden" aria-hidden="true"></div>
+      <header>
+        <button id="tools" aria-label="Game tools" aria-controls="toolmenu" aria-expanded="false" title="Game tools">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>
+        </button>
+        <nav id="toolmenu" hidden>
+          <button id="walk">Quick start 3D</button
+          ><button id="startup">Run startup</button
+          ><button id="restart">Restart</button
+          ><button id="sound" title="Toggle sound (F2)" aria-keyshortcuts="F2" aria-pressed="true">Sound on</button>
+          <input id="volume" type="range" min="0" max="100" step="5" value="65" aria-label="Game volume" />
+          <details id="mixer"><summary>Audio mix</summary><div id="soundMix"></div></details>
+          <button id="minimap" aria-pressed="true" title="Show the school minimap">Minimap on</button>
+          <button id="inspect">Runtime</button>
+        </nav>
+      </header>
+      <main>
+        <section id="view" aria-live="polite">Loading…</section>
+      </main>
+      <footer></footer>
+      <dialog>
+        <form method="dialog"><button>Close</button></form>
+        <h2>Runtime</h2>
+        <p>Saves and photos stay on this device.</p>
+        <pre></pre>
+      </dialog>
+    </div>
+    <div id="legacy">
+      <h1>Local assembly check</h1>
+      <p>
+        Select DisplayPatch/Backup/Assembly-CSharp.dll. The file stays in this
+        tab.
+      </p>
+      <input type="file" id="assembly" disabled />
+      <pre id="result">Loading…</pre>
+    </div>
+    <script
+      src="_framework/blazor.webassembly#[.{fingerprint}].js"
+      autostart="false"
+    ></script>
+    <script>
+      const input = document.querySelector('#assembly'),
+        output = document.querySelector('#result')
+      const live = location.hash.length > 1
+      document.querySelector('#legacy').hidden = live
+      document.querySelector('#player').hidden = !live
+      Blazor.start()
+        .then(async () => {
+          if (live)
+            return (await import('./player.js')).launch(location.hash.slice(1))
+          input.disabled = false
+          output.textContent = 'Ready'
+          input.onchange = async () => {
+            try {
+              const bytes = new Uint8Array(await input.files[0].arrayBuffer())
+              output.textContent = await DotNet.invokeMethodAsync(
+                'BrowserCheck',
+                'Run',
+                bytes,
+              )
+            } catch (err) {
+              output.textContent = 'Error ' + err
+            }
+          }
+        })
+        .catch((e) => {
+          ;(live ? document.querySelector('#view') : output).textContent =
+            String(e)
+        })
+    </script>
+  </body>
+</html>

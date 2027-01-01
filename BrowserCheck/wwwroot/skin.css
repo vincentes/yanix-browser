@@ -1,0 +1,121 @@
+/* This is the local game's interface. Keep developer controls out of its composition. */
+#player header #tools {opacity:0;transition:opacity .15s}
+#player header #tools:is(:hover,:focus-visible,[aria-expanded=true]) {opacity:1}
+#player.nativeTitle {display:block;position:fixed;inset:0;overflow:hidden;min-height:0;background:linear-gradient(#7993bb,#f7d2e3 65%,#9c8b95)}
+#player.nativeTitle header {position:absolute;inset:0 0 auto}
+#player.nativeTitle #garden {display:none}
+#player.nativeTitle main,#player.nativeTitle #view[data-phase] {
+  position:absolute;inset:0;display:block;width:100%;height:100%;min-height:0;
+  margin:0;padding:0;background:none;box-shadow:none;border:0;border-radius:0;
+  overflow:hidden;backdrop-filter:none;outline:none;user-select:none;
+}
+#player.nativeTitle footer {position:fixed;display:block;inset:0;pointer-events:none;background:none;padding:0;min-height:0;z-index:2}
+.nativeTitle :is(.nativeBase,.stack,.nativeWorld,.nativeStrip) {
+  transform-origin:0 0;display:block!important;padding:0!important;margin:0!important;
+  max-width:none!important;max-height:none!important;pointer-events:none;
+}
+#player.nativeTitle #view :is(.stack,.eras) button, #player.nativeTitle footer button {
+  display:block;pointer-events:auto;min-height:0;max-width:none;padding:0;margin:0;box-shadow:none;
+  border:0;border-radius:0;background:none;transform:none;transition:none;letter-spacing:normal;
+}
+#player.nativeTitle img {max-width:none;display:block;box-shadow:none;filter:none;pointer-events:none}
+#player.nativeTitle footer button {opacity:0}
+#player.nativeTitle footer button:focus-visible {outline:2px solid white;outline-offset:-3px;opacity:1}
+#player.nativeTitle footer button>* {opacity:0}
+#player.nativeTitle #view .eras {
+  position:absolute;left:50%;transform:translateX(-50%);
+  display:grid;grid-template-columns:1fr 1fr;gap:clamp(10px,1.5vw,24px);
+  width:min(92vw,88vh,900px);
+}
+#player.nativeTitle #view .eras button {
+  display:flex;align-items:center;justify-content:space-between;
+  min-height:clamp(46px,8.6vh,88px);padding:0 clamp(12px,3vh,30px);
+  background:white;color:#392136;
+  font:400 clamp(22px,4.6vh,46px)/1 menuFont,sans-serif;white-space:nowrap;
+}
+#player.nativeTitle #view .eras small {
+  font:600 clamp(14px,2.45vh,25px)/1 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+#player.nativeTitle #view .eras button:hover {background:#ffe3ef}
+#player.nativeTitle #view .eras button[aria-pressed=true] {
+  background:#c51a5d;color:white;
+}
+#player.nativeTitle #view .eras button[aria-pressed=true]::before {
+  content:'';width:.68em;height:.68em;margin-right:.35em;
+  background:currentColor;mask:url('favicon.svg') center / contain no-repeat;
+}
+#player.nativeTitle #view .eras button span {margin-right:auto}
+#player.nativeTitle #view .eras button:focus-visible {outline:3px solid #372336;outline-offset:2px}
+@media (max-aspect-ratio: 6/5) {
+  #player.nativeTitle #view .eras {width:min(80vw,360px);grid-template-columns:1fr}
+  #player.nativeTitle #view .eras button {font-size:clamp(22px,7.5vw,34px);min-height:clamp(46px,7vh,64px);padding:0 18px}
+  #player.nativeTitle #view .eras small {font-size:16px}
+}
+#player.nativeTitle .nativeFiles {font-family:Arial,'Helvetica Neue',sans-serif}
+.nativeFiles span {white-space:pre;pointer-events:none}
+#player.nativeTitle #view .nativeFiles button {background:white}
+#player.nativeTitle #view .nativeFiles button:hover {background:#fff1f7}
+#player.nativeTitle #view .nativeFiles button[aria-pressed=true] {box-shadow:inset 6px 0 #c51a5d}
+#player.nativeTitle #view .nativeFiles button[aria-pressed=true]:not(.hasSave) {color:white;background:#c51a5d}
+#player.nativeTitle #view .originalMenu button, #player.nativeTitle .primary {
+  font:400 50px/75px menuFont,sans-serif;color:white;text-align:center;
+  -webkit-text-stroke:4px #52263e;paint-order:stroke fill;
+  white-space:nowrap;letter-spacing:0;overflow:visible;
+}
+#player.nativeTitle #view .originalMenu button[aria-pressed=true],
+#player.nativeTitle #view .originalMenu button:hover { -webkit-text-stroke-color:#bc105a }
+#player.nativeTitle .nativePortrait {filter:blur(1.35px) brightness(.98)}
+#player.nativeTitle .nativeLogo {filter:brightness(1.07) saturate(1.09) blur(1.25px) drop-shadow(0 0 4px #ff92f5) drop-shadow(0 0 9px #ffd6fa)}
+#player.nativeTitle .nativeRetro {opacity:.91;filter:brightness(.94) saturate(.88) drop-shadow(0 0 8px #789fff)}
+#player.nativeTitle .heartCursor {background:url('favicon.svg') center / 42px 42px no-repeat}
+#player.inWorld #view:is([data-scene=HomeScene],[data-scene=SchoolScene]) .hud {
+  top:calc(var(--game-unit)*(var(--clock-top) - 3px));right:calc(var(--game-unit)*(var(--clock-right) + 6px));
+  transform-origin:100% 0;transform:scale(var(--game-unit));white-space:nowrap;
+  text-align:right;line-height:31.25px;font:400 30px/28.5px menuFont,sans-serif;
+  text-shadow:none;color:white;letter-spacing:0;
+}
+#player.inWorld #view:is([data-scene=HomeScene],[data-scene=SchoolScene]) .hud strong{
+  display:block;font:400 62.5px/62.5px clockFont,sans-serif;
+  margin-bottom:-1px;
+}
+#player.inWorld #view:is([data-scene=HomeScene],[data-scene=SchoolScene]) .hud>* {
+  background:linear-gradient(white 12%,#ffccff 93%);background-clip:text;color:transparent;
+  filter:drop-shadow(2px 2px 0 #0009)
+}
+#player.inWorld #view:is([data-scene=HomeScene],[data-scene=SchoolScene]) .hud strong{filter:drop-shadow(3px 3px 0 #0008)}
+#player.inWorld:not(.cafeWorld) footer:has(>span){opacity:0;transition:opacity .15s}
+#player.inWorld:not(.cafeWorld) footer:has(>span):is(:hover,:focus-within),#player.inWorld.showHelp footer:has(>span) {opacity:1}
+#player.nativeTitle .stack button::after{content:none}
+#player.inWorld #view[data-scene=HomeScene]::after{
+  content:'';position:fixed;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 34%,#0d051132 91%,#0c041453);
+}
+#player.inWorld #view[data-scene=HomeScene] .hud {z-index:2}
+#player.inWorld #view[data-scene=HomeScene] .hud strong{transform:scale(1.01,.90);transform-origin:right;letter-spacing:.9px;font-kerning:normal}
+#player.inWorld #view[data-scene=HomeScene] .hud div{transform:scale(.94,.94);transform-origin:right}
+#player:is(.guiScene,.guiLoading) #garden {display:none}
+#player:is(.guiScene,.guiLoading) main {position:fixed;inset:0;height:100%;width:100%;padding:0}
+#player:is(.guiScene,.guiLoading) #view,#player:is(.guiScene,.guiLoading) footer {
+  position:absolute!important;opacity:0;pointer-events:none;max-height:100%;overflow:hidden;
+}
+#player.guiScene {overflow:hidden;min-height:0;height:100dvh}
+#player.guiScene .gamePanel {display:block;position:fixed;inset:0;width:100vw;height:100dvh;touch-action:manipulation}
+#player.guiScene:has(#view[data-scene=SenpaiScene]) {background:#fff}
+#player.guiLoading main::before {content:'Loading…';font:34px menuFont,sans-serif;color:#513350;text-shadow:0 0 6px #fffd}
+#player.inWorld #view.atWindow .roomPanel {display:block;position:fixed;inset:0;width:100vw;height:100dvh;touch-action:manipulation;z-index:5}
+#player.inWorld #view.atWindow :is(.hud,.context),#player.inWorld:has(#view.atWindow) footer{visibility:hidden}
+
+#player:has(.sheet[open] > .streetStory) :is(.hud,.worldStatus,footer) {visibility:hidden}
+.sheet:has(.streetStory) {
+  position:fixed;inset:0;width:100vw;height:100dvh;max-height:none;
+  background:transparent;border:0;border-radius:0;box-shadow:none;overflow:hidden
+}
+.sheet:has(.streetStory)::backdrop {background:none;backdrop-filter:none}
+.sheet .streetStory {height:100%;padding:0;border:0}
+.streetStory canvas {display:block;width:100%;height:100%;touch-action:manipulation}
+.streetStory:has(canvas:is([data-mode=Store],[data-mode=Barber],[data-mode=Cafe])) {backdrop-filter:blur(.55vh)}
+.streetStory canvas[data-mode=dialogue] {background:#000;cursor:pointer}
+.streetStory canvas.set {position:absolute;inset:0;z-index:0}
+.streetStory canvas:not(.set) {position:relative;z-index:1}
+.streetStory:has(canvas[data-mode=Conversation]) {background:#000}
