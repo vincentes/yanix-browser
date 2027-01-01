@@ -6,20 +6,32 @@ export function schoolTrail({level,canvas,call,sheet,pos,gate,time,signal,notify
   const max=1400
   const strip=new T.BufferGeometry()
   const positions=new T.BufferAttribute(new Float32Array(max*6),3)
-  const coords=new T.BufferAttribute(new Float32Array(max*4),2)
+  const coords=new T.BufferAttribute(new Float32Array(max*8),4)
   positions.setUsage(T.DynamicDrawUsage)
   coords.setUsage(T.DynamicDrawUsage)
   strip.setAttribute('position',positions)
-  strip.setAttribute('uv',coords)
+  strip.setAttribute('trail',coords)
   const faces=[]
   for(let i=0;i<(max-1)*2;i+=2)faces.push(i,i+1,i+2,i+1,i+3,i+2)
   strip.setIndex(faces)
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,
-    vertexShader:'varying vec2 v; void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-    fragmentShader:`varying vec2 v;
+    vertexShader:'attribute vec4 trail; varying vec4 v; void main(){v=trail;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:`varying vec4 v;
       void main(){
         float edge=abs(v.x);
+        if(v.z>=0.0){
+          float arrow=abs(mod(v.z-.45*edge,3.0)-1.5);
+          float field=max(arrow+.037*edge-.089,(edge-.9)*.7);
+          float aa=clamp(fwidth(field)*.7,.012,.052);
+          float rim=(1.0-smoothstep(.04-aa,.04+aa,field))*v.w;
+          float face=(1.0-smoothstep(-aa,aa,field))*v.w;
+          float line=1.0-smoothstep(.04,.23,edge);
+          vec3 ink=mix(vec3(1.0,.22,.59),vec3(.73,.05,.34),rim);
+          gl_FragColor=vec4(mix(ink,vec3(1.0,.95,.98),max(face,line*.74)),
+            max(rim,line*.56+.22*(1.0-smoothstep(.10,.35,edge)))*v.y);
+          return;
+        }
         float core=1.0-smoothstep(.03,.33,edge);
         float light=1.0-smoothstep(.05,1.0,edge);
         gl_FragColor=vec4(mix(vec3(1.0,.17,.58),vec3(1.0,.89,.96),core),
@@ -109,13 +121,17 @@ export function schoolTrail({level,canvas,call,sheet,pos,gate,time,signal,notify
       const a=line[j],b=line[j+1]
       start.lerpVectors(a.p,b.p,(d-a.d)/(b.d-a.d))
       const dx=b.p.x-a.p.x,dz=b.p.z-a.p.z
-      const width=.22*(1-.48*Math.min(1,(head-d)/25))/Math.max(.001,Math.hypot(dx,dz))
+      const width=(pin ? .66 : .22*(1-.48*Math.min(1,(head-d)/25)))/Math.max(.001,Math.hypot(dx,dz))
+      // Measure from the next turn, so the arrows stay fixed on the floor
+      // as the player moves. Fade across joints and keep T's moving line.
+      const leg=pin?Math.max(0,b.d-d):-1
+      const fade=pin?T.MathUtils.smoothstep(Math.min(d-a.d,leg),.2,.85):0
       const alpha=pin?Math.min(.92,d*1.6,(end-d)*.32):
         Math.min(1,Math.max(0,(25-head+d)/12),Math.max(.32,(end-d)*3))
       for(let side=0;side<2;side++){
         const sign=side?1:-1
         positions.setXYZ(count*2+side,start.x+dz*sign*width,start.y+.1,-start.z+dx*sign*width)
-        coords.setXY(count*2+side,sign,alpha)
+        coords.setXYZW(count*2+side,sign,alpha,leg,fade)
       }
       count++
       if(d>=end)break

@@ -1,6 +1,8 @@
 // Standalone geometry checks, no game installation required.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
+import {Group,Vector3} from './BrowserCheck/wwwroot/vendor/three.module.min.js'
+import {schoolTrail} from './BrowserCheck/wwwroot/school-trail.js'
 const source=name=>readFile(new URL('./BrowserCheck/wwwroot/'+name+'.js',import.meta.url),'utf8')
 const url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64')
 const hud=url(await source('school-hud'))
@@ -146,6 +148,37 @@ assert.deepEqual(missed.update(0,start).points,[])
 missed.select(null)
 assert.equal(missed.update(100,start),undefined)
 console.log('PASS room pins, nearest entry, wrong floors, rerouting, backtracking and arrival')
+
+// A pin draws past the sides of the player. Arrow positions are anchored
+// to the next turn, even as the start of the line moves with the player.
+{
+  const level=new Group(),canvas={dataset:{}},player=new Vector3()
+  const controller=new AbortController()
+  const guide={place:club,points:[{x:0,y:0,z:9},{x:0,y:0,z:9},{x:8,y:4,z:9}],i:0}
+  const trail=schoolTrail({level,canvas,pos:()=>player,signal:controller.signal,
+    call:name=>name==='SchoolTrail'?{point:[0,0,9],index:2}:[[0,0,9]]})
+  const [mesh]=level.children
+  const {position,trail:coords}=mesh.geometry.attributes
+  for(const z of [0,1.5,3]){
+    player.z=z
+    trail.tick(.1,guide)
+    assert.equal(canvas.dataset.trail,club.name)
+    assert.ok(mesh.visible&&position.getX(1)-position.getX(0)>1)
+    assert.ok(Math.abs(coords.getZ(8)-position.getZ(8)-9)<.001)
+    assert.ok(position.array.every(Number.isFinite))
+    assert.ok(coords.array.every(Number.isFinite))
+    assert.ok(position.getY(mesh.geometry.drawRange.count/3)>4)
+  }
+  trail.tick(.1)
+  assert.equal(mesh.visible,false)
+  assert.equal(canvas.dataset.trail,undefined)
+  trail.trace()
+  trail.tick(.1,guide)
+  assert.ok(mesh.visible&&coords.getZ(0)<0,'temporary trail keeps its own style')
+  controller.abort()
+  assert.equal(level.children.length,0)
+}
+console.log('PASS ground arrows, corners, stairs, clear and temporary trail')
 
 // With a local export, also check every original room label, including both
 // renamed locations. The packer stores the map metadata separately from PNGs.
