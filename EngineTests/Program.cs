@@ -21,6 +21,7 @@ if(args.FirstOrDefault()=="movie"){
     return;
 }
 using var player = new Player(bytes, data);
+if(args.FirstOrDefault()=="introcheck"){player.TestStoryIntro();return;}
 if(args.FirstOrDefault()=="leavecheck"){player.NormalLeaveTest();return;}
 if(args.FirstOrDefault()=="stealth"){player.StealthTest(args[1],args.Skip(2).ToArray());return;}
 if(args.FirstOrDefault()=="customcheck"){CustomTests.Verify(player,args);return;}

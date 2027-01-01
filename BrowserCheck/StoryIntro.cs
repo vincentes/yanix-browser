@@ -8,6 +8,9 @@ sealed partial class Player
     float blossomTime,meetingTime,meetingTail;
     void BindIntro(){
         blossomTime=meetingTime=meetingTail=0;
+        // This short clip only keys the fingers. Keep the idle animation
+        // running under it when the controller calls Play on every tick.
+        root.Child("StalkerAnim").Child("f02_clenchFist_00")["layer"]=1;
         var tail=root.Child("Ponytail");
         tail["children"]=new object?[]{Node(0,20065)};
         if(storyProfile==null)root.Child("Profile").Child("colorGrading").Child("settings").Child("basic")["saturation"]=1f;
@@ -47,6 +50,9 @@ sealed partial class Player
         if(ActivePart(hand)&&hand.Int("eulerAnglesSet")!=0)
             pose[16556]=[null,Coords(hand.Child("localEulerAngles")),"offset"];
         state["adjustments"]=pose;
+        if(preferences.Int("Profile__CensorBlood")==1)state["hideStains"]=true;
+        if(preferences.Int("Profile__BlurKillingAnims")==1)state["hideInserts"]=true;
+        if(preferences.Int("Profile_"+preferences.Int("Profile")+"_CensorWeapons")==1)state["hideWeapons"]=true;
         if(blossomTime>0)state["blossoms"]=blossomTime;
         if(meetingTime>0)state["meeting"]=new[]{meetingTime,meetingTail};
         state["expression"]=root.Child("Yandere").Child("shapes");

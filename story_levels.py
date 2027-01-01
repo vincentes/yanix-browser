@@ -29,6 +29,13 @@ ACTORS={
         'Hands':(24407,[24768]),
         'Reflection':(24376,[24654,24728]),
         'Stalker':(24391,[24654,24728]),
+        'FlashAyano1':(24403,[24709,24791,21678]),
+        'FlashOsana1':(24398,[24689,24681]),
+        'FlashAyano2':(24402,[24708,24792,21904]),
+        'FlashOsana2':(24399,[24688,24680]),
+        'FlashAyano3':(24401,[24710,24793,21222]),
+        'FlashOsana3':(24400,[24687,24682]),
+        'Corridor':(24392,[24648,24729]),
         'YoungMother':(24373,[24634,24771]),
         'YoungFather':(24369,[24627,22451]),
         'Mother':(24385,[24649,24772]),
@@ -57,7 +64,7 @@ ACTORS={
 # These subtrees are toggled or moved as units by the running scene.
 BRANCHES={**story_cast.BRANCHES,28:[16610],31:[14641,12601,13958],6:[37,32,34],33:[1846,1850,2361],5:[11375,14920,15738,15962,16780,12067],32:[3693,4331],49:[1743]}
 # Limit the environment to the relevant sets and the hallway itself.
-HIDDEN={**story_cast.HIDDEN,32:[3081],5:[10728,10848,12136,14355,15727,16601,15232,17142,13444,16778,15309,15497,19808,19807,13709],8:[1265]}
+HIDDEN={**story_cast.HIDDEN,32:[3081],5:[10728,10848,12136,14355,15727,16601,15232,17142,13444,15309,19808,19807,13709],8:[1265]}
 EXTRA={31:[13798,13227,9013,9018,11686],32:[4326],33:[2568,3112],45:[700],10:[22016,34723,23718,23719],5:[14355],7:[263],49:[2139]}
 CAMERAS={**story_cast.CAMERAS,28:story_street.SHOT_CAMERA,31:17987,6:39,30:808,33:3113,5:21045,7:497,8:1461,32:6162,49:2687}
 
@@ -183,6 +190,21 @@ def stage(world,setup,bake,branch,records):
         rival['day']=[0,1,2,3,4,5]
         rival['classicDay']=[0,2,3,4,5,6,7,8,9,10]
     if idx==5:
+        # The corridor stain is a legacy projector. There is no MeshRenderer
+        # for it, so the static environment pass cannot pick it up.
+        from world import matrix,flat
+        projector=scene.objects[24408].read()
+        material=world.resolve(scene,projector.m_Material)
+        props=material.read().m_SavedProperties
+        sheet=dict(props.m_TexEnvs)['_MainTex'].m_Texture
+        tint=dict(props.m_Colors)['_TintColor']
+        mount=scene.objects[15497].read()
+        corridor=mount.m_Father.path_id
+        world.out['corridorProjector']=dict(
+            branch=corridor,world=flat(matrix(scene.objects[corridor].read())@matrix(mount)),
+            texture=world.texture(material.assets_file,sheet),tint=[tint.r,tint.g,tint.b],
+            fov=projector.m_FieldOfView,aspect=projector.m_AspectRatio,
+            near=projector.m_NearClipPlane,far=projector.m_FarClipPlane)
         shards=world.out['shards']=[]
         for child in scene.objects[18755].read().m_Children:
             tid=child.path_id

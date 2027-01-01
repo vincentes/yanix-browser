@@ -5,7 +5,7 @@ import {storyEffects} from './story-effects.js'
 import {storyPose} from './story-pose.js'
 import {storyLayers} from './story-layers.js'
 import {framedPortrait} from './story-portrait.js'
-import {introduction} from './story-intro.js'
+import {corridorProjector,introduction} from './story-intro.js'
 import {expressions} from './story-faces.js'
 import {sampleScalar} from './story-curves.js'
 import * as T from './vendor/three.module.min.js'
@@ -159,7 +159,7 @@ export function storyStage({name,canvas,world,rigs,scene,camera,hemi,sun,s}){
     entry.renderers.forEach((part,i)=>{
       if(part.expressions)faces.push(expressions(world.source,part,rig.meshes[i]))
     })
-    const layers=novel||gallery||name==='BusStopScene'||name==='ConfessionScene'?storyLayers(world.source,entry,rig):null
+    const layers=novel||gallery||name==='BusStopScene'||name==='ConfessionScene'||(intro&&id==='Stalker')?storyLayers(world.source,entry,rig):null
     let lamp
     if(id==='Shrine'){
       const [bone,color,intensity,range]=entry.light
@@ -168,6 +168,11 @@ export function storyStage({name,canvas,world,rigs,scene,camera,hemi,sun,s}){
     }
     actorInfo.set(rig,{entry,parent,base:parent.matrix.clone(),faces,layers,lamp})
   }
+  const disposeProjector=intro&&!s.hideStains?corridorProjector(world):null
+  const background=scene.background
+  const white=intro?new T.Color(0xffffff):null
+  const flip=new T.Matrix4().makeScale(1,1,-1)
+  const cameraParent=new T.Matrix4()
   const opening=intro?introduction(world,rigs,camera):null
   const corrections=intro||walk||['BusStopScene','ConfessionScene','TrueEndingScene'].includes(name)?storyPose(world,rigs):null
   const legacy=legacyStage(name,world,sets,rigs,camera,canvas)
@@ -184,6 +189,7 @@ export function storyStage({name,canvas,world,rigs,scene,camera,hemi,sun,s}){
     }
     if(novel)scene.background=backdrops.get(s.second?'second':s.novel)
     if(intro){
+      scene.background=background
       const reflection=s.cast?.Reflection
       if(reflection){
         // Keep a neutral eye-height framing for the fitted uniform.
@@ -197,7 +203,7 @@ export function storyStage({name,canvas,world,rigs,scene,camera,hemi,sun,s}){
         camera.position.set(.39+turn*.5,1.43,.86+Math.max(0,s.camera[2]+.25)*.22)
         camera.lookAt(0,1.3,-4.5)
       }
-      const light=s.sets?.[15738]?s.brightness:reflection?0.67:1
+      const light=s.sets?.[15738]?s.brightness:reflection?0.67:s.cast?.Corridor?0.5:1
       hemi.intensity=2.7*light
       sun.intensity=1.55*light
       const saturation=reflection?0:s.saturation
@@ -229,7 +235,9 @@ export function storyStage({name,canvas,world,rigs,scene,camera,hemi,sun,s}){
       const entry=world.data.cast[key]
       const pose=entry.seated?[entry.default,s.cast.Judge[1]]:entry.exhibit||entry.overlay?['',0]:track.pose(s,key,s.cast?.[key],entry)
       rig.root.visible=!!pose&&(alt===null||alt===(s.week===2))
+      if(entry.cameraRelative&&s.hideInserts)rig.root.visible=false
       if(!rig.root.visible)continue
+      if(entry.cameraRelative&&entry.weapon!=null)rig.meshes[entry.weapon].visible=!s.hideWeapons
       const [clip,time,position,angles,p,r]=pose
       if(entry.cup!=null)rig.meshes[entry.cup].visible=!!s.cups?.[key]
       if(entry.outfits){
@@ -242,11 +250,17 @@ export function storyStage({name,canvas,world,rigs,scene,camera,hemi,sun,s}){
       }
       const {parent,base,faces,layers,lamp}=actorInfo.get(rig)
       parent.matrix.copy(base)
-      if(entry.overlay){
-        rig.root.visible=s.phase>=66&&s.phase<=68
+      if(entry.overlay||entry.cameraRelative){
         camera.updateMatrixWorld(true)
-        const flip=new T.Matrix4().makeScale(1,1,-1)
-        parent.matrix.copy(flip).multiply(camera.matrixWorld).multiply(flip)
+        cameraParent.copy(flip).multiply(camera.matrixWorld).multiply(flip)
+        if(entry.overlay){
+          rig.root.visible=s.phase>=66&&s.phase<=68
+          parent.matrix.copy(cameraParent)
+        }else{
+          // The three pairs and their white backdrop travel with the lens.
+          scene.background=white
+          parent.matrix.premultiply(cameraParent)
+        }
       }
       if(entry.turntable){
         const [x,y,z]=entry.bones[0][2]
@@ -306,5 +320,5 @@ export function storyStage({name,canvas,world,rigs,scene,camera,hemi,sun,s}){
     effects.set(s)
   }
   const portrait=framedPortrait(world,rigs,optics?.render)
-  return {set,overlay,render:portrait.render,draw(){track.draw?.();if(sky)sky.position.copy(camera.position)},dispose(){portrait.dispose?.();optics?.dispose();if(sky)release(sky);effects.dispose();legacy?.dispose?.();shards?.dispose();silhouette?.dispose();for(const t of backdrops.values())t?.dispose();if(novel)durations=null}}
+  return {set,overlay,render:portrait.render,draw(){track.draw?.();if(sky)sky.position.copy(camera.position)},dispose(){portrait.dispose?.();disposeProjector?.();optics?.dispose();if(sky)release(sky);effects.dispose();legacy?.dispose?.();shards?.dispose();silhouette?.dispose();for(const t of backdrops.values())t?.dispose();if(novel)durations=null}}
 }

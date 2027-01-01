@@ -19,6 +19,12 @@
 .touchDeck .touchRail .touchKey.submit{min-width:88px;background:#ffc5dc;color:#510f31;text-shadow:none;box-shadow:0 1px 4px #290e1f55}
 .touchDeck .touchRail:has(> :only-child){background:none;pointer-events:none}
 .touchDeck .touchRail > .touchKey:only-child{min-width:134px;pointer-events:auto}
+.touchDeck:is([data-scene=NewIntroScene],[data-scene=KokonaTutorialScene]) .touchRail:has(> :only-child){
+  inset:var(--top) var(--right) auto auto;padding:0
+}
+.touchDeck:is([data-scene=NewIntroScene],[data-scene=KokonaTutorialScene]) .touchRail > .touchKey:only-child{
+  min-width:84px;font-size:20px;background:#1b111e80
+}
 .touchDeck .touchRail .touchKey.isDown{background:#a01f59;color:white}
 .touchDeck.simple .touchSchoolBag{
   width:min(322px,100vw - var(--left) - var(--right));padding:0;overflow:auto;overscroll-behavior:contain;

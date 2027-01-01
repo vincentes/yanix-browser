@@ -508,7 +508,8 @@ sealed partial class Player
             case "Animation.Play":
                 if(!inConfession&&self?.Read("defaultClip") is string original){
                     if(first.Length==0)first=original;
-                    if(Stealth||script is "BusStopScript" or "VisualNovelScript" or "ThanksForPlayingScript" or "AlternateConfessionScript"){
+                    if(Stealth||script is "BusStopScript" or "VisualNovelScript" or "ThanksForPlayingScript" or "AlternateConfessionScript"||
+                       script=="IntroScript"&&self.Child(first).Int("layer")>0){
                         StoryAction(self,first,name=="Play"?0f:Convert.ToSingle(b??.3f));
                         return name=="Play"?1:null;
                     }

@@ -8,10 +8,12 @@ export function titleActions(state,bar){
   const setup=state.scene==='SenpaiScene'&&(state.phase===1||state.confirm)
   const mainTitle=title&&(state.phase===1||state.phase===2||
     state.phase===3&&!state.difficulty&&!state.challenge)
-  const cutscene=['EightiesCutsceneScene','WalkToSchoolScene','VisualNovelScene'].includes(state.scene)
+  const cutscene=['NewIntroScene','KokonaTutorialScene','EightiesCutsceneScene','WalkToSchoolScene','VisualNovelScene'].includes(state.scene)
   if(state.next||!(mainTitle||calendar||setup||cutscene))return ''
   // The 1989 intro exposes its prompts during the fade, before it reads Y.
   if(state.scene==='EightiesCutsceneScene'&&!state.confirmSkip&&state.ready===false)return '[]'
+  // The tutorial window already has two touch targets on its canvas.
+  if(state.scene==='KokonaTutorialScene'&&state.phase===5)return '[]'
   const buttons=[]
   for(const hint of bar.querySelectorAll('button[data-action]')){
     const key=hint.dataset.action,code=codes[key]
@@ -41,6 +43,8 @@ export function showTouchBar(view,state,bar){
 // Skip their entire subtree, including pointer hit areas, when the touch bar
 // provides the corresponding actions. Leave confirmation windows intact.
 const footerGroups={
+  NewIntroScene:new Set(['SkipPanel']),
+  KokonaTutorialScene:new Set(['SkipPanel','A_Button','B_Button']),
   SenpaiScene:new Set(['Skip','Quick Start']),
   CalendarScene:new Set(['Reset Week','Stats','Skip','Continue','BackButton','BackLabel']),
   EightiesCutsceneScene:new Set(['NextLabel','NextButton','SkipButton','SkipLabel','SkipTutorialButton']),

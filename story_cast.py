@@ -173,6 +173,22 @@ def actor(world,setup,bake,key,aid,parts):
         dress=rig.renderer(parts[0])
         dress['materials']=[world.out['materials'][world.material(ptr(ref))][:3] for ref in world.ending_materials]
         parts=parts[1:]
+    if idx==5 and (key.startswith('Flash') or key=='Corridor'):
+        # Each insert plays only its default clip. Use the fitted uniform
+        # with the black silhouette material on the matching skeleton.
+        if key.startswith('FlashAyano'):
+            parts=[(parts[0],rig.read(24648).m_Mesh),*parts[1:]]
+        default=world.resolve(world.scene,rig.animation.m_Animation).peek_name()
+        clips={world.resolve(world.scene,ref).peek_name() for ref in rig.animation.m_Animations if ref.path_id}
+        bake(rig,key,parts,exclude=clips-{default})
+        if key.startswith('Flash'):
+            # Keep the pair's local offset. The camera above it moves at runtime.
+            from world import matrix,flat
+            pair=rig.read(rig.read(rig.origin).m_Father.path_id)
+            data=world.out['cast'][key]
+            data.update(parent=flat(matrix(pair)),cameraRelative=True)
+            if key.startswith('FlashAyano'):data['weapon']=len(parts)-1
+        return
     if idx==5 and key in ('Reflection','Stalker'):
         # Attach only the clothed school model to the shot's skeleton.
         # The selected hair has its own rig under that model's Head.

@@ -261,6 +261,14 @@ console.log('PASS school posture, vision, trail, moving targets, prompt timing, 
     [['KeyQ','Back'],['ArrowUp','Up'],['ArrowDown','Down'],['KeyE','Select']])
   assert.equal(titleActions({...title,next:true},next),'')
   assert.equal(titleActions({...title,phase:3},next),'')
+  for(const scene of ['NewIntroScene','KokonaTutorialScene']){
+    assert.deepEqual(JSON.parse(titleActions({scene},bar(['X','Skip scene']))),[['KeyF','Skip scene']])
+  }
+  const choice=bar(['A','Yes'],['B','No'],['X','Skip scene'])
+  assert.equal(titleActions({scene:'KokonaTutorialScene',phase:5},choice),'[]')
+  assert(touchReplacesFooter('NewIntroScene',{name:'Button',parent:{name:'SkipPanel'}}))
+  assert(touchReplacesFooter('KokonaTutorialScene',{name:'B_Button'}))
+  assert(!touchReplacesFooter('KokonaTutorialScene',{name:'YesBG'}))
   const tutorial={scene:'EightiesCutsceneScene',confirmSkip:true}
   assert.equal(titleActions({...tutorial,ready:false,confirmSkip:false},bar(['Y','Skip tutorial'])),'[]')
   assert.deepEqual(JSON.parse(titleActions(tutorial,bar(['A','Confirm'],['B','Back']))),

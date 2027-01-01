@@ -321,6 +321,13 @@ export function collectControls(record,controls,keyMap){
     }
   }
   if(record.scene==='StreetScene')streetControls(record,controls)
+  if(record.scene==='KokonaTutorialScene'&&record.s.phase===5){
+    for(const item of controls){
+      const {name}=item.node
+      if(name!=='YesBG'&&name!=='NoBG')continue
+      add(record,item,[name==='YesBG'?'A':'B'],{...item,w:Math.max(44,item.w),h:Math.max(44,item.h)})
+    }
+  }
   if(record.scene==='LivingRoomScene')teaChoices(record,controls)
   if(record.scene==='ResolutionScene')displaySettings(record,controls)
   if(record.scene==='CalendarScene')calendar(record,controls)
