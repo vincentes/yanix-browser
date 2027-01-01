@@ -44,6 +44,7 @@ try{
     if(interrupt){interrupt=false;throw Error('interrupted')}
     return readFileSync(join(output,path))
   })
+  assert.equal(play.prerecorded,true)
   await assert.rejects(play(line),/interrupted/)
   const [audio,missing]=await Promise.all([play(line),play({...line,text:'unknown'})])
   assert.equal(missing,null)

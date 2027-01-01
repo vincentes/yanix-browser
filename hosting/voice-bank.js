@@ -27,7 +27,7 @@ async function file(url){
   const timeout=setTimeout(()=>ctl.abort(),4500)
   try{
     const result=await fetch(url,{mode:'same-origin',redirect:'error',signal:ctl.signal})
-    if(!result.ok)throw Error('Dialogue download failed ('+result.status+')')
+    if(!result.ok)throw Object.assign(Error('Dialogue download failed ('+result.status+')'),{status:result.status})
     return await result.arrayBuffer()
   }finally{clearTimeout(timeout)}
 }
@@ -47,6 +47,7 @@ export function voiceBank(url,read=file){
     const data=await read('/voices/'+hash+'.mp3')
     return {ok:true,arrayBuffer:()=>data}
   }
+  render.prerecorded=true
   render.key=voiceKey
   render.warm=()=>{index().catch(()=>{})}
   return render

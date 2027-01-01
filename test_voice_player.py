@@ -255,6 +255,35 @@ def check(page):
           await frame()
           await until(()=>voices.get('subtitle')?.finished)
           check(!voices.get('subtitle').source&&!pending.size,'Missing take blocked captions or started a source')
+          const attempts={}
+          const files=async line=>{
+            const key=line.text
+            attempts[key]=(attempts[key]??0)+1
+            if(key==='gone')throw Object.assign(Error('Missing'),{status:404})
+            if(key==='cut')throw TypeError('Connection interrupted')
+            if(attempts[key]===1)throw Object.assign(Error('Unavailable'),{status:503})
+            return render(line)
+          }
+          files.prerecorded=true
+          installDialogue(get,()=>current,()=>({ctx,master,mixer,bank}),files)
+          current=[response('recover',22)]
+          await frame()
+          await until(()=>voices.get('subtitle')?.source)
+          check(attempts.recover===2,'Interrupted prerecorded audio did not recover')
+          current=[response('gone',23)]
+          await frame()
+          await until(()=>voices.get('subtitle')?.finished)
+          check(attempts.gone===1,'A missing file was requested again')
+          current=[response('cut',24)]
+          await frame()
+          await until(()=>voices.get('subtitle')?.finished)
+          check(attempts.cut===2,'Interrupted connection kept retrying')
+          current=[response('disabled',25)]
+          await frame()
+          await until(()=>voices.get('subtitle')?.retry)
+          localVoices(false)
+          await new Promise(r=>setTimeout(r,160))
+          check(attempts.disabled===1&&!voices.get('subtitle').source,'Retried after original-only mode')
           current=[]
           await frame()
           for(const rate of [24000,44100,48000]){
@@ -266,7 +295,7 @@ def check(page):
             check(env===envelope(b)&&env.brightness[15]<.1&&env.brightness[35]>.65&&
               env.brightness[59]<.06&&env.curve[15]>.5,'Unstable speech shapes at '+rate+' Hz')
           }
-          return "PASS dialogue range, seek, pause, cache, speaking order, jaw motion, brightness, cancellation, original retries and preloading"
+          return "PASS dialogue range, seek, pause, cache, speaking order, jaw motion, brightness, cancellation, original and bundled retries, preloading"
         }finally{await ctx.close()}
       }
       document.querySelector('button').onclick=()=>{window.testResult=exercise()}

@@ -330,7 +330,8 @@ function sync(item){
       return
     }
     item.loading=true
-    item.requestTime=cue.time
+    item.requestTime??=cue.time
+    const started=performance.now()
     const request=cue.fill?speechBuffer(ctx,cue.fill,item.leading):cue.effect?graph.bank.seek(ctx,cue.effect).then(sample=>{
       if(!sample)throw Error('Missing effect '+cue.effect)
       item.trim=sample.trim*.34
@@ -359,15 +360,18 @@ function sync(item){
     }).catch(error=>{
       item.loading=false
       if(item.finished||voices.get(cue.channel)!==item)return
-      // Keep the local renderer's existing busy handling. Recorded takes
-      // may also be interrupted mid-download or during mobile audio resume.
-      // Never retry a generated turn or issue a request for an old serial.
-      const recorded=!cue.fill&&!cue.effect&&cue.id>0
-      if((recorded||error?.busy&&cue.fill)&&(item.retries??0)<(recorded?2:4)){
+      // A quick network interruption should not silence an entire turn.
+      // Retry a static file once while it is still useful. Missing takes,
+      // slow timeouts and paid requests must never be resubmitted.
+      const original=!cue.fill&&!cue.effect&&cue.id>0
+      const interrupted=cue.fill&&player.render?.prerecorded&&performance.now()-started<1500&&
+        (error instanceof TypeError||error?.status===408||error?.status>=500)
+      const limit=original?2:interrupted?1:cue.fill&&error?.busy?4:0
+      if((item.retries??0)<limit){
         item.retries=(item.retries??0)+1
         item.retry=setTimeout(()=>{
           item.retry=null
-          if(voices.get(cue.channel)===item&&!item.finished&&(recorded||readCaptions))sync(item)
+          if(voices.get(cue.channel)===item&&!item.finished&&(original||readCaptions))sync(item)
         },70*2**(item.retries-1))
       }else if(item.leading){
         item.retries=0
