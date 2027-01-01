@@ -7,6 +7,12 @@ export function retainCell(exterior,distance,height,loaded,mobile){
   return loaded?distance<=33&&height<=6.5:distance<25&&height<4.25
 }
 
+// Re-evaluate after a batch at the same distance that would trigger an idle
+// refresh. A sprint up a staircase can cross a whole floor during a download.
+export function leftWindow(center,position){
+  return !center||Math.abs(center.y-position.y)>1.25||center.distanceToSquared(position)>25
+}
+
 export function materialImages([image,,,,fx]){
   return [image,fx?.distortion,fx?.normal,...Object.values(fx?.maps??{})].filter(i=>Number.isInteger(i)&&i>=0)
 }

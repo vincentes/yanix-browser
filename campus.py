@@ -60,6 +60,20 @@ def silhouette(name):
             or name.startswith("window_glass_mat"))
 
 
+def corridor(name):
+    # Shared hallway surfaces run through whole wings and across stair landings.
+    # Leave room-specific finishes, furniture and interactive doors in their
+    # original cells so they can still be evicted floor by floor on phones.
+    material=name.replace("_"," ")
+    return (material.startswith(("interior wall", "interior exterior window wall",
+                                 "interior window wall", "interior window frame",
+                                 "interior double door wall", "staircase ",
+                                 "floor corridor", "floor corner", "floor open corner",
+                                 "floor end", "floor center", "column interior"))
+            or material in {"floor 3 way", "floor 4 way", "ceiling support mat",
+                             "ceiling all sides light", "floor left", "floor right"})
+
+
 class Campus(World):
     step=16
     def __init__(self,path,settings):
@@ -137,6 +151,8 @@ class Campus(World):
                             contacts[go]=(x,level,z,w,d,self.variants.get(go,0))
                     if silhouette(name):
                         cell=(round(x/(2*self.step)),round(z/(2*self.step)),-100,False)
+                    elif corridor(name):
+                        cell=(ix,iz,-101,large)
                     else:
                         cell=(ix,iz,floor,large)
                     self.cells[cell].append((key,part,mid,transform,go))
@@ -146,8 +162,10 @@ class Campus(World):
                         lo,hi=self.bounds[cell]
                         self.bounds[cell]=(np.minimum(lo,p),np.maximum(hi,q))
         self.out['furniture']=self.add(np.asarray(list(contacts.values()),dtype='<f4').tobytes())
-        self.keys=list(self.cells)
-        self.out["facades"]=[i for i,k in enumerate(self.keys) if k[2]==-100]
+        # Keep small corridor packets adjacent in the content packs. Loading
+        # these first should never pull in an unrelated room's geometry.
+        self.keys=sorted(self.cells,key=lambda k:k[2]!=-101)
+        self.out["facades"]=[i for i,k in enumerate(self.keys) if k[2] in (-100,-101)]
         self.out["cells"]=[[*(self.bounds[k][0].round(3).tolist()),*(self.bounds[k][1].round(3).tolist()),len(self.cells[k])] for k in self.keys]
         self.out['textures']=[]
         # Preserve surface detail on nearby architecture and large silhouettes.

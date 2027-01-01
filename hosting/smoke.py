@@ -182,7 +182,21 @@ def verify(base, school, restore=False):
                         assert page.locator('.roomPanel[data-tag="Exit"]').is_visible()
                 page.keyboard.press("f")
                 log("PASS walking, exit and school selection")
-                page.wait_for_selector('#view[data-scene="SchoolScene"] canvas.world[data-triangles]', timeout=270000)
+                # Start walking while the school is still loading. Playwright sends
+                # a single keydown, so this cannot be rescued by OS key repeat.
+                page.wait_for_selector('#view[data-scene="SchoolScene"] canvas.world', state="attached", timeout=60000)
+                page.keyboard.press("d")  # Released directions must not stick.
+                page.keyboard.down("w")
+                try:
+                    page.wait_for_selector('#view[data-scene="SchoolScene"] canvas.world[data-triangles]', timeout=270000)
+                    page.wait_for_function(
+                        "() => Number(document.querySelector('canvas.world').dataset.position.split(',')[1]) > -74",
+                        timeout=20000,
+                    )
+                finally:
+                    page.keyboard.up("w")
+                assert abs(float(canvas.get_attribute("data-position").split(",")[0])) < .1
+                log("PASS held movement across school loading without talking")
                 page.wait_for_selector("canvas.schoolMinimap", timeout=20000)
                 stats = canvas.evaluate("c=>Object.fromEntries(['students','cells','maps','triangles'].map(k=>[k,Number(c.dataset[k])]))")
                 assert stats['students'] > 75 and min(stats.values()) > 0

@@ -1,5 +1,5 @@
 import {mobile} from './device.js'
-import {materialImages,pruneCampus,retainCell} from './campus-window.js'
+import {leftWindow,materialImages,pruneCampus,retainCell} from './campus-window.js'
 import * as T from './vendor/three.module.min.js'
 import {surface,finishSurface} from './surfaces.js'
 import {campusAir} from './campus-air.js'
@@ -234,11 +234,11 @@ export function stream(campus,fetchBytes,canvas,onError,joints,prefs={}) {
     }
     needed.sort((a,b)=>a[0]-b[0])
     try {
-      const batch=mobile?8:10
+      // Keep full batches on the loading screen. During play, draw the
+      // closest rooms before waiting for a whole wing's worth of textures.
+      const batch=before?(mobile?3:4):(mobile?8:10)
       for(let i=0;i<needed.length&&!closed;i+=batch){
-        // Re-rank pending rooms on the next frame if the player ran ahead
-        // during a download or changed floors. Finish the in-flight batch.
-        if(mobile&&i&&(center.distanceToSquared(latest)>100||Math.abs(center.y-latest.y)>2)){
+        if(i&&leftWindow(center,latest)){
           center=null
           return
         }
@@ -254,7 +254,7 @@ export function stream(campus,fetchBytes,canvas,onError,joints,prefs={}) {
   }
   function tick(pos){
     latest=pos
-    if(!loading&&performance.now()>=retryAt&&(!center||Math.abs(center.y-pos.y)>1.25||center.distanceToSquared(pos)>25)){
+    if(!loading&&performance.now()>=retryAt&&leftWindow(center,pos)){
       refresh(pos).catch(e=>{if(failures===1)onError(e)})
     }
   }

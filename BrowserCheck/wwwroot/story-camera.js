@@ -34,6 +34,8 @@ export function cameraTracks(name,world,rigs,camera,canvas){
   if(name==='StreetScene')return streetDialogue(world,actors,nodes,camera)
   if(name==='GenocideScene')return courtyard(world,actors,nodes,camera,canvas)
   const ending=name==='TrueEndingScene'?trueEnding(world,actors,nodes,camera):null
+  const tutorialHead=name==='KokonaTutorialScene'&&actors.get('AyanoAnim')?.bones[
+    world.data.cast.AyanoAnim.bones.findIndex(b=>b[1].endsWith('/Neck/Head'))]
   const view=new T.Matrix4()
   const temp=new T.Vector3()
   let attachedBook=false,friendshipPosition,lensTime=0,lensAspect
@@ -65,6 +67,12 @@ export function cameraTracks(name,world,rigs,camera,canvas){
     },
     set(s){
       if(ending)return ending(s)
+      if(tutorialHead){
+        // The controller follows AyanoHead. Its animated transform only
+        // exists here, and the lens uses depth along the viewing axis.
+        const depth=-camera.worldToLocal(tutorialHead.getWorldPosition(temp)).z
+        camera.userData.storyFocus=depth>camera.near?depth:null
+      }
       if(weekend)canvas.style.filter='brightness('+Math.max(0,1-(s.dark??0))+')'
       if(bus){
         canvas.style.filter='brightness('+Math.max(0,1-(s.dark??0))+')'

@@ -897,7 +897,17 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   if(shopButton){shopButton.hidden=true;bar.prepend(button,shopButton)}
   on(button,'click',interact)
   on(window, 'keydown', (e) => {
-    if (!started || paused() || handling?.busy || bag?.working || computer?.active || e.metaKey || e.altKey) return
+    if (paused() || handling?.busy || bag?.working || computer?.active || e.metaKey || e.altKey) return
+    if(!started){
+      // A direction held through the loading panel may never auto-repeat.
+      // Share the live set so keyup and blur still cancel it before spawn.
+      // Never carry an action (especially E) into the first playable frame.
+      if(school&&!e.ctrlKey&&(/^Key[WASD]$/.test(e.code)||!prefs.ToggleRun&&/^Shift(Left|Right)$/.test(e.code))){
+        keys.add(e.code)
+        e.preventDefault()
+      }
+      return
+    }
     if(e.code==='PadAim'||e.code==='PadShoot'){
       if(cabinets?.bundleButton(e.code==='PadAim'?'aim':'fire'))return
       if(e.code==='PadAim')startAim()
