@@ -1,3 +1,4 @@
+import {speechRenderer} from './speech-source.js'
 import {installController} from './controller.js'
 import {graphicsButton} from './adaptive-quality.js'
 import {showTouchBar} from './touch-menus.js'
@@ -671,19 +672,7 @@ export async function launch(token,addons={}) {
   installTouch()
   graphicsButton($('#graphicsMode'))
   resource = get
-  installDialogue(get,()=>call('Dialogue'),soundGraph,async fill=>{
-    const response=await fetch('/runtime/spoken',{
-      method:'POST',headers:{'X-Session':token,'Content-Type':'application/json'},
-      body:JSON.stringify(fill)
-    })
-    if(!response.ok){
-      const error=Error('Voice unavailable ('+response.status+')')
-      // Only rejected queue entries are safe to resubmit.
-      error.busy=response.status===429
-      throw error
-    }
-    return response
-  })
+  installDialogue(get,()=>call('Dialogue'),soundGraph,speechRenderer(token))
   async function get(name, signal) {
     if(name==='portrait/Live/1'){
       const live=portraitResponse()

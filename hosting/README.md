@@ -2,7 +2,7 @@
 
 [Play online](https://yanix-browser.vercel.app/) or [go straight to the bedroom](https://yanix-browser.vercel.app/?play=1). On macOS, double-click **Play Hosted Browser.command** in the repository root. Use a current desktop browser with WebGL 2, a keyboard and a mouse. Chrome, Firefox and WebKit have been tested. Use the arrow keys, **E** to confirm and **Q** to go back.
 
-The public site starts automatically. Each browser profile stores its own saves and photos in IndexedDB. Clearing site data removes that progress. If the browser blocks storage, the game displays a warning and lets you play until you reload or close the tab. The local Mac and Windows versions keep separate saves. Recorded dialogue and sound effects are included. Lines that rely on speech synthesis use subtitles.
+The public site starts automatically. Each browser profile stores its own saves and photos in IndexedDB. Clearing site data removes that progress. If the browser blocks storage, the game displays a warning and lets you play until you reload or close the tab. The local Mac and Windows versions keep separate saves. Original recordings play first. Additional dialogue uses prerecorded ElevenLabs clips. Lines without an audio file keep their captions.
 
 The player runs WebAssembly and WebGL in the browser. Vercel serves static files. The Python reader and installed game are needed only to prepare a release. The export excludes personal saves, private photos and speech services. Game resources are public and download as needed. The first visit to school can transfer hundreds of megabytes.
 
@@ -13,6 +13,24 @@ Touch devices and iPads using desktop mode automatically select the smaller scen
 The export step generates mobile variants using Pillow. For a complete export made before mobile support, run `python hosting/mobile_packs.py "$work/export"` on a private staging copy before packing. The verifier reads mobile packets with the actual game reader and compares every non-image buffer with the desktop build.
 
 Run `python hosting/test_recovery.py "$DEPLOYED_URL"` for the Chrome recovery test. Add `--webkit` for WebKit. Both use a temporary touch profile and interrupt the student download before testing graphics recovery.
+
+## Prerecorded student dialogue
+
+The static build picks up a local `hosting/voice-audio` directory or the directory named by `YANIX_VOICE_PACK`. It can also run with only original recordings. Check the voice count from `hosting/verify.mjs` before publishing. The audio pack stays outside Git and is separate from the game's original resource catalog. Each take is an immutable, same-origin file, fetched only for the matching speaker and caption.
+
+To refresh the script, use the game install and a private working directory. The following commands read the school controllers and show how many takes are missing from the build machine’s cache. They do not spend credits.
+
+```sh
+umask 077
+speech="$(mktemp -d)"
+.venv/bin/python EngineTests/run.py voicebank "$speech/modern.json"
+.venv/bin/python EngineTests/run.py voicebank "$speech/classic.json" --classic
+.venv/bin/python -m hosting.elevenlabs "$speech/modern.json" "$speech/classic.json"
+```
+
+For paid rendering, add `--render --batch NAME --limit CREDITS` to the last command with a fixed batch name and cumulative credit limit. Use the same name for all passes. The tool reads the API key from the build Mac’s keychain or `ELEVENLABS_API_KEY`. Each request is reserved in a private ledger before transmission. Failed or interrupted attempts retain their reservation. To replace specific takes, supply `--retakes FILE` with a JSON object mapping cue hashes to take numbers. Preserve that file for subsequent packing.
+
+To package cached audio without contacting ElevenLabs, add `--pack hosting/voice-audio` to the dry run. A partial pack is supported. Only referenced clips and a hash index enter the public release. Keep the cache, scripts, key and ledger on the build machine. Run `node hosting/test_voice_bank.mjs` and `python -m unittest hosting.test_elevenlabs` for offline checks.
 
 ## Build a release
 

@@ -1,9 +1,10 @@
 // Assemble the compiled WebAssembly site separately from installed game content.
 import { build } from 'esbuild'
-import { readFileSync, readdirSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync, copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { resolve, join, basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { arrivalHints } from './arrival-hints.mjs'
+import { copyVoices } from './voice-pack.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const [web, site] = process.argv.slice(2).map(p => resolve(p))
@@ -34,9 +35,14 @@ for (const name of ['player.css', 'conversation.css', 'skin.css', 'school-screen
 copyFileSync(join(web, 'vendor/three-LICENSE.txt'), join(folder, 'three-LICENSE.txt'))
 copyFileSync(join(here, 'launch.css'), join(folder, 'launch.css'))
 
+const localVoices=join(here,'voice-audio')
+const voices=process.env.YANIX_VOICE_PACK??(existsSync(localVoices)?localVoices:'')
 const built = await build({
   absWorkingDir: here,
-  define: { __SCHOOL_ARRIVAL__: JSON.stringify(arrivalHints(folder)) },
+  define: {
+    __SCHOOL_ARRIVAL__: JSON.stringify(arrivalHints(folder)),
+    __VOICE_INDEX__: JSON.stringify(copyVoices(voices,folder)),
+  },
   entryPoints: ['start.js'],
   entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]',
   outdir: folder, bundle: true, splitting: true, format: 'esm',
@@ -44,6 +50,7 @@ const built = await build({
   plugins: [{
     name: 'browser-only',
     setup(plugin) {
+      plugin.onResolve({filter: /^\.\/speech-source\.js$/}, () => ({path: join(here, 'voice-bank.js')}))
       plugin.onResolve({filter: /^game-player$/}, () => ({path: join(web, 'player.js')}))
       plugin.onResolve({filter: /^hosted-api$/}, () => ({path: join(here, 'runtime.js')}))
       plugin.onLoad({filter: /\/start\.js$/}, ({path}) => ({
@@ -87,6 +94,7 @@ writeFileSync(join(output, 'config.json'), JSON.stringify({
   version: 3,
   routes: [
     { src: '/(.*)', headers, continue: true },
+    { src: '/voices/(.*)', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
     { src: '/assets/(.*)', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
     { src: '/catalog.bin', headers: { 'Cache-Control': 'no-cache' }, continue: true },
     { handle: 'filesystem' },

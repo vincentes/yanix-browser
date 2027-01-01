@@ -27,6 +27,8 @@ export function holdStorySpeech(on){
 
 export function hearAt(position,yaw,paused=false,eventsPaused=false){
   const changed=paused!==!!listener?.paused||eventsPaused!==!!listener?.eventsPaused
+  if(position&&!listener&&readCaptions&&!reader&&!globalThis.navigator?.connection?.saveData)
+    player?.render?.warm?.()
   listener=position?{position,yaw,paused,eventsPaused}:null
   // A menu can stop calls into the runtime altogether. Respond on the
   // transition itself, even when no further frame comes in from the game.
@@ -114,11 +116,12 @@ async function recording(ctx,id,fill){
 function speechBuffer(ctx,request,leading){
   const {person,text,male,classic,mood,lead,cue,before,timed}=request
   const line=leading?{person:0,text:lead,male:false,classic,mood:'normal',cue:'PlayerTurn'}:{person,text,male,classic,mood,cue,before,timed}
-  return recording(ctx,JSON.stringify(line),line)
+  return recording(ctx,player.render?.key?.(line)??JSON.stringify(line),line)
 }
 
 async function fetchVoice(ctx,id,fill){
   const response=await (fill?player.render(fill):player.get('voice/'+id))
+  if(!response&&fill)return null
   if(response.ok===false)throw Error('Voice request failed ('+response.status+')')
   const buffer=await ctx.decodeAudioData(await response.arrayBuffer())
   calibration.set(buffer,speechTrim(buffer))
@@ -339,6 +342,12 @@ function sync(item){
     request.then(buffer=>{
       item.loading=false
       if(item.finished||voices.get(cue.channel)!==item)return
+      // An unmatched player lead must never suppress a voiced answer.
+      if(!buffer){
+        if(item.leading){item.leading=false;sync(item)}
+        else item.finished=true
+        return
+      }
       item.buffer=buffer
       item.retries=0
       sync(item)

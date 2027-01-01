@@ -234,6 +234,29 @@ def check(page):
           await frame()
           await new Promise(r=>setTimeout(r,230))
           check(hits.length===4,'Cancelled recording was retried')
+          let fromBank=0
+          const bundle=async line=>{
+            if(line.text==='unavailable')return null
+            fromBank++
+            return render(line)
+          }
+          bundle.key=line=>'take-'+line.text
+          installDialogue(get,()=>current,()=>({ctx,master,mixer,bank}),bundle)
+          localVoices(true)
+          current=[{...blank,serial:19,fill:{...blank.fill,lead:'unavailable',text:'bundled answer'}}]
+          await frame()
+          await until(()=>voices.get('subtitle')?.source)
+          check(!voices.get('subtitle').leading&&fromBank===1,'Missing lead suppressed the recorded reply')
+          current=[{...blank,serial:20,fill:{...blank.fill,lead:null,text:'bundled answer',before:'other'}}]
+          await frame()
+          await until(()=>voices.get('subtitle')?.source)
+          check(fromBank===1,'Same take was fetched twice for different contexts')
+          current=[{...blank,serial:21,fill:{...blank.fill,lead:null,text:'unavailable'}}]
+          await frame()
+          await until(()=>voices.get('subtitle')?.finished)
+          check(!voices.get('subtitle').source&&!pending.size,'Missing take blocked captions or started a source')
+          current=[]
+          await frame()
           for(const rate of [24000,44100,48000]){
             const b=ctx.createBuffer(1,rate*.6,rate)
             const a=b.getChannelData(0)

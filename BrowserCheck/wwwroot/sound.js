@@ -1,7 +1,7 @@
 import {createMixer,defaults} from './audio-mix.js'
 import {soundLibrary} from './audio-library.js'
 import {createEnvironment} from './audio-environment.js'
-import {deviceReader} from './device-speech.js'
+import {deviceReader,bundledVoices} from './speech-source.js'
 
 // Voices, room returns, menu sounds and Foley all share one device and mute.
 let ctx,master,noise,mixer,bank,catalog,scene,night,layout,stage,latest,reader,removeVoiceOptions
@@ -11,13 +11,14 @@ export function voiceOptions(available,changed,cloud=false){
   removeVoiceOptions?.()
   const mix=document.querySelector('#soundMix')
   if(!mix){changed(false);return}
+  if(bundledVoices)available=true
   reader=available?undefined:deviceReader()
   if(!available&&!reader){changed(false);return}
   speechVolume()
   const label=document.createElement('label'),select=document.createElement('select')
   label.className='voiceMode'
   select.setAttribute('aria-label','Student voices')
-  select.add(new Option(reader?'Use device for gaps':cloud?'Original and generated voices':'Original and local voices','all'))
+  select.add(new Option(bundledVoices?'Original + ElevenLabs':reader?'Use device for gaps':cloud?'Original and generated voices':'Original and local voices','all'))
   select.add(new Option('Original recordings only','original'))
   try{if(localStorage.getItem('preview.studentVoices')==='original')select.value='original'}catch{}
   select.onkeydown=e=>e.stopPropagation()
@@ -26,7 +27,8 @@ export function voiceOptions(available,changed,cloud=false){
     try{localStorage.setItem('preview.studentVoices',select.value)}catch{}
   }
   label.append('Students',select)
-  label.title=reader?'Hear original recordings first. For missing lines, use English voices installed on this device.':
+  label.title=bundledVoices?'Original recordings play first. Additional lines use prerecorded ElevenLabs voices.':
+    reader?'Hear original recordings first. For missing lines, use English voices installed on this device.':
     cloud?'Missing recordings can use ElevenLabs. Those lines are sent to ElevenLabs when a key is configured.':'Missing recordings use speech generated on this device.'
   function refresh(){
     const ready=available||reader?.refresh()

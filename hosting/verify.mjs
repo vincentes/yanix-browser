@@ -5,10 +5,20 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { unpack } from '../BrowserCheck/wwwroot/packet.js'
+import { verifyVoices } from './voice-pack.mjs'
 
 const [staging, site] = process.argv.slice(2)
 if (!site) throw Error('Usage: node verify.mjs EXPORT SITE')
 const root = join(site, '.vercel/output/static')
+const staticFiles=readdirSync(root)
+const code=staticFiles.filter(n=>n.endsWith('.js')).map(n=>readFileSync(join(root,n),'utf8')).join('\n')
+assert.doesNotMatch(code,/speechSynthesis|SpeechSynthesisUtterance|xi-api-key|api\.elevenlabs\.io|\/runtime\/spoken/)
+if(staticFiles.includes('voices')){
+  const count=verifyVoices(root)
+  const index=readdirSync(join(root,'voices')).find(n=>n.endsWith('.json'))
+  assert(code.includes('/voices/'+index),'Voice bank is unreachable')
+  console.log('PASS',count,'prerecorded ElevenLabs clips, offline speech only')
+}else assert(!/\/voices\/[0-9a-f]{64}\.json/.test(code)&&!process.env.YANIX_VOICE_PACK,'Missing voice pack')
 const table = JSON.parse(readFileSync(join(staging, 'index.json')))
 const catalog = JSON.parse(gunzipSync(readFileSync(join(root, 'catalog.bin'))))
 const used = new Set()
