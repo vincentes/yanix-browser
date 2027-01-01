@@ -15,9 +15,9 @@ Open the game in a browser with WebGL 2 enabled. On phones, landscape gives you 
 - Open **Game tools** and choose **Map key** to see the names of nearby icons. Choose **1F**, **2F**, **3F** or **Grounds** to browse the other locations for that year.
 - To talk, hold **E** near a student. Point the stick at a reply and press **E** with your other thumb. Use the arrows for follow-up choices.
 - In town and stealth missions, walk with the stick and swipe to turn. Tap the pause button again to resume. In the bakery, tap the camera to aim. In the asylum, pick up pebbles to unlock the throw controls.
-- Arcade controls change with the game. Use **Hit** and **Jump** in Yanvania, or hold **Fire** and **Slow** in Miyuki. In HNS, open the backpack to switch styles.
+- In arcade games, drag the stick diagonally to move in two directions at once. Use **Hit** and **Jump** in Yanvania. In Miyuki, hold **Fire** and tap **Slow** to toggle slower movement. In HNS, open the backpack to switch styles.
 
-The controls appear automatically on touch devices. Open **Game tools** in the upper left and tap **Touch controls** to change this setting.
+The controls appear automatically on touch devices. Open **Game tools** at the top of the screen and tap **Touch controls** to change this setting.
 
 ### Keyboard and mouse
 
@@ -56,6 +56,8 @@ python3.12 -m venv .venv
 ## Tests
 
 Run `for file in test_*.mjs; do node "$file" || exit 1; done` for standalone JavaScript checks. With a local installation, run `.venv/bin/python EngineTests/run.py` for both eras or pass a single scenario, such as `.venv/bin/python EngineTests/run.py hearing floor --classic`. For the full player with a temporary profile, run `.venv/bin/python test_school_physics.py` and `.venv/bin/python test_school_controls.py`.
+
+Run `.venv/bin/python hosting/test_touch_layout.py` to check control placement in Chrome across phone and tablet sizes without loading game data.
 
 See [hosting and deployment](hosting/README.md) for a complete static release. To check an existing site with an empty Chrome profile, run `.venv/bin/python hosting/smoke.py https://yanix-browser.vercel.app/ --school`.
 

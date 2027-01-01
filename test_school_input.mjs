@@ -11,7 +11,17 @@ async function script(file){
 }
 const {schoolInput,promptCode,wheelDirection,wheelCursor,schoolZoom,wheelSteps,cameraFov}=await script('school-input')
 const {controller,padAxes,touchStick}=await script('controller')
-const {stickVector}=await script('touch')
+const {stickVector,arcadeDirections}=await script('touch')
+assert.deepEqual(arcadeDirections(0,0),[])
+assert.deepEqual(arcadeDirections(.08,-.1),[])
+const octants=[['Right'],['Right','Up'],['Up'],['Left','Up'],['Left'],['Left','Down'],['Down'],['Right','Down']]
+for(let sector=0;sector<8;sector++){
+  for(const drift of [-.38,0,.38]){
+    const a=sector*Math.PI/4+drift
+    assert.deepEqual(arcadeDirections(...stickVector(42*Math.cos(a),-42*Math.sin(a),36)),octants[sector])
+  }
+}
+console.log('PASS arcade stick center, cardinal directions and diagonals')
 assert.deepEqual(stickVector(1,-2,36),[0,0])
 assert.deepEqual(stickVector(0,-90,36),[0,1])
 const diagonal=stickVector(60, -60, 36)

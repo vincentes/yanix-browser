@@ -65,7 +65,7 @@ export function sideInput({s,view,get,call,guard,dialog,files,showOriginal,advan
       let profile='menu'
       if(s.map)profile='townMap'
       else if(!s.loss&&!s.pickpocket){
-        if(s.paused)profile='sidePause'
+        if(s.paused)profile='resumeStart'
         else if(s.canMove||s.sight||s.trajectory){
           const ready=scene==='RivalBakeryScene'||(scene==='AsylumScene'&&s.pebbles>0)
           profile=ready?'aimable':'stealth'

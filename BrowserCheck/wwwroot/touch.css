@@ -84,7 +84,7 @@
 }
 .touchDeck .touchItems{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 .touchDeck .touchItems .touchKey{
-  position:relative;border-radius:10px;width:min(19vw,78px);font-size:13px;font-weight:600;
+  position:relative;inset:auto;border-radius:10px;width:min(19vw,78px);font-size:13px;font-weight:600;
   border:1px solid #f5c5db38
 }
 .touchDeck.aiming .touchItems.game,.touchDeck:not(.aiming) .touchItems.aim{display:none}
@@ -131,9 +131,37 @@ html.touchEnabled #player header:has(#tools){
 /* Minigames use their original jump, attack, dodge and lock inputs. */
 .touchDeck .touchWord{font-size:calc(var(--unit)*.29);letter-spacing:-.02em}
 .touchDeck[data-mode^=arcade] .touchMore{left:calc(var(--left) + 2*var(--step))}
-.touchDeck[data-mode=arcade14] .touchMore{left:calc(var(--left) + var(--step))}
+.touchDeck:is([data-scene=HNSGameplay],[data-scene=YanvaniaScene]) .touchMore{left:auto;right:var(--right)}
+.touchDeck[data-scene=HNSGameplay] .touchPhone{left:auto;right:calc(var(--right) + var(--step))}
+.touchDeck:is([data-scene=HNSGameplay],[data-scene=YanvaniaScene]) .touchTray{left:auto;right:var(--right)}
+.touchArcade{
+  position:absolute;right:var(--right);bottom:var(--foot);display:flex;
+  gap:calc(var(--unit)*.2);align-items:flex-end
+}
+.touchDeck .touchArcade .touchKey{
+  position:relative;inset:auto;width:calc(var(--unit)*1.17);height:calc(var(--unit)*1.17);
+  font-size:calc(var(--unit)*.315)
+}
+.touchDeck .touchArcade .touchKey:last-child{
+  width:calc(var(--unit)*1.39);height:calc(var(--unit)*1.39);font-size:calc(var(--unit)*.37)
+}
+.touchDeck .touchArcade .touchKey:last-child:not(.isDown){background:#fce8f3;color:#972055;text-shadow:none}
+@media (orientation:landscape){
+  /* Arcade canvases stay at 16:9 even when the display is letterboxed. */
+  .touchDeck[data-mode^=arcade]{--stage:min(100dvh,56.25vw)}
+  .touchDeck[data-mode=arcade62]{--foot:max(50dvh - .35*var(--stage),env(safe-area-inset-bottom))}
+  .touchDeck[data-mode=arcade41]{--foot:max(50dvh - .38*var(--stage),env(safe-area-inset-bottom))}
+  .touchDeck[data-mode=arcade41] .touchFace{bottom:max(50dvh - .19*var(--stage),env(safe-area-inset-bottom))}
+}
+@media(min-aspect-ratio:3/2) and (max-aspect-ratio:21/10){
+  html.touchEnabled #player:has(#view:is([data-scene=HNSGameplay],[data-scene=YanvaniaScene])) header:has(#tools){
+    left:auto;right:max(12px,2.7vmin,env(safe-area-inset-right));flex-direction:row-reverse
+  }
+  .touchDeck[data-scene=HNSGameplay] .touchMore{right:calc(var(--right) + 2*var(--step))}
+  .touchDeck[data-scene=YanvaniaScene] .touchMore{right:calc(var(--right) + var(--step))}
+}
 .touchDeck [data-code=TouchAim]:not(.isDown) ~ [data-code=TouchFire]{display:none}
-.touchDeck:is([data-mode=stealth],[data-mode=aimable],[data-mode=sidePause]) .touchMore{left:calc(var(--left) + 2*var(--step))}
+.touchDeck:is([data-mode=stealth],[data-mode=aimable],[data-mode=resumeStart],[data-mode=resumeEscape]) .touchMore{left:calc(var(--left) + 2*var(--step))}
 .touchDeck[data-mode=townMap] .touchMap{left:calc(var(--left) + var(--step))}
 .touchDeck[data-mode=townMap] .touchMore{left:calc(var(--left) + 2*var(--step))}
 .touchDeck[data-scene=BurazaTownScene][data-mode=stealth] .touchMore{left:calc(var(--left) + 3*var(--step))}

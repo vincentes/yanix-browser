@@ -1,6 +1,7 @@
 // The CIL controllers own game state and transitions. This adapter projects the
 // installed renderers and widgets through the original cameras at a 16:9 aspect.
-import {touchLook} from './touch.js'
+import {arcadeDirections,touchLook} from './touch.js'
+import {padAxes} from './controller.js'
 import {bank,label,sprite} from './ngui.js'
 import {setHint,element} from './menus.js'
 import {stage3d} from './arcade-stage.js'
@@ -116,7 +117,13 @@ export function arcade({s,view,bar,dialog,call,get,panels,guard,advance}){
   canvas.height=900
   const spatial=!!s.arcade.camera
   const hns=s.arcade.level===62
-  if([14,21,41,62].includes(s.arcade.level))view.dataset.touchMode='arcade'+s.arcade.level
+  const playable=[14,21,41,62].includes(s.arcade.level)
+  function controls(a){
+    if(!playable)return
+    const mode=a.pause&&a.level!==14?(hns?'resumeEscape':'resumeStart'):'arcade'+a.level
+    if(view.dataset.touchMode!==mode)view.dataset.touchMode=mode
+  }
+  controls(s.arcade)
   if(spatial)Object.assign(canvas.style,{position:'absolute',inset:0,zIndex:1})
   const load=element(stage,'span','worldStatus','Loading…')
   const footer=element(bar,'span',null)
@@ -125,12 +132,18 @@ export function arcade({s,view,bar,dialog,call,get,panels,guard,advance}){
   let dx=0,dy=0,wheel=0
   function render(){
     const a=state.arcade
+    controls(a)
     draw(a)
     for(const [key,val] of Object.entries(a))if(typeof val==='number'||typeof val==='boolean')canvas.dataset[key]=String(val)
     setHint(footer,hns?'WASD    Move    Click    Attack    Right click    Lock    Shift    Dodge    1–4    Style    Q    Ultimate    Esc    Pause':a.level===14?'Arrows    Move    Double tap    Run    Z    Attack    X    Jump':a.level===41?'WASD    Move    Drag to look    F    Light    R    Heavy    E    Roll    Q    Super    Esc    Pause':[13,20,61].includes(a.level)?'↑ ↓    Choose     E    Select     Q    Back':a.level===23?'Arrow keys    Match symbols':a.level===21?'Arrows    Move     Z    Shoot     Shift    Slow     Esc    Pause':'Press any key')
   }
   function step(n){
-    let buttons=[...new Set(down.values())].join(',')
+    const held=new Set(down.values())
+    if(playable&&!state.arcade.pause){
+      const [x,y]=padAxes()
+      if(x||y)for(const direction of arcadeDirections(x,y))held.add(direction)
+    }
+    let buttons=[...held].join(',')
     if(dx||dy||wheel){
       buttons+='@'+[dx/n,dy/n,wheel/n].join('|')
       dx=dy=wheel=0

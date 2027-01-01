@@ -9,6 +9,16 @@ export function stickVector(x,y,radius){
   return [x*scale,-y*scale]
 }
 
+// The arcade controllers read buttons rather than analog axes. Divide the
+// circle into eight equal sectors so one thumb can hold a diagonal.
+export function arcadeDirections(x,y){
+  const edge=Math.max(.14,Math.hypot(x,y)*Math.sin(Math.PI/8))
+  const keys=[]
+  if(Math.abs(x)>edge)keys.push(x>0?'Right':'Left')
+  if(Math.abs(y)>edge)keys.push(y>0?'Up':'Down')
+  return keys
+}
+
 const icons={
   resume:'M7 4l12 8-12 8Z',
   target:'M12 2v5m0 10v5M2 12h5m10 0h5M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0',
@@ -117,7 +127,7 @@ export function installTouch(){
     if(surface.hidden)return
     const game=mode==='game',school=scene==='SchoolScene'
     const stealth=['stealth','aimable','townMap'].includes(mode)
-    if(game||stealth||mode==='wheel'){
+    if(game||stealth||mode==='wheel'||mode.startsWith('arcade')){
       const pad=group('touchStick')
       pad.setAttribute('aria-label',mode==='wheel'?'Choose a reply':'Move')
       pad.dataset.code='stick'
@@ -127,8 +137,12 @@ export function installTouch(){
       const cross=group('touchCross')
       for(const name of ['Up','Left','Right','Down'])button(cross,'Arrow'+name,name,name.toLowerCase())
     }
-    const face=group('touchFace')
-    for(const code of ['E','Q','F','R'])button(face,'Key'+code,code)
+    const actions=['arcade14','arcade21','arcade62'].includes(mode)
+    if(!actions){
+      const face=group('touchFace')
+      const combat=mode==='arcade41'?{F:'Light',R:'Heavy',E:'Roll',Q:'Super'}:null
+      for(const code of ['E','Q','F','R'])button(face,'Key'+code,combat?.[code]??code,null,combat?'touchWord':'')
+    }
     if(game){
       if(scene!=='StreetScene')extras('Enter','Phone or notepad','phone','touchPhone')
       if(school){
@@ -146,7 +160,9 @@ export function installTouch(){
       run=extras('TouchRun','Run','run','touchRun')
       run.setAttribute('aria-pressed','false')
     }
-    if(mode==='sidePause')extras('KeyP','Resume','resume','touchPhone')
+    if(mode==='resumeStart'||mode==='resumeEscape'){
+      extras(mode==='resumeEscape'?'Escape':'KeyP','Resume','resume','touchPhone')
+    }
     if(stealth){
       if(mode!=='townMap')extras('KeyP','Pause','pause','touchPhone')
       if(scene==='BurazaTownScene')extras('Space','Map','map','touchMap')
@@ -167,15 +183,22 @@ export function installTouch(){
     }
     if(mode.startsWith('arcade')){
       if(mode!=='arcade14')extras(mode==='arcade62'?'Escape':'KeyP','Pause','pause','touchPhone')
-      if(mode==='arcade14'||mode==='arcade21'){
-        const jump=mode==='arcade14'
-        extras('KeyZ',jump?'Hit':'Fire',null,'touchShoot touchWord')
-        extras(jump?'KeyX':'ShiftLeft',jump?'Jump':'Slow',null,'touchAim touchWord')
-        if(jump)extras('ShiftLeft','Run','run','touchRun')
-      }else if(mode==='arcade62'){
-        extras('TouchAttack','Hit',null,'touchShoot touchWord')
-        extras('TouchLock','Lock',null,'touchAim touchWord')
-        extras('ShiftLeft','Dodge','run','touchRun')
+      if(actions){
+        const controls=group('touchArcade')
+        if(mode==='arcade62'){
+          button(controls,'KeyQ','Ult').setAttribute('aria-label','Ultimate')
+          button(controls,'TouchLock','Lock')
+          button(controls,'TouchAttack','Hit')
+          extras('ShiftLeft','Dodge',null,'touchRun touchWord')
+        }else if(mode==='arcade14'){
+          button(controls,'KeyX','Jump')
+          button(controls,'KeyZ','Hit')
+          run=extras('ShiftLeft','Run','run','touchRun')
+        }else{
+          run=button(controls,'ShiftLeft','Slow')
+          button(controls,'KeyZ','Fire')
+        }
+        run?.setAttribute('aria-pressed','false')
       }
     }
     if(mode!=='exclusive'&&mode!=='wheel'&&!(scene==='NewTitleScene'&&Number(view.dataset.phase)<4)){
@@ -186,7 +209,11 @@ export function installTouch(){
         if(name==='styles'&&mode!=='arcade62')continue
         if(name==='game'&&(!game||!school)||name==='aim'&&!aim||name==='other'&&game&&school)continue
         const section=group('touchItems '+name,tray)
-        for(const [code,label] of rows)button(section,code,label)
+        if(actions&&name==='other')for(const code of ['E','Q','F','R'])button(section,'Key'+code,code)
+        for(const [code,label] of rows){
+          if(actions&&['ShiftLeft','KeyZ'].includes(code))continue
+          button(section,code,label)
+        }
         if(name==='other'&&mode.startsWith('arcade')){
           button(section,'KeyY','Y')
           button(section,'KeyH','H')
