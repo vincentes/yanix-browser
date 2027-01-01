@@ -124,7 +124,8 @@ def check(page, base, webkit):
     mode("game")
     page.wait_for_selector("canvas.schoolMinimap:visible", timeout=37000)
     clear_of_map()
-    print("PASS walking to school and minimap placement", flush=True)
+    until("document.querySelector('canvas.schoolMinimap').getAttribute('aria-description')?.length > 0")
+    print("PASS walking to school, landmark icons and minimap placement", flush=True)
 
     tap("KeyC")
     world("stance==='1'")

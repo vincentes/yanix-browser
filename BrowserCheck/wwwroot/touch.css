@@ -96,7 +96,7 @@ html.touchEnabled #player header:has(#tools){
 .touchEnabled #player #toolmenu{max-height:85dvh;overflow:auto}
 .touchEnabled #player #view canvas.schoolMinimap{
   bottom:calc(max(14.6dvh,env(safe-area-inset-bottom)) + clamp(107px,min(16.065vw,30.09dvh),143px) + 12px)!important;
-  margin-bottom:0;width:clamp(86px,25.98dvh,143px)!important;
+  margin-bottom:0;width:clamp(98px,31.5dvh,166px)!important;
   left:max(12px,2.7vmin,env(safe-area-inset-left))!important
 }
 .touchEnabled #player.inWorld footer:has(>span){pointer-events:none}
@@ -116,7 +116,7 @@ html.touchEnabled #player header:has(#tools){
   .touchDeck.aiming .touchVision{display:none}
   .touchEnabled #player #view canvas.schoolMinimap{
     bottom:calc(max(14.6dvh,env(safe-area-inset-bottom)) + clamp(107px,29.325vw,143px) + var(--step,60px) + 14px)!important;
-    width:clamp(84px,26vw,145px)!important
+    width:clamp(98px,32vw,166px)!important
   }
 }
 

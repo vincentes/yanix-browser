@@ -1,3 +1,4 @@
+import {campusPlaces,drawPlace} from './school-places.js'
 import {hudFrame} from './school-hud.js'
 
 // School navigation is read-only. Running MapScript here would pause the day,
@@ -122,9 +123,10 @@ function stairs(ctx,x,y){
   path(ctx,[x-5,y+4,x-2,y+4,x-2,y+1,x+1,y+1,x+1,y-2,x+4,y-2,x+4,y-5])
   ctx.strokeStyle=ink;ctx.lineWidth=4.2;ctx.stroke()
   ctx.strokeStyle=paper;ctx.lineWidth=1.6;ctx.stroke()
+  return true
 }
 
-function trace(ctx,points,index,position,floor,scale,follow){
+function trace(ctx,points,index,position,floor,scale,follow,lines){
   ctx.beginPath()
   if(follow)ctx.moveTo(0,0)
   let join=follow
@@ -132,7 +134,10 @@ function trace(ctx,points,index,position,floor,scale,follow){
     const p=points[i]
     const visible=Math.abs(p.y-floor.center[1])<=2.25
     const x=p.x-position.x,y=position.z-p.z
-    if(join&&visible)ctx.lineTo(x,y)
+    if(join&&visible){
+      ctx.lineTo(x,y)
+      lines.push([i===index?position:points[i-1],p])
+    }
     else if(visible)ctx.moveTo(x,y)
     join=visible
   }
@@ -140,7 +145,34 @@ function trace(ctx,points,index,position,floor,scale,follow){
   ctx.strokeStyle=accent;ctx.lineWidth=3/scale;ctx.stroke()
 }
 
-function paint(ctx,texture,floors,n,landings,position,look,facing,route,trail,goal,gate){
+// Never cover a navigation cue or draw half a glyph on the frame edge.
+// The route is in world coordinates, so its clearance scales with the map.
+function blocksPath(place,lines,r){
+  for(const [a,b] of lines){
+    const dx=b.x-a.x,dz=b.z-a.z
+    const px=place.x-a.x,pz=place.z-a.z
+    const t=Math.max(0,Math.min(1,(dx*px+dz*pz)/(dx*dx+dz*dz||1)))
+    if((px-t*dx)**2+(pz-t*dz)**2<r*r)return true
+  }
+  return false
+}
+
+export function visiblePlaces(places,offset,zoom,iconScale,blocked,lines){
+  const chosen=[]
+  for(const place of places){
+    const [dx,dy]=offset(place)
+    const x=originX+dx,y=originY+dy
+    const r=(place.kind==='Classroom'?12:9)*iconScale
+    if(x<r+3||x>width-r-3||y<r+3||y>height-r-3)continue
+    if(blocked.some(([a,b,u])=>(x-a)**2+(y-b)**2<(r+u+1)**2))continue
+    if(blocksPath(place,lines,(r+3)/zoom))continue
+    blocked.push([x,y,r])
+    chosen.push({place,x,y})
+  }
+  return chosen
+}
+
+function paint(ctx,texture,floors,n,landings,position,look,facing,route,trail,goal,gate,places,iconScale){
   const floor=floors[n]
   // Widen smoothly along the long entrance avenue and zoom in indoors.
   const outdoor=Math.min(1,Math.max(0,(Math.max(Math.abs(position.z),Math.abs(position.x))-31)/30))
@@ -155,7 +187,8 @@ function paint(ctx,texture,floors,n,landings,position,look,facing,route,trail,go
   ctx.scale(scale,scale)
   ctx.drawImage(texture,mx-position.x-floor.width/2,position.z-mz-floor.height/2,floor.width,floor.height)
   const points=route?.points??trail
-  if(points?.length)trace(ctx,points,route?.i??0,position,floor,scale,!!route)
+  const lines=[]
+  if(points?.length)trace(ctx,points,route?.i??0,position,floor,scale,!!route,lines)
   ctx.restore()
 
   // A short sight cone shows the view direction even when walking backwards.
@@ -170,31 +203,41 @@ function paint(ctx,texture,floors,n,landings,position,look,facing,route,trail,go
     const [x,y]=offset(target)
     if(Math.hypot(x,y)>17)pin=edge(x,y,13)
   }
-  for(const landing of landings){
-    const [dx,dy]=offset(landing)
-    const x=originX+dx,y=originY+dy
-    if(pin&&Math.hypot(pin[0]-x,pin[1]-y)<20)continue
-    stairs(ctx,x,y)
-  }
-  if(pin){
-    const type=!points?.length||goal&&target.distanceTo?.(goal)<2?(goal===gate?'gate':'desk'):'other'
-    destination(ctx,...pin,type,floorAt(floors,target.y)-n)
-  }
+  const floorDelta=pin?floorAt(floors,target.y)-n:0
   // Compass is on the bezel. Slide past an objective on the same bearing.
   let [nx,ny]=edge(-Math.sin(look)*width,-Math.cos(look)*width,10)
   if(pin&&Math.hypot(pin[0]-nx,pin[1]-ny)<31){
     if(nx<=11||nx>=width-11)ny=pin[1]+(pin[1]<originY?25:-25)
     else nx=pin[0]+(pin[0]<originX?32:-32)
   }
+  const right=nx<36&&ny>height-26||pin&&pin[0]<39&&pin[1]>height-28
+  const floorX=right?width-15:15
+  const blocked=[[originX,originY,11],[nx,ny,7.2],[floorX,height-10,12]]
+  if(pin){
+    blocked.push([...pin,11])
+    if(floorDelta)blocked.push([pin[0]+(pin[0]>width-29?-13:13),pin[1],5])
+  }
+  for(const landing of landings){
+    const [dx,dy]=offset(landing)
+    const x=originX+dx,y=originY+dy
+    if(pin&&Math.hypot(pin[0]-x,pin[1]-y)<20)continue
+    if(stairs(ctx,x,y))blocked.push([x,y,7])
+  }
+  const visible=visiblePlaces(places,offset,scale,iconScale,blocked,lines)
+  for(const {place,x,y} of visible)drawPlace(ctx,place,x,y,iconScale)
+  if(pin){
+    const type=!points?.length||goal&&target.distanceTo?.(goal)<2?(goal===gate?'gate':'desk'):'other'
+    destination(ctx,...pin,type,floorDelta)
+  }
   ctx.beginPath();ctx.arc(nx,ny,7.2,0,TAU)
   ctx.fillStyle=ink;ctx.fill()
   lettering(ctx,'N',nx,ny+.5,9.5)
-  const right=nx<36&&ny>height-26||pin&&pin[0]<39&&pin[1]>height-28
-  lettering(ctx,n===floors.length-1?'RF':(n+1)+'F',right?width-15:15,height-10,11)
+  lettering(ctx,n===floors.length-1?'RF':(n+1)+'F',floorX,height-10,11)
   arrow(ctx,facing-look)
+  return visible
 }
 
-export function schoolMinimap({host,signal,metadata,floorData,areas,gate}){
+export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,classic,doors}){
   const canvas=document.createElement('canvas')
   canvas.className='schoolMinimap'
   canvas.setAttribute('aria-label','School minimap')
@@ -214,12 +257,19 @@ export function schoolMinimap({host,signal,metadata,floorData,areas,gate}){
   window.addEventListener('resize',resize,{signal})
   const toggle=document.querySelector('#minimap')
   const cache=new Map()
-  let floors,pending=false,retry=0,previous=-1,prior=-Infinity,lastKey
+  let floors,places,description,pending=false,retry=0,previous=-1,prior=-Infinity,lastKey
   function hide(){if(!canvas.hidden)canvas.hidden=true}
   async function prepare(y){
     pending=true
     try{
-      floors??=(await metadata()).floors
+      if(!floors){
+        const view=await metadata()
+        floors=view.floors
+        places=floors.map(()=>[])
+        for(const place of campusPlaces(view,{classic,areas,gate,locker,doors})){
+          places[floorAt(floors,place.y)].push(place)
+        }
+      }
       if(signal.aborted)return
       const n=floorAt(floors,y,previous)
       if(cache.has(n))return
@@ -259,17 +309,23 @@ export function schoolMinimap({host,signal,metadata,floorData,areas,gate}){
       if(next!=null&&floors[next]&&!cache.has(next)&&landings.some(p=>Math.hypot(pos.x-p.x,pos.z-p.z)<9))
         prepare(floors[next].center[1])
     }
+    const iconScale=document.documentElement.classList.contains('touchEnabled')?1.18:1
     const ratio=Math.min(3,Math.max(1.5,frame.mapWidth*devicePixelRatio/width))
     const w=Math.round(width*ratio),h=Math.round(height*ratio)
     const points=route?.points??trail
     if(!canvas.hidden&&lastKey&&lastKey.points===points&&lastKey.goal===goal&&lastKey.i===route?.i&&
-       lastKey.w===w&&previous===n&&Math.abs(lastKey.x-pos.x)<.01&&Math.abs(lastKey.z-pos.z)<.01&&
+       lastKey.w===w&&lastKey.iconScale===iconScale&&previous===n&&Math.abs(lastKey.x-pos.x)<.01&&Math.abs(lastKey.z-pos.z)<.01&&
        Math.abs(lastKey.look-look)<.001&&Math.abs(lastKey.facing-facing)<.001)return
-    lastKey={points,goal,i:route?.i,w,x:pos.x,z:pos.z,look,facing}
+    lastKey={points,goal,iconScale,i:route?.i,w,x:pos.x,z:pos.z,look,facing}
     previous=n
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     ctx.setTransform(w/width,0,0,h/height,0,0)
-    paint(ctx,texture,floors,n,landings,pos,look,facing,route,trail,goal,gate)
+    const visible=paint(ctx,texture,floors,n,landings,pos,look,facing,route,trail,goal,gate,places[n],iconScale)
+    const names=visible.map(item=>item.place.name).join(', ')
+    if(names!==description){
+      canvas.setAttribute('aria-description',names)
+      description=names
+    }
     canvas.dataset.floor=String(n+1)
     if(points?.length)canvas.dataset.route=route?'walk':'trail'
     else delete canvas.dataset.route

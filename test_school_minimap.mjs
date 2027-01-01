@@ -13,7 +13,10 @@ for(const [w,h] of [[320,568],[390,844],[768,1024]]){
   assert.ok(frame.marginX>=20&&frame.marginY>=14)
   equal([frame.right*frame.sx+frame.marginX,frame.top*frame.sy+frame.marginY],[w/2,h/2])
 }
-const {floorAt,mapOffset,edge}=await import(url((await source('school-minimap')).replace('./school-hud.js',hud)))
+const placesSource=url(await source('school-places'))
+const {campusPlaces}=await import(placesSource)
+const {floorAt,mapOffset,edge,visiblePlaces}=await import(url((await source('school-minimap'))
+  .replace('./school-hud.js',hud).replace('./school-places.js',placesSource)))
 for(const [width,height] of [[1366,768],[1024,768],[1680,780],[2560,1440]]){
   const f=hudFrame(width,height)
   function placed(id,x,y,parent=0){
@@ -61,3 +64,57 @@ for(let i=0;i<=360;i++){
   assert.ok(u*(x-cx)+v*(y-cy)>0)
 }
 console.log('PASS  Floor changes, stair landings, camera bearings and clipped destinations')
+
+// Check the map panel transform, both eras, and clearance at landmark scale.
+const room=(id,text,p)=>({tag:'Rooms',active:true,parent:7,p,
+  widgets:[{id,text,kind:'UILabel',enabled:true}]})
+const fixture={changes:[91,92],nodes:[
+  {tag:'Rooms',name:'TopDownPanel',t:7,p:[1,0,0],s:[.01,.01,.01]},
+  room(91,"Info-chan's Room",[0,900,2600]),room(92,'Gaming Club',[2600,500,1200]),
+  room(93,'Cooking\nClub',[-1200,100,2600]),room(94,'Classroom 1-1',[-1200,100,-2500]),
+  room(95,"West Girls' Bathroom",[-2725,100,-2850])
+]}
+const model=campusPlaces(fixture)
+assert.deepEqual(model.map(p=>p.kind),["Info-chan's Room",'Gaming Club','Cooking Club','Classroom','Girls’ restroom'])
+assert.deepEqual(model.map(p=>floorAt(floors,p.y)),[2,1,0,0,0])
+assert.deepEqual([model[2].x,model[2].z],[-11,26])
+const old=campusPlaces(fixture,{classic:true,doors:[
+  {name:'Gym Storage Room',at:[15,0,62]},{name:'Gym Storage Room',at:[15,0,82]}]})
+assert.deepEqual(old.slice(0,2).map(p=>p.kind),['Newspaper Club','Sociology Classroom'])
+assert.equal(old.length,6)
+assert.equal(old.at(-1).z,72)
+assert.equal(old.at(-1).kind,'Storage Room')
+
+const candidates=[[0,0],[1,11],[-28,1],[42,15],[44,16],[0,110],[76,10]].map(([x,z])=>({x,z}))
+for(const scale of [1,1.18]){
+  const blocked=[[108,134*.61,11],[80,134*.61,10]]
+  const lines=[[{x:76,z:-10},{x:76,z:22}]]
+  const shown=visiblePlaces(candidates,p=>[p.x,p.z],1,scale,blocked,lines)
+  assert.deepEqual(shown.map(s=>s.place),[candidates[3]])
+}
+console.log('PASS place icons, era and floor changes, doorway grouping and route clearance')
+
+// With a local export, also check every original room label, including both
+// renamed locations. The packer stores the map metadata separately from PNGs.
+if(process.argv[2]){
+  const {gunzipSync}=await import('node:zlib')
+  const root=process.argv[2]
+  const index=JSON.parse(await readFile(root+'/index.json'))
+  async function load(name){
+    const entry=index['/runtime/'+name]
+    const data=await readFile(root+'/blobs/'+entry.sha256)
+    return JSON.parse(entry.encoding?gunzipSync(data):data)
+  }
+  const view=await load('school-map'),{school}=await load('scene')
+  for(const classic of [false,true]){
+    const rooms=campusPlaces(view,{classic})
+    assert.equal(rooms.length,view.nodes.filter(n=>n.tag==='Rooms'&&n.widgets.some(w=>w.kind==='UILabel')).length)
+    assert.equal(rooms.some(p=>p.name==='Newspaper Club'),classic)
+    assert.equal(rooms.some(p=>p.name==='Gaming Club'),!classic)
+    const places=campusPlaces(view,{classic,areas:school.areas,gate:{x:0,y:0,z:-75},doors:school.doors,
+      locker:school.points[school.anchors.YandereShoeLockerScript]})
+    assert.ok(places.every(p=>[p.x,p.y,p.z].every(Number.isFinite)))
+    for(const place of places)assert.ok(place.name&&place.kind)
+    console.log('PASS',classic?1989:2026,rooms.length,'room labels and',places.length,'places')
+  }
+}
