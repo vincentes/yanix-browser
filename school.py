@@ -44,6 +44,18 @@ class Coordinates:
                 self.point(j)
 
 
+def sliding_pose(panel, fields, index):
+    # Some doors were saved against the wall even though the controller
+    # starts closed. Keep the baked mesh origin separate from the script's
+    # initial local position so both the panel and collider start in sync.
+    if fields["Swinging"]:return
+    x,y,z=panel["position"]
+    start=fields["OpenPositions" if fields["Open"] else "ClosedPositions"][index]
+    if abs(start-x)>1e-5:
+        panel["bakedX"]=x
+        panel["position"]=(start,y,z)
+
+
 def door_data(level,controllers,coords,script_for,schema_for,era_objects):
     doors=[]
     alternatives={}
@@ -109,6 +121,7 @@ def door_data(level,controllers,coords,script_for,schema_for,era_objects):
             parent=coords.transform(t.m_Father.path_id)
             travel=abs(f["Swing"] if f["Swinging"] else f["OpenPositions"][index]-f["ClosedPositions"][index])
             panels.append(dict(ids=parts(i),pivot=flat(coords.transform(i)),parent=flat(parent),position=xyz(t.m_LocalPosition),travel=travel))
+            sliding_pose(panels[-1],f,index)
         if not panels:continue
         at=coords.points[root][:4]
         if not enabled:

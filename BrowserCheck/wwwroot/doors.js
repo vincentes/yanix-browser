@@ -58,13 +58,13 @@ function panel(source,swing) {
       o.userData.unregister=()=>nodes.delete(o)
     },
     move(x,z,degrees){
-      const dx=x-source.position[0],dz=z-source.position[2],m=source.parent
+      const dx=x-(source.bakedX??source.position[0]),dz=z-source.position[2],m=source.parent
       axis.set(m[0]*dx+m[2]*dz,m[4]*dx+m[6]*dz,m[8]*dx+m[10]*dz)
       turn.makeRotationY(T.MathUtils.degToRad(degrees))
       matrix.makeTranslation(axis.x,axis.y,axis.z).multiply(pivot).multiply(turn).multiply(inverse)
       nodes.forEach((base,o)=>apply(o,base))
       colliders.forEach(place)
-      const travel=swing?Math.abs(T.MathUtils.euclideanModulo(degrees+180,360)-180):Math.abs(dx)
+      const travel=swing?Math.abs(T.MathUtils.euclideanModulo(degrees+180,360)-180):Math.abs(x-source.position[0])
       return Math.min(1,travel/(source.travel||(swing?90:1)))
     }
   }
@@ -92,13 +92,18 @@ export function doors(definitions,boxes,call,canvas,classic=false){
           if(door.swing)door.reach=Math.max(door.reach,2*Math.max(b.w,b.d)+.25)
         }
       }
+      if(part.bakedX!=null)joint.move(part.position[0],part.position[2],0)
     }
   }
   function pose(door,frames,finished){
     if(frames.length!==door.parts.length*3)return
     let aperture=0
     door.parts.forEach((joint,i)=>{
-      aperture+=joint.move(frames[i*3],frames[i*3+1],frames[i*3+2])
+      const part=door.panels[i]
+      // A checkpoint saved before the fix may still have a closed slider
+      // at its baked position. Never override an in-flight animation.
+      const x=finished&&!door.opened&&part.bakedX!=null?part.position[0]:frames[i*3]
+      aperture+=joint.move(x,frames[i*3+1],frames[i*3+2])
     })
     door.portal.aperture=finished?Number(door.opened):aperture/door.parts.length
   }

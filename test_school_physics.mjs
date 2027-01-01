@@ -31,6 +31,44 @@ for(const hz of [1,20,30,60,120,144]){
   close(p.z,-.21)
   assert.ok(canOccupy(p,wall,stand))
 }
+// A desk imported Z-up has its height in matrix column 2. A window
+// pane or closed sliding leaf can have just one horizontal axis.
+for(const [m,end] of [
+  [[1,0,0,0, 0,0,2,1, 0,-.6,0,0, 0,0,0,1],-.5],
+  [[0,1,0,0, 2,0,0,1, 0,0,.6,0, 0,0,0,1],-.5],
+  [matrix(0,1,0,5,2,0),-.2],
+  [matrix(0,1,0,0,2,5,Math.PI/2),-.2],
+]){
+  const boxes=collisionBoxes([row(50,m)])
+  assert.equal(boxes.length,1)
+  const p=point(0,-1)
+  slide(p,boxes,0,3,floor)
+  close(p.z,end)
+  const pose=new Matrix4().set(...m)
+  placeCollider(boxes,boxes[0],pose.elements)
+  assert.ok(!canOccupy(point(0,end+.01),boxes,stand))
+  assert.ok(canOccupy(point(0,end),boxes,stand))
+}
+assert.equal(collisionBoxes([['prompt',unit,true,1,3]]).length,0)
+assert.equal(collisionBoxes([row(51,matrix(0,1,0,0,2,0))]).length,0)
+
+// Broad-phase bounds are not the collision shape. The round corners of a
+// tree, a suspended sphere and a horizontal capsule stay walkable.
+const curved=(m,axis)=>collisionBoxes([[...row(52,m),0,axis]])
+const tree=curved(matrix(0,1,0,1.5,5,1.5),[.75,0,1.75,0])
+assert.ok(canOccupy(point(.7,.7),tree,stand))
+const trunk=point(0,-1.4)
+slide(trunk,tree,0,3,floor)
+close(trunk.z,-.95)
+const hanging=curved(matrix(0,1.1,0,1,1,1),[.5,0,0,0])
+assert.ok(!canOccupy(point(0,0),hanging,stand))
+assert.ok(canOccupy(point(0,0),hanging,crawl))
+const rail=curved(matrix(0,.8,0,2,.2,.2),[.1,.9,0,0])
+assert.ok(!canOccupy(point(.6,.29),rail,stand))
+assert.ok(canOccupy(point(1.14,.2),rail,stand))
+const railApproach=point(.6,-1)
+slide(railApproach,rail,0,2,floor)
+close(railApproach.z,-.3)
 const trapped=point(1,0)
 slide(trapped,wall,0,0,floor)
 close(Math.abs(trapped.z),.21)
@@ -145,6 +183,25 @@ const calls=(method,...args)=>{
   assert.equal(method,'Panels')
   return frames
 }
+// The freezer mesh was baked in its open position. A fresh scene and a
+// pre-fix closed checkpoint must agree with the visible leaf.
+const cold=collisionBoxes([row(24,matrix(-2,1,0,2,2,.1))])
+const freezer=doors([{...input,swing:false,panels:[{
+  ids:[24],pivot:unit,parent:unit,position:[1,0,0],bakedX:-1,travel:2,
+}]}],cold,calls,{dataset:{}})
+const pane={matrix:new Matrix4().set(...cold[0].m),userData:{}}
+freezer.joints.get(24).attach(pane)
+close(cold[0].x,0)
+close(pane.matrix.elements[12],0)
+freezer.restore([[24,0,0,[-1,0,0],false]])
+assert.ok(!canOccupy(point(0,0),cold,stand))
+freezer.restore([[24,1,0,[0,0,0],true]])
+close(cold[0].x,-1)
+close(freezer.portals[0].aperture,.5)
+freezer.restore([[24,1,0,[-1,0,0],false]])
+assert.ok(canOccupy(point(0,0),cold,stand))
+close(cold[0].x,-2)
+close(pane.matrix.elements[12],-2)
 const set=doors([input],panel,calls,{dataset:{}})
 const node={matrix:new Matrix4().set(...panel[0].m),userData:{}}
 set.joints.get(24).attach(node)
@@ -278,3 +335,49 @@ const paused=point(0,-.5)
 assert.equal(followPath(paused,{i:0,points:[point(0,.65)]},.4,panel,floor,stand,set),false)
 close(paused.z,-.5)
 console.log('Controller, floors, slopes, moving doors, prop colliders and guided movement passed.')
+
+// With a browser export, also sweep both layouts against actual scene data.
+// This is independent of streamed render cells, animation timing and saves.
+if(process.argv[2]){
+  const {readFile}=await import('node:fs/promises')
+  const {gunzipSync}=await import('node:zlib')
+  const {unpack}=await source('packet.js')
+  const root=process.argv[2]
+  const index=JSON.parse(await readFile(root+'/index.json'))
+  async function asset(path){
+    const entry=index['/runtime/'+path]
+    const bytes=await readFile(root+'/blobs/'+entry.sha256)
+    return entry.encoding?gunzipSync(bytes):bytes
+  }
+  const settings=JSON.parse(await asset('scene')).school
+  const bytes=await asset('world/SchoolScene')
+  const {data,read}=unpack(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length))
+  const furniture=read(data.furniture,Float32Array)
+  for(const era of [1,2]){
+    const solids=collisionBoxes(data.boxes.filter(r=>!r[5]||r[5]===era))
+    const height=ground(settings.grid,read(era===1?data.grid:data.classicGrid))
+    doors(settings.doors,solids,()=>assert.fail('Unexpected automatic door'),{dataset:{}},era===2)
+    let pieces=0,panels=0
+    for(let i=0;i<furniture.length;i+=6){
+      if(furniture[i+5]&&furniture[i+5]!==era)continue
+      const p=point(furniture[i],furniture[i+2],furniture[i+1])
+      assert.ok(!canOccupy(p,solids,stand),'Unblocked furniture at '+JSON.stringify(p))
+      pieces++
+    }
+    for(const raw of settings.doors){
+      const d=raw.alternative?.era===era?{...raw,...raw.alternative}:raw
+      if(d.inactive||d.opened)continue
+      const [x,y,z,angle]=d.at
+      const a=Math.sin(angle),b=Math.cos(angle)
+      for(const side of [-1,1])for(const offset of [-.3,0,.3]){
+        const p=point(x+b*offset-a*.65*side,z-a*offset-b*.65*side,y)
+        if(!canOccupy(p,solids,stand,height))continue
+        slide(p,solids,1.3*a*side,1.3*b*side,height)
+        assert.ok(side*((p.x-x)*a+(p.z-z)*b)<.04,'Crossed a closed door at '+d.name+' '+d.key)
+        panels++
+      }
+    }
+    assert.ok(pieces>900&&panels>500)
+    console.log('PASS era',era,pieces,'furniture centers and',panels,'closed door approaches')
+  }
+}

@@ -119,8 +119,8 @@ def check(page, url, classic=False):
     until("""window.phys!=null || !!document.querySelector('#view[data-scene="HomeScene"] canvas[data-triangles]')""",180000)
     if not page.evaluate("!!window.phys"):
         home="document.querySelector('canvas.world').dataset.position.split(',').map(Number)"
-        hold('w',home+"[1]<-1.62")
-        hold('d',home+"[0]<-1.9")
+        hold('w',home+"[1]<-2.20")
+        hold('d',"document.querySelector('.context[data-target=Exit]:not([hidden]):enabled')")
         for name in ('Exit','BringItem'):
             keys('e')
             page.wait_for_selector(f'.roomPanel[data-tag="{name}"][data-widgets]',timeout=20000)
@@ -144,14 +144,16 @@ def check(page, url, classic=False):
         return
 
     # Aiming should retain posture and permit camera-relative strafing.
-    place(-8,0,-70)
+    # The old starting point (-8, -70) was inside a spherical hedge.
+    place(-4,0,-70)
+    assert not page.evaluate("phys.solid")
     keys('c')
     until('phys.stance===1')
     page.mouse.move(610,384)
     page.mouse.down(button='right')
     until("phys.view==='aim'")
     assert page.evaluate('phys.stance===1 && phys.eyes<1.12')
-    hold('d',"phys.position[0]>-7.65")
+    hold('d',"phys.position[0]>-3.65")
     x,y,z=xyz()
     assert abs(z+70)<.04 and abs(y)<.1
     assert page.evaluate("Math.abs(phys.yaw-phys.looking)<.01")
@@ -207,6 +209,34 @@ def check(page, url, classic=False):
     hold('e',"phys.passage==='Open'")
     until('phys.closed')
     print("PASS  Live doorway, panel occlusion and traversal",flush=True)
+
+    # Test the same surfaces as the released school, not substitute cubes.
+    # Keep walking for several frames beyond first contact to catch tunneling.
+    def blocked(start,axis,limit):
+        place(*start)
+        assert not page.evaluate("phys.solid"),start
+        page.keyboard.down('w')
+        try:
+            until(f"Math.abs(phys.position[{axis}]-({limit}))<.03")
+            frames(8)
+            assert abs(xyz()[axis]-limit)<.03,xyz()
+            assert not page.evaluate("phys.solid")
+        finally:
+            page.keyboard.up('w')
+
+    blocked((-14,0,-25.22),2,-25.045)                 # Classroom desk
+    blocked((-16,4,-27),2,-26.56)                      # Z-up podium
+    blocked((7.5,0,-56.5),2,-55.95)                    # Round tree
+    blocked((-12,4,-29.6,3.14159265),2,-29.8)         # Thin window wall
+    blocked((68,0,16.55),2,17.03)                      # Tea house doors
+    blocked((26.73,8,-3,-1.570796327),0,26.2)         # Freezer slider
+    until("phys.passage==='Open'")
+    page.evaluate("async()=>{const save=phys.snapshot();await phys.reload(save)}")
+    frames(4)
+    assert abs(xyz()[0]-26.2)<.03 and page.evaluate("phys.passage==='Open'")
+    hold('e',"phys.passage==='Close'")
+    hold('w','phys.position[0]<25.7')
+    print("PASS  Desks, podiums, trunks, thin panels and restored freezer slider",flush=True)
 
     # Both surfaces physically overlap the flat terrain. No floor jump
     # or passage beneath the staircase should occur.

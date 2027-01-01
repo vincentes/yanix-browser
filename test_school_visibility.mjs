@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 const source=await readFile(new URL('./BrowserCheck/wwwroot/visibility.js',import.meta.url))
-const {visibility}=await import('data:text/javascript;base64,'+source.toString('base64'))
+const {visibility,capsuleCast}=await import('data:text/javascript;base64,'+source.toString('base64'))
 const mask=115146033 // StudentScript.Mask in both eras
 const at=(x,y,z)=>({x,y,z})
 function block(layer,x,y,z,w=1,h=3,d=.1,trigger=false,id=0){
@@ -20,6 +20,23 @@ assert.ok(!floor.obscured(at(31,5.5,-12),31,9.5,-12),'open side of the stairwell
 assert.ok(floor.obscured(at(-23.79,3,-20),-23.79,7,-20))
 assert.ok(!floor.obscured(at(-24.99,6,-20),-22.4,4.6,-20),'eye above the slope')
 assert.ok(!floor.obscured(at(-24.99,5,-20),-22.4,3.6,-20),'eye below the slope')
+
+// A trunk has a cylindrical middle and round ends. Camera, photo and
+// item casts can skim a corner of its broad-phase bounds without a hit.
+const trunk=[.5,0,1,0]
+assert.equal(capsuleCast(trunk,0,0,-1,0,0,2),.25)
+assert.equal(capsuleCast(trunk,0,0,-1,0,0,2,.25),.125)
+assert.equal(capsuleCast(trunk,0,2,0,0,-1,0),.5)
+assert.equal(capsuleCast(trunk,0,0,0,0,0,1),0)
+assert.equal(capsuleCast(trunk,.45,1.45,-1,0,0,2),Infinity)
+assert.equal(capsuleCast([.5,0,0,0],-1,0,0,.4,0,0),Infinity)
+assert.equal(capsuleCast([.5,1,0,0],-2,0,0,2,0,0),.25)
+const round=test([...block(0,0,1.5,0,1,3,1),0,trunk])
+assert.ok(round.obscured(at(0,1.5,-1),0,1.5,1))
+assert.ok(!round.obscured(at(.45,2.95,-1),.45,2.95,1))
+const plane=block(0,0,1.5,0,4,3,0)
+const pane=visibility([{...at(0,1.5,0),id:0,r:2,w:2,dy:1.5,d:0,a:1,b:0,m:plane[1]}],[plane],mask)
+assert.ok(pane.obscured(at(0,1.5,-1),0,1.5,1))
 
 const eye=at(0,1.5,-1)
 const across=(s,x=0)=>s.obscured({...eye,x},x,1.52,1)

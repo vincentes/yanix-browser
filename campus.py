@@ -74,6 +74,29 @@ def corridor(name):
                              "ceiling all sides light", "floor left", "floor right"})
 
 
+# These static meshes sometimes ship without a blocker, or with only a
+# small capsule under the desk. Limit the fallback to solid, individual
+# pieces. A whole batched room, archway or row is not a single obstacle.
+solid_furniture={
+    'classroomdesknew','genericclubprops_chairtexture','cookingclub_tablechair',
+    'genericclubprops_bookshelve','genericclubprops_woodentable',
+    'counselorloungechairtexture','counselordesktexture','drumseattexture',
+}
+
+
+def furniture_box(name,go,era,center,extent):
+    x,y,z=map(float,center)
+    w,h,d=map(float,extent)
+    if name not in solid_furniture or not (.11<min(w,d) and max(w,d)<1.4 and .14<h<1.6):return
+    bottom=y-h
+    if abs(bottom-round(bottom/4)*4)>.05:return
+    # Inset a little from the visual edge. Keep a clear aisle between
+    # adjacent seats and clear headroom above each piece.
+    box=np.diag([2*w-.04,2*h,2*d-.04,1.])
+    box[:3,3]=x,y,z
+    return [name,flat(box),False,21,go,era]
+
+
 class Campus(World):
     step=16
     def __init__(self,path,settings):
@@ -102,6 +125,7 @@ class Campus(World):
         import school_display
         school_display.bind(self,settings.get("display"))
         contacts={}
+        blocked={row[4] for row in self.out['boxes'] if not row[2]}
         furniture=('desk','chair','table','shel','locker','bench','planter','cabinet')
         for instances in grouped.values():
             obj=self.resolve(self.scene,instances[0][0])
@@ -149,6 +173,11 @@ class Campus(World):
                         level=round(bottom/4)*4
                         if h>.14 and .11<min(w,d) and max(w,d)<2 and abs(bottom-level)<.05:
                             contacts[go]=(x,level,z,w,d,self.variants.get(go,0))
+                    if baked and transform is None and go not in blocked and name in solid_furniture:
+                        volume=furniture_box(name,go,self.variants.get(go,0),center,extent)
+                        if volume:
+                            self.out['boxes'].append(volume)
+                            blocked.add(go)
                     if silhouette(name):
                         cell=(round(x/(2*self.step)),round(z/(2*self.step)),-100,False)
                     elif corridor(name):

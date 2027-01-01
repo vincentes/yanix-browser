@@ -1,3 +1,5 @@
+import {capsuleCast} from './visibility.js'
+
 // World coordinates, before the Three.js z reflection. Prompt rays are
 // lines. MatchScript uses a sphere collider against layers 0 and 8.
 const step=.02
@@ -20,6 +22,7 @@ function candidates(scene,x,z,reach,throwable){
 function contact(b,x,y,z,dx,dy,dz,r){
   x-=b.x;y-=b.y;z-=b.z
   if(Math.abs(x)>b.r+Math.abs(dx)||Math.abs(z)>b.r+Math.abs(dz)||Math.abs(y)>b.dy+r+Math.abs(dy))return Infinity
+  if(b.round)return capsuleCast(b.round,x,y,z,dx,dy,dz,r)
   const p=[x*b.a+z*b.b,y,z*b.a-x*b.b]
   const v=[dx*b.a+dz*b.b,dy,dz*b.a-dx*b.b]
   const h=[b.w,b.dy,b.d]

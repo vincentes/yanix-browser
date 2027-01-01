@@ -15,11 +15,40 @@ function stationary(m){
   return {x,y,z,inv,r:Math.max(rx,rz),dy:(Math.abs(d)+Math.abs(e)+Math.abs(f))*.5}
 }
 
+// Cast a point or a swept sphere against the finite axis and its two
+// rounded ends. Return a fraction of the entire displacement, or Infinity.
+export function capsuleCast([r,hx,hy,hz],x,y,z,dx,dy,dz,padding=0){
+  const radius=r+padding
+  const hh=hx*hx+hy*hy+hz*hz,dd=dx*dx+dy*dy+dz*dz
+  const ph=x*hx+y*hy+z*hz,dh=dx*hx+dy*hy+dz*hz
+  const pd=x*dx+y*dy+z*dz,c=x*x+y*y+z*z-radius*radius
+  const t=hh?Math.max(-1,Math.min(1,ph/hh)):0
+  if(c+t*(t*hh-2*ph)<=0)return 0
+  if(!dd)return Infinity
+  if(hh){
+    const a=dd-dh*dh/hh,b=pd-ph*dh/hh
+    const disc=b*b-a*(c-ph*ph/hh)
+    if(a>1e-12&&disc>=0){
+      const hit=(-b-Math.sqrt(disc))/a
+      if(hit>=0&&hit<=1&&Math.abs(ph+hit*dh)<=hh)return hit
+    }
+  }
+  const cap=sign=>{
+    const b=pd-sign*dh
+    const disc=b*b-dd*(c+hh-2*sign*ph)
+    if(b>=0||disc<0)return Infinity
+    const hit=(-b-Math.sqrt(disc))/dd
+    return hit<=1?hit:Infinity
+  }
+  return hh?Math.min(cap(-1),cap(1)):cap(0)
+}
+
 // Cast from the eye toward the target. As with Physics.Linecast, a volume
 // enclosing the eye is not a hit, nor is the floor touching the endpoint.
 function entryTime(box,eye,dx,dy,dz){
   const px=eye.x-box.x,py=eye.y-box.y,pz=eye.z-box.z
   if(Math.abs(py)>box.dy+Math.abs(dy)||Math.abs(px)>box.r+Math.abs(dx)||Math.abs(pz)>box.r+Math.abs(dz))return Infinity
+  if(box.round)return capsuleCast(box.round,px,py,pz,dx,dy,dz)||Infinity
   const m=box.inv
   let lo=-Infinity,hi=1
   for(let i=0;i<3;i++){
@@ -81,10 +110,13 @@ export function visibility(boxes,geometry,mask,props={}){
       add(box,box.acousticDoor?26:box.layer)
     }else if(live.has(box.id))add(box,box.layer,true)
   }
-  for(const [,matrix,trigger,layer,id] of geometry){
+  for(const [,matrix,trigger,layer,id,,round] of geometry){
     if(live.has(id)||!((mask|cameraMask)&(1<<layer))||trigger&&layer!==26)continue
-    const box=stationary(matrix)
+    // A zero-thickness wall has no inverse but still has two valid
+    // projected axes. Use the movement plane for that exact component.
+    const box=stationary(matrix)??boxes.find(b=>b.m===matrix&&!b.tilted)
     if(!box||(layer===15||layer===22)&&box.dy<.2&&box.r<.4)continue
+    if(round)box.round=round
     add(box,layer)
   }
   function refresh(){for(const entry of moving)index(entry)}

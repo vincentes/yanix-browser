@@ -51,6 +51,27 @@ def flat(m):
     return m.round(5).flatten().tolist()
 
 
+def round_obstacle(m, collider):
+    """Return the broad-phase box and the world-space capsule inside it."""
+    axes = m[:3, :3]
+    center = axes @ np.array(xyz(collider.m_Center)) + m[:3, 3]
+    scales = np.linalg.norm(axes, axis=0)
+    direction = getattr(collider, "m_Direction", None)
+    segment = np.zeros(3)
+    if direction is None:  # SphereCollider
+        radius = collider.m_Radius * max(scales)
+    else:
+        radius = collider.m_Radius * max(scales[i] for i in range(3) if i != direction)
+        length = scales[direction]
+        if length > 1e-6:
+            half = max(0., collider.m_Height * length / 2 - radius)
+            segment = axes[:, direction] * (half / length)
+    bounds = np.eye(4)
+    bounds[:3, :3] *= 2 * (radius + abs(segment))
+    bounds[:3, 3] = center
+    return flat(bounds), np.round([radius, *segment], 6).tolist()
+
+
 def geometry(mesh, *, skin=False, tree=False):
     ambient = None
     # Read the interleaved vertex streams directly for static batches.
@@ -551,6 +572,20 @@ class World:
             if classic is not None:self.out["boxes"][-1].append(self.variants.get(k,0))
             if grid and not o.m_IsTrigger:
                 for scan in grids(k):scan.box(g[k][0],layer,b)
+        # Student navigation uses a coarse occupancy grid. Player movement
+        # needs the actual desk, trunk and post shapes even before a cell
+        # has streamed in. Do not bake actors or inactive event stand-ins.
+        if self.level in (10,12):
+            for kind,o in colliders:
+                k=o.m_GameObject.path_id
+                if kind=="MeshCollider" or k not in actors or k in movable_cleanup:continue
+                name,_,layer=g[k]
+                if layer not in (0,1,21):continue
+                m,root=transform(actors[k])
+                if m is None or root in ("DisabledManagers","HauntedObjects","Family"):continue
+                bounds,shape=round_obstacle(m,o)
+                if shape[0]>0:
+                    self.out["boxes"].append([name,bounds,False,layer,k,self.variants.get(k,0),shape])
         if grid:
             for kind,o in colliders:
                 k=o.m_GameObject.path_id

@@ -5,37 +5,39 @@ const epsilon=1e-6
 
 export function collisionBoxes(boxes,slabs=false){
   const result=[]
-  for(const [name,m,trigger,layer,id,variant] of boxes){
+  for(const [name,m,trigger,layer,id,variant,round] of boxes){
     if(trigger||(layer===8)!==slabs)continue
-    const dy=(Math.abs(m[4])+Math.abs(m[5])+Math.abs(m[6]))*.5
-    const tilted=Math.abs(m[5])<dy
-    if(tilted&&!slabs)continue
-    const w=Math.hypot(m[0],m[8]),d=Math.hypot(m[2],m[10])
-    if(w<epsilon||d<epsilon)continue
-    result.push({
-      a:m[0]/w,b:m[8]/w,x:m[3],y:m[7],z:m[11],dy,w:w*.5,d:d*.5,
-      name,layer,id,sale:variant===3,r:(w+d)*.5+.3,m,tilted,
-    })
+    // Z-up imports often use local Y for depth. A quarter turn is still
+    // upright. Only a genuinely inclined face can be a stair or slope.
+    const x=Math.abs(m[4]),y=Math.abs(m[5]),z=Math.abs(m[6]),dy=(x+y+z)*.5
+    const tilted=2*dy-Math.max(x,y,z)>1e-5
+    if(tilted&&!slabs&&y<dy&&/ramp|stair/i.test(name))continue
+    const box={name,layer,id,sale:variant===3,m,tilted,round}
+    if(projectBox(null,box,m[3],m[7],m[11],dy,m[0],m[8],m[1],m[9],m[2],m[10]))result.push(box)
   }
   return result
 }
 
-// A carried prop can settle in a different spatial cell. Its visual pose
-// is column-major. Project all three half axes onto a horizontal frame so
-// an upright object laid on its side no longer blocks its original height.
+// Level matrices are row-major and carried props and doors are column-major.
+// Both must produce the same footprint, including a wall with zero thickness.
 export function placeCollider(boxes,box,m){
-  const x=m[12],y=m[13],z=m[14]
-  let ax=m[0],az=m[2]
-  if(Math.hypot(ax,az)<epsilon){ax=m[4];az=m[6]}
-  const scale=Math.hypot(ax,az)
-  if(scale<epsilon)return
-  const a=ax/scale,b=az/scale
-  const w=(Math.abs(a*m[0]+b*m[2])+Math.abs(a*m[4]+b*m[6])+Math.abs(a*m[8]+b*m[10]))*.5
-  const d=(Math.abs(a*m[2]-b*m[0])+Math.abs(a*m[6]-b*m[4])+Math.abs(a*m[10]-b*m[8]))*.5
   const dy=(Math.abs(m[1])+Math.abs(m[5])+Math.abs(m[9]))*.5
+  projectBox(boxes,box,m[12],m[13],m[14],dy,m[0],m[2],m[4],m[6],m[8],m[10])
+}
+function projectBox(boxes,box,x,y,z,dy,ux,uz,vx,vz,wx,wz){
+  // The longest projected edge also avoids normalizing rotation noise on
+  // a nearly vertical axis. A plane needs just one horizontal edge.
+  const u=ux*ux+uz*uz,v=vx*vx+vz*vz,w2=wx*wx+wz*wz
+  const scale=Math.sqrt(Math.max(u,v,w2))
+  if(scale<epsilon)return false
+  const a=(u>=v&&u>=w2?ux:v>=w2?vx:wx)/scale
+  const b=(u>=v&&u>=w2?uz:v>=w2?vz:wz)/scale
+  const w=(Math.abs(a*ux+b*uz)+Math.abs(a*vx+b*vz)+Math.abs(a*wx+b*wz))*.5
+  const d=(Math.abs(a*uz-b*ux)+Math.abs(a*vz-b*vx)+Math.abs(a*wz-b*wx))*.5
   if(boxes&&(Math.abs(x-box.x)+Math.abs(z-box.z)+Math.abs(w-box.w)+Math.abs(d-box.d)+
             Math.abs(a-box.a)+Math.abs(b-box.b)>epsilon))cells.delete(boxes)
   Object.assign(box,{x,y,z,a,b,w,d,dy,r:w+d+.3})
+  return true
 }
 
 // Broad phase for many short moves on a large campus. Each cell stores
@@ -83,6 +85,32 @@ function contactRadius(b,y,shape){
   return gap?Math.sqrt(Math.max(0,radius*radius-gap*gap)):radius
 }
 
+// Closest points of the player's vertical axis and an obstacle's axis.
+// The latter can be tilted, horizontal, or zero length for a sphere.
+function roundContact(p,b,shape,resolve){
+  const [radius,hx,hy,hz]=b.round
+  const low=p.y+shape.bottom+shape.radius,high=p.y+shape.top-shape.radius
+  const px=p.x-b.x,pz=p.z-b.z
+  const plan=hx*hx+hz*hz,dot=px*hx+pz*hz
+  let t=plan>epsilon?clamp(dot/plan,-1,1):0
+  const y=b.y+t*hy,foot=clamp(y,low,high)
+  if(foot!==y&&hy)t=clamp((dot+hy*(foot-b.y))/(plan+hy*hy),-1,1)
+  const x=px-hx*t,z=pz-hz*t,height=b.y+hy*t
+  const gap=height-clamp(height,low,high)
+  const sum=radius+shape.radius,r2=sum*sum-gap*gap,d2=x*x+z*z
+  if(d2>=r2-epsilon)return false
+  if(resolve){
+    const r=Math.sqrt(r2)+epsilon
+    if(d2>epsilon*epsilon){
+      const k=r/Math.sqrt(d2)-1
+      p.x+=x*k;p.z+=z*k
+    }else if(plan>epsilon){
+      p.x+=hz*r/Math.sqrt(plan);p.z-=hx*r/Math.sqrt(plan)
+    }else p.x+=r
+  }
+  return true
+}
+
 function headroom(p,shape,height){
   const ceiling=height?.above?.(p.x,p.z,p.y+shape.bottom+shape.step+.001)
   return ceiling===undefined||ceiling>=p.y+shape.top-epsilon
@@ -94,6 +122,7 @@ function intersects(p,b,shape){
   if(b.disabled&&!b.acousticDoor)return false
   const r=contactRadius(b,p.y,shape)
   if(!r)return false
+  if(b.round)return roundContact(p,b,shape,false)
   const x=p.x-b.x,z=p.z-b.z
   const u=Math.max(0,Math.abs(x*b.a+z*b.b)-b.w)
   const v=Math.max(0,Math.abs(z*b.a-x*b.b)-b.d)
@@ -118,6 +147,10 @@ function separate(p,near,shape){
       if(Math.abs(x)>b.r+shape.radius||Math.abs(z)>b.r+shape.radius)continue
       const r=contactRadius(b,p.y,shape)
       if(!r)continue
+      if(b.round){
+        if(roundContact(p,b,shape,true))changed=true
+        continue
+      }
       const u=x*b.a+z*b.b,v=z*b.a-x*b.b
       let sx=u-clamp(u,-b.w,b.w),sz=v-clamp(v,-b.d,b.d)
       const d2=sx*sx+sz*sz
