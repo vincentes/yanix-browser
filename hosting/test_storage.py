@@ -12,6 +12,8 @@ def tab(context):
     page = context.new_page()
     page.route(ORIGIN, lambda route: route.fulfill(body="<!doctype html>", content_type="text/html"))
     page.route(ORIGIN + "storage.js", lambda route: route.fulfill(body=STORAGE, content_type="text/javascript"))
+    page.route(ORIGIN + "transfer.js", lambda route: route.fulfill(
+        path=Path(__file__).with_name("transfer.js"), content_type="text/javascript"))
     page.goto(ORIGIN)
     page.evaluate("""async () => {
         const {checkpoint} = await import('/storage.js')
@@ -48,6 +50,32 @@ def verify(browser):
         count.onsuccess = () => resolve(count.result)
     })""") == 0
     old.close()
+    assert a.evaluate("""async () => {
+        const {exportFile,prepareImport}=await import('/transfer.js')
+        const {load,replaceRows}=await import('/storage.js')
+        const keys=['profiles/13','school/13/7','photos/13/1','recovery/13']
+        const values=[{Profile_13_Week:3,Profile_13_PlaythroughID:6},
+          {label:'Monday',state:'H4sIAAAA',thumbnail:'/9j/AAAA',owner:6},
+          {image:'/9j/AAAA',flags:[1,0,0,0,0,0],owner:6},
+          {label:'9:30 AM',state:'H4sIAAAA',day:'3/1/0',owner:6}]
+        const rows=keys.map((key,i)=>({key,revision:'',values:values[i]}))
+        const initial=await replaceRows(rows)
+        const {file,info}=await exportFile(13)
+        if(!info.recovery||info.slots!==1||info.photos!==1)throw Error('Missing records')
+        const verify=(id,owner,slot,state)=>id===13&&owner===6&&[1,7].includes(slot)&&state==='H4sIAAAA'
+        const reject=async fn=>{try{await fn()}catch{return}throw Error('Expected rejection')}
+        await reject(()=>prepareImport(file.slice(0,-1),verify))
+        await reject(()=>prepareImport(file,()=>false))
+        const preview=await prepareImport(file,verify)
+        if(!preview.replacing)throw Error('Missing replacement warning')
+        await save(keys[2],initial[2].revision,{})
+        await reject(()=>preview.commit())
+        if((await load(keys))[0].revision!==initial[0].revision)throw Error('Partial write')
+        await (await prepareImport(file,verify)).commit()
+        return (await load(keys)).every((r,i)=>r.revision!==initial[i].revision&&
+          JSON.stringify(r.values)===JSON.stringify(values[i]))
+    }""")
+    print("PASS transfer validation, fresh revisions, preview conflicts and atomic restore")
     assert a.evaluate("async () => Object.keys(await get('school/12')).length") == 10
     assert a.evaluate("async () => Object.keys(await get('photos/3')).length") == 25
     for path, values in [

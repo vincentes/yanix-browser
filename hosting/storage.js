@@ -46,7 +46,7 @@ function transact(db, mode, run) {
   })
 }
 
-async function load(keys, project = record => record) {
+export async function load(keys, project = record => record) {
   const db = await database()
   if (!db) return keys.map(key => project(session.get(key) ?? { revision: '', values: {} }))
   return transact(db, 'readonly', (store, done) => {
@@ -55,6 +55,34 @@ async function load(keys, project = record => record) {
     for (const key of keys) {
       const request = store.get(key)
       request.onsuccess = () => rows.push(project(request.result ?? { revision: '', values: {} }))
+    }
+  })
+}
+
+// A transfer replaces one playthrough and its dependent records together.
+// Read every revision in the write transaction before issuing even one put.
+// A stale tab cannot overwrite an import, including an emptied photo slot.
+export async function replaceRows(rows) {
+  if (!rows.length) return []
+  const db = await database()
+  const entries = rows.map(row => ({ revision: crypto.randomUUID(), values: row.values }))
+  const matches = (row, old) => (old?.revision ?? '') === row.revision
+  if (!db) {
+    if (!rows.every(row => matches(row, session.get(row.key)))) return null
+    rows.forEach((row, i) => { if (!row.checkOnly) session.set(row.key, entries[i]) })
+    return entries
+  }
+  return transact(db, 'readwrite', (store, done) => {
+    let pending = rows.length, conflict = false
+    for (const row of rows) {
+      const request = store.get(row.key)
+      request.onsuccess = () => {
+        if (!matches(row, request.result)) conflict = true
+        if (--pending) return
+        if (conflict) return done(null)
+        rows.forEach((item, i) => { if (!item.checkOnly) store.put(entries[i], item.key) })
+        done(entries)
+      }
     }
   })
 }
@@ -95,21 +123,8 @@ export async function checkpoint(path, options) {
   if (typeof revision !== 'string' || !values || Array.isArray(values) || typeof values !== 'object') {
     return new Response(null, { status: 400 })
   }
-  const db = await database()
-  const next = crypto.randomUUID()
-  if (!db) {
-    if ((session.get(path)?.revision ?? '') !== revision) return new Response(null, { status: 409 })
-    session.set(path, { revision: next, values })
-    return Response.json({ revision: next })
-  }
-  const updated = await transact(db, 'readwrite', (store, done) => {
-    const req = store.get(path)
-    req.onsuccess = () => {
-      if ((req.result?.revision ?? '') !== revision) return done(null)
-      store.put({ revision: next, values }, path)
-      done(next)
-    }
-  })
-  if (!updated) return new Response(null, { status: 409 })
+  const result = await replaceRows([{ key: path, revision, values }])
+  if (!result) return new Response(null, { status: 409 })
+  const updated = result[0].revision
   return Response.json({ revision: updated })
 }

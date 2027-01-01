@@ -39,6 +39,10 @@ Pins leave you in control of movement. The route updates if you take a detour. I
 
 ### Saves and downloads
 
+On the hosted site, open **Game tools** at the top left and choose **Saves**. Download a playthrough as a `.yanix` file and move it to your other device. At the title screen, open **Saves** again, choose **Import a save file**, and review the year and file number before confirming. Import replaces that file and its school snapshots, checkpoint and photos. Other files and the shared custom editor remain on the device.
+
+During ordinary school play, a checkpoint is stored separately from the ten manual slots after the first quiet moment past 20 seconds, then about every two minutes when you stop moving. Open the same morning in the bedroom and choose **Resume school**. You can turn off automatic checkpoints under **Saves**.
+
 Saves and photos stay in the browser profile on the site where you play. Clearing site data deletes them. If site storage is blocked, the game warns you before you start. The first visit to school downloads several hundred megabytes.
 
 ## Source

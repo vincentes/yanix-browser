@@ -54,7 +54,7 @@ import {overlay,study,action,element,setHint} from './menus.js'
 
 const vector = (m) => new T.Vector3(m[3], m[7], m[11])
 let practiceView
-export function enter({ host, scene, settings,cameraProfile,definition,schoolStore,photoStore,saveProfile,homeSlot,prefs={},mission,shops,get, call, transition, retry, title, night, classic, uniforms, customHero, bar, dialog }) {
+export function enter({ host, scene, settings,cameraProfile,definition,schoolStore,photoStore,saveProfile,homeSlot,recovery:checkpoint,prefs={},mission,shops,get, call, transition, retry, title, night, classic, uniforms, customHero, bar, dialog }) {
   const school = scene === 'SchoolScene'
   const town = scene === 'StreetScene'
   const home = scene === 'HomeScene'
@@ -218,6 +218,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     schoolView?.clock(clock)
     hour=clock[4]
     lighting.mood=clock[8]
+    lighting.day=clock[1]
     schoolBell(clock[9])
     camera.userData.sanity=clock[10]
     challenge?.update(clock[5])
@@ -1610,6 +1611,16 @@ weekday?fetchBytes('weekday/'+weekday):undefined])
       if(done)return
       environment(scene,night,{boxes:[...boxes,...slabs.filter(s=>!s.tilted)],doors:doorSet?.portals??[],classic,canvas})
       loaded=true
+      if((home&&!night||school)&&!mission)checkpoint?.({
+        home,host,signal:abort.signal,notify,pose:currentView,label:()=>clockText.split('|')[0],
+        ready:()=>!done&&loaded&&!paused()&&!moving&&!guidance&&!confrontation&&
+          (home?!bedroomMenu?.active:available()&&!schoolView?.lesson&&!nearSenpai&&!vision?.active&&!host.dataset.cabinet),
+        resume:saved=>{
+          const next=call('Depart')
+          if(next.scene!=='SchoolScene')throw Error('Could not resume school.')
+          transition({...next,homeSlot:saved})
+        }
+      })
       if(!graphicsLost){
         status.hidden=true
         safeDraw(performance.now())

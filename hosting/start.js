@@ -1,5 +1,6 @@
 import { loadCatalog } from './runtime.js'
 import { persistentStorage } from './storage.js'
+import {installSaves} from './save-tools.js'
 
 const el = id => document.getElementById(id)
 if (location.hash) history.replaceState(null, '', location.pathname + location.search)
@@ -55,7 +56,7 @@ async function start() {
     ])
     if (!persistent) el('player').querySelector('dialog p').textContent = el('temporarySaves').querySelector('span').textContent
     el('player').hidden = false
-    await game.launch('browser')
+    await game.launch('browser',{installSaves})
     // The renderer starts asynchronously. A failed scene must leave the
     // player with a retry action, even if the menu behind it is interactive.
     while (!document.querySelector('canvas[data-triangles]')) {

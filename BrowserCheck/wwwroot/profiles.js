@@ -82,5 +82,10 @@ export async function profiles(token,get){
     if(!jpeg)return null
     return new Response(Uint8Array.from(atob(jpeg),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/jpeg'}})
   }
-  return {portrait,savePortraits,finishStudio,acknowledgeDemo,school:schoolStore(token,get),photos:schoolStore(token,get,'photos'),save,snapshot,persistent,unavailable:id=>!!slots[id]?.error}
+  async function ready(id){
+    while(queues.has(id))await queues.get(id)
+    if(slots[id]?.error)throw Error('This file changed in another tab. Reload and try again.')
+    return slots[id]
+  }
+  return {ready,imported(id,record){slots[id]=record},portrait,savePortraits,finishStudio,acknowledgeDemo,school:schoolStore(token,get),photos:schoolStore(token,get,'photos'),save,snapshot,persistent,unavailable:id=>!!slots[id]?.error}
 }
