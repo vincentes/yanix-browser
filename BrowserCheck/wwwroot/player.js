@@ -563,8 +563,15 @@ function renderScene() {
       const name = i ? 'Ryoba Aishi' : 'Ayano Aishi'
       const year = i ? '1989' : '2026'
       b.setAttribute('aria-label', year + ' / ' + name)
-      node('span', b, name)
-      node('small', b, year)
+      const lead = node('div', b)
+      node('i', lead, 'Play as ')
+      node('span', lead, name)
+      node('i', lead, ' in the year ')
+      node('small', lead, year)
+      node('i', lead, '.')
+      node('div', b, i
+        ? 'This mode is complete, and features ten rivals to eliminate.'
+        : 'This mode is still in development, and features two rivals to eliminate.', 'modeDescription')
     }
     arrows('Left Right')
     hint('A', 'Confirm')

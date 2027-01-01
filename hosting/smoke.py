@@ -141,6 +141,16 @@ def verify(base, school, restore=False):
             page.wait_for_selector('#view[data-scene="NewTitleScene"] .eras button')
             assert page.locator('.eras button small').all_text_contents() == ['2026', '1989']
             assert not page.locator('.eras img').count()
+            assert page.locator('.eras button').evaluate_all("""buttons=>buttons.every(b=>{
+              const css=getComputedStyle(b),bounds=b.getBoundingClientRect()
+              // The selection arrows intentionally sit outside the buttons.
+              const fits=Array.from(b.children).every(child=>{
+                const r=child.getBoundingClientRect()
+                return r.left>=bounds.left&&r.right<=bounds.right&&r.top>=bounds.top&&r.bottom<=bounds.bottom
+              })
+              return css.backgroundImage.startsWith('linear-gradient(')&&parseFloat(css.borderRadius)>0&&
+                fits&&b.scrollHeight<=b.clientHeight+1
+            })""")
             assert 'WebAssembly' not in page.locator('body').text_content()
             assert page.locator('link[rel=icon][href="favicon.svg"]').count() == 1
             assert page.locator('#wait img').evaluate('el => el.naturalWidth > 0')
@@ -181,7 +191,8 @@ def verify(base, school, restore=False):
                         page.keyboard.press("f")
                         assert page.locator('.roomPanel[data-tag="Exit"]').is_visible()
                 page.keyboard.press("f")
-                log("PASS walking, exit and school selection")
+                page.wait_for_selector('canvas.loadingPanel[data-guide="Keyboard"]', timeout=60000)
+                log("PASS walking, exit and keyboard loading guide")
                 # Start walking while the school is still loading. Playwright sends
                 # a single keydown, so this cannot be rescued by OS key repeat.
                 page.wait_for_selector('#view[data-scene="SchoolScene"] canvas.world', state="attached", timeout=60000)

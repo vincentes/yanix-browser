@@ -249,7 +249,7 @@ export function paintSkin({s,view,bar,files}){
       view.prepend(world)
       titleArt(s,world,prev)
       if(s.phase===1){
-        eras.style.bottom=(theme.barHeight+54)*scale+'px'
+        eras.style.bottom=(theme.barHeight+44)*scale+'px'
         view.append(eras)
       }else base.append(place(buttons[0],width/2-125,height-130,250,70))
     }

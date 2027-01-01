@@ -23,34 +23,50 @@
 #player.nativeTitle footer button:focus-visible {outline:2px solid white;outline-offset:-3px;opacity:1}
 #player.nativeTitle footer button>* {opacity:0}
 #player.nativeTitle #view .eras {
+  --unit:calc(var(--game-unit) * 1px);
   position:absolute;left:50%;transform:translateX(-50%);
-  display:grid;grid-template-columns:1fr 1fr;gap:clamp(10px,1.5vw,24px);
-  width:min(92vw,88vh,900px);
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(120 * var(--unit));
+  width:calc(844 * var(--unit));
 }
 #player.nativeTitle #view .eras button {
-  display:flex;align-items:center;justify-content:space-between;
-  min-height:clamp(46px,8.6vh,88px);padding:0 clamp(12px,3vh,30px);
-  background:white;color:#392136;
-  font:400 clamp(22px,4.6vh,46px)/1 menuFont,sans-serif;white-space:nowrap;
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  height:calc(150 * var(--unit));padding:0 calc(17 * var(--unit));
+  color:black;background:linear-gradient(white,#f7c4ff);
+  border:max(2px,calc(3 * var(--unit))) solid black;border-radius:calc(30 * var(--unit));
+  font:400 calc(30 * var(--unit))/1 menuFont,sans-serif;
+  white-space:normal;text-align:center;opacity:.25;overflow:visible;
 }
-#player.nativeTitle #view .eras small {
-  font:600 clamp(14px,2.45vh,25px)/1 system-ui,sans-serif;
-  font-variant-numeric:tabular-nums;
+#player.nativeTitle #view .eras button div:first-child {white-space:nowrap}
+#player.nativeTitle #view .eras :is(i,small) {font:inherit}
+#player.nativeTitle #view .eras .modeDescription {margin-top:1em}
+#player.nativeTitle #view .eras button::before,
+#player.nativeTitle #view .eras button::after {
+  content:'';position:absolute;left:calc(100% + 10 * var(--unit));
+  width:calc(46 * var(--unit));height:calc(76 * var(--unit));
+  clip-path:polygon(0 46%,79% 0,95% 0,100% 4%,100% 96%,95% 100%,79% 100%,0 54%);
+  background:black;
 }
-#player.nativeTitle #view .eras button:hover {background:#ffe3ef}
-#player.nativeTitle #view .eras button[aria-pressed=true] {
-  background:#c51a5d;color:white;
+#player.nativeTitle #view .eras button::after {background:#f9dfff;scale:.74}
+#player.nativeTitle #view .eras button+button::before,
+#player.nativeTitle #view .eras button+button::after {left:auto;right:calc(100% + 10 * var(--unit));transform:scaleX(-1)}
+@media (hover:hover) {
+  #player.nativeTitle #view .eras button:hover {opacity:.75}
 }
-#player.nativeTitle #view .eras button[aria-pressed=true]::before {
-  content:'';width:.68em;height:.68em;margin-right:.35em;
-  background:currentColor;mask:url('favicon.svg') center / contain no-repeat;
-}
-#player.nativeTitle #view .eras button span {margin-right:auto}
+#player.nativeTitle #view .eras button[aria-pressed=true] {opacity:1}
 #player.nativeTitle #view .eras button:focus-visible {outline:3px solid #372336;outline-offset:2px}
-@media (max-aspect-ratio: 6/5) {
-  #player.nativeTitle #view .eras {width:min(80vw,360px);grid-template-columns:1fr}
-  #player.nativeTitle #view .eras button {font-size:clamp(22px,7.5vw,34px);min-height:clamp(46px,7vh,64px);padding:0 18px}
-  #player.nativeTitle #view .eras small {font-size:16px}
+@media (max-height:525px), (max-width:930px), (max-aspect-ratio:6/5) {
+  #player.nativeTitle #view .eras {width:min(83vw,610px)}
+  #player.nativeTitle #view .eras button {
+    height:clamp(48px,15dvh,78px);font-size:clamp(19px,min(4.3vw,7.5dvh),34px);
+    border-radius:.65em;opacity:.56;
+  }
+  #player.nativeTitle #view .eras :is(i,.modeDescription) {display:none}
+  #player.nativeTitle #view .eras small {margin-left:.55em}
+}
+@media (max-aspect-ratio:6/5) {
+  #player.nativeTitle #view .eras {width:min(77vw,365px);grid-template-columns:1fr;gap:10px}
+  #player.nativeTitle #view .eras button {font-size:clamp(23px,7.5vw,34px);height:clamp(50px,7dvh,64px)}
+  #player.nativeTitle #view .eras button::before,#player.nativeTitle #view .eras button::after {display:none}
 }
 /* The save list sits directly on the title scene, like the main menu. */
 #player.nativeTitle .fileShade {

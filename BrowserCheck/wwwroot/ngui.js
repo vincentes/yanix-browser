@@ -4,7 +4,7 @@ import {touchReplacesFooter} from './touch-menus.js'
 import {padMode} from './controller.js'
 import {theme,art} from './skin.js'
 import {liveStoryPanel,attachStoryPanel} from './story-panel.js'
-import {schoolLoading} from './story-loading.js'
+import {schoolLoading,loadingGuide,selectGuide,loadingFrame,drawTouchGuide} from './story-loading.js'
 import {projectedControl,collectControls,pointedSleeve} from './ngui-pointer.js'
 import * as T from './vendor/three.module.min.js'
 import {decodeImages} from './bitmaps.js'
@@ -253,6 +253,10 @@ function label(ctx,w,bank,measure){
 }
 const titleGroups={0:'Congratulations',3:'Files',4:'Checklist',5:'Sponsors',6:'Settings',7:'Extras'}
 function compose(definition,snapshot,s){
+  if(s.scene==='LoadingScene'){
+    s.guide=loadingGuide()
+    selectGuide(definition.nodes,snapshot,s.guide)
+  }
   const tree=new Map(),list=[],rows=new Map()
   const title=s.scene==='NewTitleScene'
   for(let i=0;i<definition.nodes.length;i++){
@@ -330,8 +334,8 @@ function projection(s,width,height,frame){
     const f=scale/depth
     const a=new T.Vector3().setFromMatrixColumn(t,0)
     const b=new T.Vector3().setFromMatrixColumn(t,1)
-    const x=width/2+f*xFit*delta.dot(right)
-    const y=height/2-f*delta.dot(up)
+    const x=width/2+f*xFit*delta.dot(right)+(frame?.x??0)
+    const y=height/2-f*delta.dot(up)+(frame?.y??0)
     return [f*xFit*a.dot(right),-f*a.dot(up),-f*xFit*b.dot(right),f*b.dot(up),x,y]
   }
 }
@@ -342,7 +346,12 @@ function draw(record){
   canvas.width=Math.round(width*dpr)
   canvas.height=Math.round(height*dpr)
   const ctx=canvas.getContext('2d')
-  const project=projection(s,width,height,record.hudFrame)
+  let frame=record.hudFrame
+  if(scene==='LoadingScene'){
+    canvas.dataset.guide=s.guide
+    frame=loadingFrame(s.guide,width,height)
+  }
+  const project=projection(s,width,height,frame)
   const title=scene==='NewTitleScene'
   const directFooter=document.documentElement.classList.contains('simpleTouch')&&
     document.getElementById('view')?.dataset.touchBar&&scene===s.scene
@@ -411,6 +420,7 @@ function draw(record){
     }
     if(interactive&&(node.id>=0||node.student!=null))projectedControl(controls,node,w,transform,ox,oy,text,project)
   }
+  if(scene==='LoadingScene'&&s.guide==='Touch')drawTouchGuide(ctx,s.darkLoading,frame,dpr)
   collectControls(record,controls,keys)
   if(title&&s.phase===4&&controls.some(item=>item.node.name.startsWith('ConfirmBlock')))return
   if(directFooter&&scene==='WalkToSchoolScene')return

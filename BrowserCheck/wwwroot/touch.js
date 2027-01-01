@@ -29,7 +29,7 @@ export function arcadeDirections(x,y){
   return keys
 }
 
-const icons={
+export const icons={
   resume:'M7 4l12 8-12 8Z',
   target:'M12 2v5m0 10v5M2 12h5m10 0h5M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0',
   pause:'M7 4h3v16H7zM14 4h3v16h-3z',
