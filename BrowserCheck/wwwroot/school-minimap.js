@@ -1,3 +1,4 @@
+import {schoolWaypoint} from './school-waypoint.js'
 import {installMapKey} from './school-key.js'
 import {campusPlaces,drawPlace,levelPlaces} from './school-places.js'
 import {hudFrame} from './school-hud.js'
@@ -5,7 +6,7 @@ import {hudFrame} from './school-hud.js'
 // School navigation is read-only. Running MapScript here would pause the day,
 // consume controls and change the player's last full-screen map position.
 const width=216,height=134,originX=width/2,originY=height*.61
-const ink='#191928',paper='#fffaf7',accent='#ff80ba'
+const ink='#191928',paper='#fffaf7',accent='#ff80ba',pinColor='#ffda75'
 const TAU=Math.PI*2
 
 export function floorAt(floors,y,previous=-1){
@@ -91,14 +92,19 @@ function arrow(ctx,heading){
   outline(ctx,paper,ink,3.2)
   ctx.restore()
 }
-function destination(ctx,x,y,type,floorDelta){
+function destination(ctx,x,y,type,floorDelta,place){
   ctx.save()
   ctx.translate(x,y)
   ctx.beginPath()
-  ctx.arc(0,0,9,0,TAU)
-  outline(ctx,accent,ink,3.5)
+  ctx.arc(0,0,place?13:9,0,TAU)
+  outline(ctx,place?pinColor:accent,ink,3.5)
   ctx.fillStyle=ink
-  if(type==='gate'){
+  if(place){
+    ctx.beginPath()
+    ctx.arc(0,0,10.6,0,TAU)
+    ctx.fill()
+    drawPlace(ctx,place,0,0,place.kind==='Classroom'?.9:1.1)
+  }else if(type==='gate'){
     path(ctx,[-6,0,0,-5,6,0,4,0,4,5,1,5,1,1,-1,1,-1,5,-4,5,-4,0])
     ctx.fill()
   }else if(type==='desk'){
@@ -113,7 +119,7 @@ function destination(ctx,x,y,type,floorDelta){
   }
   if(floorDelta){
     const side=x>width-29?-1:1,up=floorDelta>0?1:-1
-    ctx.translate(side*13,0)
+    ctx.translate(side*(place?18:13),0)
     path(ctx,[-3,up*2,0,-up*3,3,up*2])
     outline(ctx,paper,ink,3)
   }
@@ -141,7 +147,7 @@ const navigation=[
   {name:'Destination',paint(ctx){destination(ctx,0,0,'other',0)}}
 ]
 
-function trace(ctx,points,index,position,floor,scale,follow,lines){
+function trace(ctx,points,index,position,floor,scale,follow,lines,color){
   ctx.beginPath()
   if(follow)ctx.moveTo(0,0)
   let join=follow
@@ -157,7 +163,7 @@ function trace(ctx,points,index,position,floor,scale,follow,lines){
     join=visible
   }
   ctx.strokeStyle='#342037';ctx.lineWidth=5.2/scale;ctx.stroke()
-  ctx.strokeStyle=accent;ctx.lineWidth=3/scale;ctx.stroke()
+  ctx.strokeStyle=color;ctx.lineWidth=3/scale;ctx.stroke()
 }
 
 // Never cover a navigation cue or draw half a glyph on the frame edge.
@@ -209,8 +215,9 @@ function paint(ctx,texture,floors,n,landings,position,look,facing,route,trail,go
   ctx.scale(scale,scale)
   ctx.drawImage(texture,mx-position.x-floor.width/2,position.z-mz-floor.height/2,floor.width,floor.height)
   const points=route?.points??trail
+  const selected=route?.place
   const lines=[]
-  if(points?.length)trace(ctx,points,route?.i??0,position,floor,scale,!!route,lines)
+  if(points?.length)trace(ctx,points,route?.i??0,position,floor,scale,!!route,lines,selected?pinColor:accent)
   ctx.restore()
 
   // A short sight cone shows the view direction even when walking backwards.
@@ -219,11 +226,12 @@ function paint(ctx,texture,floors,n,landings,position,look,facing,route,trail,go
   path(ctx,[originX,originY,originX-27,originY-42,originX+27,originY-42])
   ctx.fillStyle=cone;ctx.fill()
   const offset=p=>mapOffset(p.x-position.x,p.z-position.z,look,scale)
-  const target=points?.at(-1)??goal
+  const target=route?.end??points?.at(-1)??goal
   let pin
   if(target){
     const [x,y]=offset(target)
-    if(Math.hypot(x,y)>17)pin=edge(x,y,13)
+    if(Math.hypot(x,y)>(selected?26:17))pin=edge(x,y,selected?16:13)
+    else if(selected&&floorAt(floors,target.y)!==n)pin=[originX+33,originY]
   }
   const floorDelta=pin?floorAt(floors,target.y)-n:0
   // Compass is on the bezel. Slide past an objective on the same bearing.
@@ -236,21 +244,22 @@ function paint(ctx,texture,floors,n,landings,position,look,facing,route,trail,go
   const floorX=right?width-15:15
   const blocked=[[originX,originY,11],[nx,ny,7.2],[floorX,height-10,12]]
   if(pin){
-    blocked.push([...pin,11])
-    if(floorDelta)blocked.push([pin[0]+(pin[0]>width-29?-13:13),pin[1],5])
+    blocked.push([...pin,selected?15:11])
+    const shift=selected?18:13
+    if(floorDelta)blocked.push([pin[0]+(pin[0]>width-29?-shift:shift),pin[1],5])
   }
   for(const landing of landings){
     if(landing.pool&&n>1)continue
     const [dx,dy]=offset(landing)
     const x=originX+dx,y=originY+dy
-    if(pin&&Math.hypot(pin[0]-x,pin[1]-y)<20)continue
+    if(pin&&Math.hypot(pin[0]-x,pin[1]-y)<(selected?24:20))continue
     if(stairs(ctx,x,y))blocked.push([x,y,7])
   }
-  const visible=visiblePlaces(places,offset,scale,iconScale,blocked,lines)
+  const visible=visiblePlaces(selected&&pin?places.filter(p=>p!==selected):places,offset,scale,iconScale,blocked,lines)
   for(const {place,x,y} of visible)drawPlace(ctx,place,x,y,iconScale)
   if(pin){
     const type=!points?.length||goal&&target.distanceTo?.(goal)<2?(goal===gate?'gate':'desk'):'other'
-    destination(ctx,...pin,type,floorDelta)
+    destination(ctx,...pin,type,floorDelta,selected)
   }
   north(ctx,nx,ny)
   lettering(ctx,n===floors.length-1?'RF':(n+1)+'F',floorX,height-10,11)
@@ -258,7 +267,7 @@ function paint(ctx,texture,floors,n,landings,position,look,facing,route,trail,go
   return visible
 }
 
-export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,classic,doors,landmarks}){
+export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,classic,doors,landmarks,findPath}){
   const canvas=document.createElement('canvas')
   canvas.className='schoolMinimap'
   canvas.setAttribute('aria-label','School minimap')
@@ -282,6 +291,7 @@ export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,
   const toggle=document.querySelector('#minimap')
   const cache=new Map()
   let floors,places,description,shown=[],pending=false,retry=0,previous=-1,prior=-Infinity,lastKey
+  const waypoint=schoolWaypoint(findPath,doors,p=>floors[floorAt(floors,p.y)].center[1])
   function hide(){if(!canvas.hidden)canvas.hidden=true}
   async function prepare(y){
     pending=true
@@ -295,7 +305,7 @@ export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,
           levels[floorAt(floors,place.y)].push(place)
         }
         places=levels.map((_,n)=>levelPlaces(levels,n))
-        if(toggle)installMapKey(toggle,signal,levels,canvas,()=>shown,navigation)
+        if(toggle)installMapKey(toggle,signal,levels,canvas,()=>shown,navigation,waypoint)
       }
       if(signal.aborted)return
       const n=floorAt(floors,y,previous)
@@ -339,6 +349,8 @@ export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,
     const iconScale=document.documentElement.classList.contains('touchEnabled')?1.18:1
     const ratio=Math.min(3,Math.max(1.5,frame.mapWidth*devicePixelRatio/width))
     const w=Math.round(width*ratio),h=Math.round(height*ratio)
+    // Explicit walking and trail commands take precedence until they end.
+    if(!route&&!trail?.length)route=waypoint.update(time,pos)
     const points=route?.points??trail
     if(!canvas.hidden&&lastKey&&lastKey.points===points&&lastKey.goal===goal&&lastKey.i===route?.i&&
        lastKey.w===w&&lastKey.iconScale===iconScale&&previous===n&&Math.abs(lastKey.x-pos.x)<.01&&Math.abs(lastKey.z-pos.z)<.01&&
@@ -349,13 +361,20 @@ export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,
     ctx.setTransform(w/width,0,0,h/height,0,0)
     const visible=paint(ctx,texture,floors,n,landings,pos,look,facing,route,trail,goal,gate,places[n],iconScale)
     shown=visible.map(item=>item.place)
-    const names=shown.map(place=>place.name).join(', ')
+    const names=(route?.place?'Pinned '+route.place.name+'. ':'')+shown.map(place=>place.name).join(', ')
     if(names!==description){
       canvas.setAttribute('aria-description',names)
       description=names
     }
     canvas.dataset.floor=String(n+1)
-    if(points?.length)canvas.dataset.route=route?'walk':'trail'
+    if(route?.place){
+      canvas.dataset.pin=route.place.name
+      canvas.dataset.pinFloor=String(floorAt(floors,route.end.y)+1)
+    }else if(canvas.dataset.pin){
+      delete canvas.dataset.pin
+      delete canvas.dataset.pinFloor
+    }
+    if(points?.length)canvas.dataset.route=route?.place?'pin':route?'walk':'trail'
     else delete canvas.dataset.route
     canvas.hidden=false
   }

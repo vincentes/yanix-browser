@@ -12,7 +12,6 @@ Open the game in a browser with WebGL 2 enabled. On phones, landscape gives you 
 - Drag the left stick to walk. Swipe on the scene to look around, even while walking. Pinch to zoom and tap the running figure to switch sprinting on or off.
 - At school, use the phone, map or backpack in the upper left. Tap the crouching figure to crouch or hold it to crawl. Tap the camera to aim, **E** to switch to a selfie, then the shutter to take a photo.
 - On the school map, drag to pan and pinch to zoom. The minimap uses gold for clubs, blue for classrooms and labs, white for facilities and green for outdoor landmarks.
-- Open **Game tools** and choose **Map key** to see the names of nearby icons. Choose **1F**, **2F**, **3F** or **Grounds** to browse the other locations for that year.
 - To talk, hold **E** near a student. Point the stick at a reply and press **E** with your other thumb. Use the arrows for follow-up choices.
 - In town and stealth missions, walk with the stick and swipe to turn. Tap the pause button again to resume. In the bakery, tap the camera to aim. In the asylum, pick up pebbles to unlock the throw controls.
 - In arcade games, drag the stick diagonally to move in two directions at once. Use **Hit** and **Jump** in Yanvania. In Miyuki, hold **Fire** and tap **Slow** to toggle slower movement. In HNS, open the backpack to switch styles.
@@ -22,6 +21,12 @@ The controls appear automatically on touch devices. Open **Game tools** at the t
 ### Keyboard and mouse
 
 Use the **arrow keys** to move through menus, **E** to confirm, and **Q** to go back. On the Save Files screen, select an existing file and press **R** or click **Details** to see its stats. Walk with **WASD**, hold **Shift** to run, and use the mouse to look around. **F1** opens help and **F2** toggles sound.
+
+### School minimap
+
+Open **Game tools** and choose **Map key** to match nearby icons to names. Choose **1F**, **2F**, **3F** or **Grounds** to browse the other places in your year. Select a room, club or landmark to pin it. Follow the gold line to its entrance. An arrow by the pin points up or down when you need to change floors.
+
+Pins leave you in control of movement. The route updates if you take a detour. It clears on arrival or when you choose **Clear pin**. The **T** trail and **G** auto-walk take priority while active. Pins last for the current school session.
 
 ### Saves and downloads
 

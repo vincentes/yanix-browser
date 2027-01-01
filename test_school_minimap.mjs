@@ -13,12 +13,15 @@ for(const [w,h] of [[320,568],[390,844],[768,1024]]){
   assert.ok(frame.marginX>=20&&frame.marginY>=14)
   equal([frame.right*frame.sx+frame.marginX,frame.top*frame.sy+frame.marginY],[w/2,h/2])
 }
+const waypointSource=url(await source('school-waypoint'))
+const {approach,schoolWaypoint}=await import(waypointSource)
 const placesSource=url(await source('school-places'))
 const {campusPlaces,campusLandmarks,levelPlaces}=await import(placesSource)
 const keySource=url((await source('school-key')).replace('./school-places.js',placesSource))
 const {placeIndex}=await import(keySource)
 const {floorAt,mapOffset,edge,visiblePlaces}=await import(url((await source('school-minimap'))
-  .replace('./school-hud.js',hud).replace('./school-places.js',placesSource).replace('./school-key.js',keySource)))
+  .replace('./school-hud.js',hud).replace('./school-places.js',placesSource)
+  .replace('./school-key.js',keySource).replace('./school-waypoint.js',waypointSource)))
 for(const [width,height] of [[1366,768],[1024,768],[1680,780],[2560,1440]]){
   const f=hudFrame(width,height)
   function placed(id,x,y,parent=0){
@@ -101,6 +104,39 @@ for(const scale of [1,1.18]){
 }
 console.log('PASS place icons, era and floor changes, doorway grouping and route clearance')
 
+const corridor=[{name:'Drama Club',at:[-4,0,22,Math.PI]},{name:'Drama Club',at:[4,0,22,Math.PI]}]
+const club={name:'Drama Club',kind:'Drama Club',x:0,y:1,z:26}
+assert.equal(approach(club,0,corridor,{x:9,z:0}).x,4)
+const start={x:-8,y:0,z:-20}
+let calls=0
+const pin=schoolWaypoint((from,to)=>{
+  calls++
+  assert.equal(to.z,20.75)
+  return [[-8,0,0],[-4,0,0],[-4,0,to.z]]
+},corridor,p=>0)
+assert.equal(pin.update(0,start),undefined)
+pin.select(club)
+const first=pin.update(0,start)
+assert.equal(first.place,club)
+assert.equal(first.end.z,20.75)
+assert.equal(pin.update(1000,{x:-4,y:0,z:6}).i,2)
+assert.equal(pin.update(1200,{x:-8,y:0,z:-5}).i,0)
+assert.equal(calls,1)
+pin.update(1250,{x:-14,y:0,z:5})
+assert.equal(calls,1)
+pin.update(1600,{x:-14,y:0,z:5})
+assert.equal(calls,2)
+assert.equal(pin.update(2200,{x:-4,y:4,z:20.75}).place,club)
+assert.equal(pin.update(2300,{x:-4,y:0,z:20.75}),undefined)
+assert.equal(pin.place,null)
+assert.deepEqual(start,{x:-8,y:0,z:-20})
+const missed=schoolWaypoint(()=>[],[],()=>0)
+missed.select(club)
+assert.deepEqual(missed.update(0,start).points,[])
+missed.select(null)
+assert.equal(missed.update(100,start),undefined)
+console.log('PASS room pins, nearest entry, wrong floors, rerouting, backtracking and arrival')
+
 // With a local export, also check every original room label, including both
 // renamed locations. The packer stores the map metadata separately from PNGs.
 if(process.argv[2]){
@@ -126,6 +162,15 @@ if(process.argv[2]){
     assert.ok(places.every(p=>[p.x,p.y,p.z].every(Number.isFinite)))
     for(const place of places)assert.ok(place.name&&place.kind)
     const levels=view.floors.map((_,i)=>places.filter(p=>floorAt(view.floors,p.y)===i))
+    for(const [i,layer] of levels.entries()){
+      for(const p of layer){
+        const goal=approach(p,view.floors[i].center[1],school.doors,{x:0,z:-70})
+        assert.ok([goal.x,goal.y,goal.z].every(Number.isFinite),p.name)
+        // The gym's corner doors are about 19 metres from its label.
+        const limit=p.kind==='Gymnasium'?21:18
+        assert.ok(Math.hypot(goal.x-p.x,goal.z-p.z)<limit,p.name)
+      }
+    }
     const indexByFloor=placeIndex(levels)
     assert.deepEqual([...indexByFloor.keys()],['1F','2F','3F','Grounds'])
     assert.deepEqual(new Set([...indexByFloor.values()].flat()),new Set(places))

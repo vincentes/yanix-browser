@@ -130,7 +130,8 @@ export function schoolMap({host,call,get,signal,notify,areas,gate,classic,locker
   }
   let metadataRequest
   const metadata=()=>metadataRequest??=request().then(r=>r.json()).catch(e=>{metadataRequest=null;throw e})
-  const mini=schoolMinimap({host,signal,metadata,floorData,areas,gate,classic,locker,doors,landmarks})
+  const mini=schoolMinimap({host,signal,metadata,floorData,areas,gate,classic,locker,doors,landmarks,
+    findPath:(from,to)=>call('Route',from.x,from.y,from.z,to.x,to.y,to.z)})
   // Retain compressed floor images for quick switching, but only one 4K
   // decoded image. Release the decoded data when this school session ends.
   let wanted=-1

@@ -67,20 +67,30 @@ dialog.keyOpen>form{position:absolute;top:10px;right:14px}
 dialog.keyOpen>form button{height:40px;color:#6b244b;background:#f6e5ed}
 dialog.keyOpen>form button:hover{background:#eccee0}
 .keyOpen>section{display:flex;flex-direction:column;max-height:90dvh;--pad:clamp(14px,3vw,26px)}
-#mapKeyTitle{margin:0;padding:0 var(--pad);font-family:inherit;font-size:24px;font-weight:700;line-height:60px;letter-spacing:-.035em}
+.keyHeading{display:flex;align-items:center;gap:12px;padding-right:100px;min-height:60px}
+.keyHeading span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#805b70;font-size:14px}
+.keyHeading button{flex:none;background:#ffebf3;color:#9b1c55;border-radius:6px;height:36px;padding:0 11px}
+.keyHeading button:hover{background:#f6cfdf}
+#mapKeyTitle{flex:none;margin:0;padding:0 var(--pad);font-family:inherit;font-size:24px;font-weight:700;line-height:60px;letter-spacing:-.035em}
 .keyOpen [role=group]{
   display:flex;gap:4px;border-bottom:1px solid #ecdce6;padding:0 var(--pad);
   color:#674961;white-space:nowrap
 }
 .keyOpen [role=group] button{height:43px;padding:0 15px;border-radius:6px 6px 0 0}
 .keyOpen [role=group] button:hover{background:#f6e8f0}
-.keyOpen [aria-pressed=true]{box-shadow:inset 0 -3px #ae2861;color:#9b1c55;background:#ffedf5}
+.keyOpen [role=group] [aria-pressed=true]{box-shadow:inset 0 -3px #ae2861;color:#9b1c55;background:#ffedf5}
 .keyOpen .keyResults{
   padding:10px var(--pad) 16px;overflow:auto;overscroll-behavior:contain;
   height:min(365px,90dvh - 104px);scrollbar-color:#d8aec4 transparent
 }
 .keyResults ul{display:grid;grid-template-columns:repeat(3,1fr);gap:2px 12px;margin:0;padding:0}
 .keyResults li{display:flex;align-items:center;gap:10px;min-height:46px}
+.keyResults li button{
+  width:100%;align-self:stretch;justify-content:flex-start;gap:inherit;padding:0;
+  font:inherit;text-align:left;border-radius:6px;touch-action:manipulation
+}
+.keyResults li button:hover,.keyResults li button:focus-visible{color:#922356;background:#f9e6f1}
+.keyResults li button[aria-pressed=true]{background:#ffedbe;color:#512d16}
 .keyResults li canvas{flex:none;width:34px;height:34px}
 .keyArea{display:flex;align-items:center;gap:16px;margin-block:8px}
 .keyArea ul{grid-template-columns:repeat(2,1fr);flex:1}
@@ -97,11 +107,18 @@ dialog.keyOpen>form button:hover{background:#eccee0}
   .keyOpen [role=group]{gap:0}
   .keyOpen [role=group] button{padding:0 5px;flex:1 0 auto;font-size:13px}
 }
+@media(max-width:500px){
+  .keyHeading{gap:4px;padding-right:88px}
+  #mapKeyTitle{font-size:20px;padding-right:4px}
+  .keyHeading span{font-size:12px;white-space:normal;line-height:1.25}
+  .keyHeading button+span{display:none}
+}
 @media(max-width:355px){
   .keyResults ul{grid-template-columns:1fr}
   .keyOpen [role=group] button{padding:0 4px}
 }
 @media(max-height:440px){
+  .keyHeading{min-height:48px}
   #mapKeyTitle{font-size:21px;line-height:48px}
   dialog.keyOpen>form{top:6px}
   dialog.keyOpen>form button{height:36px}

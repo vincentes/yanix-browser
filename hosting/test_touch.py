@@ -144,9 +144,25 @@ def check(page, base, webkit):
     key.get_by_role("button", name="2F", exact=True).tap()
     assert {"Drink machines", "Snack machine"} <= set(key.locator("li span").all_text_contents())
     assert key.evaluate("el => el.scrollWidth <= el.clientWidth")
-    key.get_by_role("button", name="Close").tap()
+    before_pin = position()
+    key.get_by_role("button", name="Library", exact=True).tap()
     key.wait_for(state="hidden")
+    mini = "document.querySelector('canvas.schoolMinimap').dataset"
+    until(f"{mini}.pin==='Library' && {mini}.pinFloor==='2' && {mini}.route==='pin'")
+    stopped()
+    assert position() == before_pin
     page.set_viewport_size(LANDSCAPE)
+    page.locator("#tools").tap()
+    page.locator("#mapKey").tap()
+    assert key.get_by_role("button", name="Library (2F)", exact=True).get_attribute("aria-pressed") == "true"
+    key.get_by_role("button", name="Clear pin", exact=True).tap()
+    until(f"!{mini}.pin && !{mini}.route")
+    page.locator("#tools").tap()
+    page.locator("#mapKey").tap()
+    key.get_by_role("button", name="3F", exact=True).tap()
+    key.get_by_role("button", name="Photography Club", exact=True).tap()
+    until(f"{mini}.pin==='Photography Club' && {mini}.pinFloor==='3' && {mini}.route==='pin'")
+    print("PASS pinning rooms across floors, clearing a pin and staying still", flush=True)
     mode("game")
     print("PASS nearby symbols, 3F rooms, grounds and return to play", flush=True)
 
@@ -192,9 +208,10 @@ def check(page, base, webkit):
     tap("KeyQ")
     mode("game")
     page.wait_for_selector("canvas.schoolMap:visible", state="hidden")
-    for key, route in (("KeyT", "trail"), ("KeyG", "walk")):
+    until(f"{mini}.pin==='Photography Club' && {mini}.route==='pin'")
+    for code, route in (("KeyT", "trail"), ("KeyG", "walk")):
         tap("Tools")
-        tap(key)
+        tap(code)
         until(f"document.querySelector('canvas.schoolMinimap')?.dataset.route==='{route}'")
     tap("Tools")
     tap("KeyG")

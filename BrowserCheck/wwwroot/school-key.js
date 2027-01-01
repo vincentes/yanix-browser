@@ -25,8 +25,15 @@ function element(parent,tag,text){
   return el
 }
 
-function entry(list,item){
-  const row=element(list,'li')
+function entry(list,item,waypoint,select,caption=item.name){
+  const li=element(list,'li')
+  const row=select?element(li,'button'):li
+  if(select){
+    const pinned=waypoint.place===item
+    row.setAttribute('aria-pressed',String(pinned))
+    row.title=(pinned?'Clear pin for ':'Pin ')+item.name
+    row.onclick=()=>select(pinned?null:item)
+  }
   const icon=element(row,'canvas')
   icon.setAttribute('aria-hidden','true')
   icon.width=icon.height=96
@@ -37,10 +44,10 @@ function entry(list,item){
     ctx.scale(3.2,3.2)
     item.paint(ctx)
   }else drawPlace(ctx,item,0,0,3.6)
-  element(row,'span',item.name)
+  element(row,'span',caption)
 }
 
-export function installMapKey(toggle,signal,places,canvas,visible,navigation){
+export function installMapKey(toggle,signal,places,canvas,visible,navigation,waypoint){
   const dialog=document.querySelector('#player > dialog')
   if(!dialog||!toggle)return
   const button=document.createElement('button')
@@ -59,7 +66,9 @@ export function installMapKey(toggle,signal,places,canvas,visible,navigation){
     if(dialog.open)return
     const groups=placeIndex(places)
     const showPlan=!canvas.hidden
-    const here=showPlan?visible():[]
+    const pinned=waypoint.place
+    const here=showPlan?visible().filter(p=>p!==pinned):[]
+    const section=pinned&&[...groups].find(([,items])=>items.includes(pinned))?.[0]
     const nearby=showPlan?'Nearby':'Navigation'
     const choices=[nearby,...groups.keys()]
     const plan=document.createElement('canvas')
@@ -68,7 +77,20 @@ export function installMapKey(toggle,signal,places,canvas,visible,navigation){
     plan.width=canvas.width;plan.height=canvas.height
     if(showPlan)plan.getContext('2d').drawImage(canvas,0,0)
     panel=element(dialog,'section')
-    element(panel,'h2','Map key').id='mapKeyTitle'
+    function select(place){
+      waypoint.select(place)
+      dialog.close()
+    }
+    const head=element(panel,'div')
+    head.className='keyHeading'
+    element(head,'h2','Map key').id='mapKeyTitle'
+    if(waypoint.place){
+      const clear=element(head,'button','Clear pin')
+      clear.title='Clear pin for '+waypoint.place.name
+      clear.onclick=()=>select(null)
+      const caption=element(head,'span',waypoint.place.name)
+      caption.className='pinCaption'
+    }else element(head,'span','Choose a place to pin')
     const tabs=element(panel,'div')
     tabs.setAttribute('role','group')
     tabs.setAttribute('aria-label','Places to show')
@@ -78,14 +100,17 @@ export function installMapKey(toggle,signal,places,canvas,visible,navigation){
     function show(name){
       for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.textContent===name))
       results.replaceChildren()
+      const caption=head.querySelector('.pinCaption')
+      if(caption)caption.hidden=showPlan&&name===nearby
       if(name===nearby){
         if(showPlan){
           const area=element(results,'div')
           area.className='keyArea'
           area.append(plan)
-          if(here.length){
+          if(pinned||here.length){
             const list=element(area,'ul')
-            for(const place of here)entry(list,place)
+            if(pinned)entry(list,pinned,waypoint,select,pinned.name+' ('+section+')')
+            for(const place of here)entry(list,place,waypoint,select)
           }else element(area,'span','No rooms or landmarks in view.')
         }
         if(showPlan)element(results,'h3','Navigation')
@@ -93,7 +118,7 @@ export function installMapKey(toggle,signal,places,canvas,visible,navigation){
         for(const mark of navigation)entry(marks,mark)
       }else{
         const list=element(results,'ul')
-        for(const place of groups.get(name))entry(list,place)
+        for(const place of groups.get(name))entry(list,place,waypoint,select)
       }
       results.scrollTop=0
     }
