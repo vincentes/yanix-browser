@@ -43,7 +43,20 @@ export async function packet(bytes) {
     }
     return maps.get(key)
   }
-  return {data,read,images,texture}
+  // A campus image may have several UV transforms in the texture cache.
+  // Release all of them before closing the bitmap so a later visit recreates
+  // each texture with the newly decoded source, including after GPU loss.
+  function releaseImages(ids){
+    for(const [key,map] of maps)if(ids.has(parseInt(key,10))){
+      map.dispose()
+      maps.delete(key)
+    }
+    for(const id of ids){
+      images[id]?.close()
+      delete images[id]
+    }
+  }
+  return {data,read,images,texture,releaseImages}
 }
 
 export function attributes(attr) {

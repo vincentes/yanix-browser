@@ -1,4 +1,5 @@
 import {mobile} from './device.js'
+import {materialImages,pruneCampus,retainCell} from './campus-window.js'
 import * as T from './vendor/three.module.min.js'
 import {surface,finishSurface} from './surfaces.js'
 import {campusAir} from './campus-air.js'
@@ -147,22 +148,19 @@ export function stream(campus,fetchBytes,canvas,onError,joints,prefs={}) {
   const loaded=new Map()
   const mats=[]
   const stored=new Set()
+  const permanent=[data.blossom,campus.era===2?data.retro?.noise:-1,...(data.lighting?.sky??[])].filter(id=>id>=0)
   const facade=new Set(data.facades)
   const air=campusAir(campus,canvas,prefs)
   const cells=data.cells.map(([x,y,z,x2,y2,z2],id)=>({id,x,y,z,x2,y2,z2,exterior:facade.has(id)}))
-  let center,loading=false,closed=false,retryAt=0,failures=0
+  let center,latest,loading=false,closed=false,retryAt=0,failures=0
 
   async function textures(chunks){
     const need=new Set(),materials=new Set()
-    if(data.blossom>=0&&!stored.has(data.blossom))need.add(data.blossom)
-    const noise=campus.era===2?data.retro?.noise:-1
-    if(noise>=0&&!stored.has(noise))need.add(noise)
-    for(const id of data.lighting?.sky||[])if(!stored.has(id))need.add(id)
+    for(const id of permanent)if(!stored.has(id))need.add(id)
     for(const chunk of chunks)for(const record of chunk.data.objects){
       const id=record[2]
-      if(mats[id])continue
-      const info=data.materials[id]
-      for(const image of [info[0],info[4]?.distortion,info[4]?.normal,...Object.values(info[4]?.maps??{})])if(image>=0&&!stored.has(image))need.add(image)
+      if(mats[id]||materials.has(id))continue
+      for(const image of materialImages(data.materials[id]))if(!stored.has(image))need.add(image)
       materials.add(id)
     }
     const list=[...need]
@@ -200,6 +198,7 @@ export function stream(campus,fetchBytes,canvas,onError,joints,prefs={}) {
     if(closed)return
     for(let k=0;k<ids.length;k++){
       const group=new T.Group()
+      if(mobile)group.userData.materials=new Set(chunks[k].data.objects.map(row=>row[2]))
       addObjects(group,chunks[k],mats,joints)
       if(!campus.sale)for(const child of group.children)if(child.userData.era===3)child.visible=false
       air.add(group)
@@ -212,24 +211,38 @@ export function stream(campus,fetchBytes,canvas,onError,joints,prefs={}) {
   async function refresh(position) {
     if(closed||loading)return
     loading=true
+    latest=position
     center=position.clone()
     const {x,y,z}=position
     const needed=[]
+    const before=loaded.size
     for(const c of cells){
       const d=Math.hypot(Math.max(0,c.x-x,x-c.x2),Math.max(0,c.z-z,z-c.z2))
       const h=Math.max(0,c.y-y,y-c.y2)
-      if(loaded.has(c.id)){
-        if(c.exterior?d>92:d>52||h>10){
-          air.remove(loaded.get(c.id))
-          unload(loaded.get(c.id))
-          loaded.delete(c.id)
-        }
-      }else if(c.exterior?d<76:d<41&&h<6.5)needed.push([c.exterior?d*.74:d+h*2,c.id])
+      const old=loaded.get(c.id)
+      const keep=retainCell(c.exterior,d,h,!!old,mobile)
+      if(old&&!keep){
+        air.remove(old)
+        unload(old)
+        loaded.delete(c.id)
+      }else if(!old&&keep)needed.push([c.exterior?d*.74:d+h*2,c.id])
+    }
+    if(loaded.size!==before){
+      if(mobile)pruneCampus(loaded,mats,data.materials,stored,permanent,source)
+      canvas.dataset.cells=loaded.size
+      canvas.dataset.maps=stored.size
     }
     needed.sort((a,b)=>a[0]-b[0])
     try {
-      for(let i=0;i<needed.length&&!closed;i+=10){
-        await add(needed.slice(i,i+10).map(entry=>entry[1]))
+      const batch=mobile?8:10
+      for(let i=0;i<needed.length&&!closed;i+=batch){
+        // Re-rank pending rooms on the next frame if the player ran ahead
+        // during a download or changed floors. Finish the in-flight batch.
+        if(mobile&&i&&(center.distanceToSquared(latest)>100||Math.abs(center.y-latest.y)>2)){
+          center=null
+          return
+        }
+        await add(needed.slice(i,i+batch).map(entry=>entry[1]))
       }
       retryAt=failures=0
       if(!closed)canvas.dataset.region=[Math.round(x),Math.round(z)].join(',')
@@ -240,6 +253,7 @@ export function stream(campus,fetchBytes,canvas,onError,joints,prefs={}) {
     } finally {loading=false}
   }
   function tick(pos){
+    latest=pos
     if(!loading&&performance.now()>=retryAt&&(!center||Math.abs(center.y-pos.y)>1.25||center.distanceToSquared(pos)>25)){
       refresh(pos).catch(e=>{if(failures===1)onError(e)})
     }
