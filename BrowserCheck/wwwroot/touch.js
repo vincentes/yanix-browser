@@ -23,7 +23,7 @@ const icons={
   resume:'M7 4l12 8-12 8Z',
   target:'M12 2v5m0 10v5M2 12h5m10 0h5M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0',
   pause:'M7 4h3v16H7zM14 4h3v16h-3z',
-  wheel:'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM8 12H2m20 0h-6M10 8.5L7 3.3m7 5.2 3-5.2M10 15.5l-3 5.2m7-5.2 3 5.2',
+  wheel:'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM9 9L5 5m10 4 4-4m-4 10 4 4M9 15l-4 4',
   phone:'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 18.5h2',
   map:'m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17',
   camera:'M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Zm13 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
@@ -155,7 +155,7 @@ export function installTouch(){
       if(scene!=='StreetScene')extras('Enter','Phone or notepad','phone','touchPhone')
       if(school){
         extras('Space','School map','map','touchMap')
-        extras('Tab','Equipment wheel','wheel','touchGear')
+        extras('Tab','Weapon wheel','wheel','touchGear')
         extras('KeyC','Crouch or hold to crawl','crouch','touchCrouch')
         extras('ControlLeft','Giggle or hold for vision','vision','touchVision')
         aim=extras('PadAim','Aim','camera','touchAim')

@@ -352,7 +352,7 @@ function renderScene() {
       help('H    Greet    J    Tease    K    Compliment    U    Wave')
       help('Ctrl    Tap to giggle, hold for vision')
       help('C    Crouch, hold to crawl')
-      help('Tab    Equipment wheel')
+      help('Tab    Weapon wheel')
       help('1    Empty hands')
       help('2 3    Equip, hold to drop')
       help('4 5 6    Case, mask and bookbag')
@@ -723,6 +723,10 @@ export async function launch(token) {
   ])
   const metadata=JSON.parse(new TextDecoder().decode(facts))
   schoolData=metadata.school
+  for(const [id,prop] of Object.entries(schoolData?.props??{})){
+    const record=metadata.data?.SchoolScene?.[id]
+    if(record?.type==='WeaponScript')prop.sprite=record.fields.SpriteName
+  }
   landmarks=[campusLandmarks(metadata,false),campusLandmarks(metadata,true)]
   cafeData=metadata.cafe
   voiceOptions(metadata.localVoices,localVoices,metadata.cloudVoices)

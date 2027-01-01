@@ -2,7 +2,7 @@ import {connectedPad} from './controller.js'
 import {effect} from './sound.js'
 import * as T from './vendor/three.module.min.js'
 import {action,element} from './menus.js'
-import {equipment,propMesh} from './equipment.js'
+import {equipment,propMesh,weaponSilhouette} from './equipment.js'
 import {dropRanges,pickupReach} from './school-item-physics.js'
 import {weaponCase} from './school-weapon-case.js'
 import {storageArt} from './school-storage.js'
@@ -238,22 +238,6 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
     clearGuide()
     apply(call('SchoolWeight',true,0,weight.duration),'Lift')
   }
-  // The normal HUD shows one prompt. The wheel can show a bookbag
-  // and a case together, using the very same reach and facing checks.
-  function nearbyGear(pos,look,score,rows){
-    let carrier
-    for(const item of [...bag.storage,...bag.wear]){
-      if(!item.active||item.worn||item.carrying||!item.buttons.some(Boolean))continue
-      const [x,y,z]=item.at,dx=x-pos.x,dz=z-pos.z
-      const dist=Math.hypot(dx,dz)
-      if(dist>item.distance||y-pos.y>2.14||pos.y-y>.85)continue
-      const aim=(Math.sin(look)*dx+Math.cos(look)*dz)/(dist||1)
-      const d=dist+.46*(1-aim)
-      if(rows&&d<2.8)rows.push({item,d})
-      if(d<score){score=d;carrier=item}
-    }
-    return carrier
-  }
   function nearest(pos,look){
     let best,score=2.8
     const scene=geometry?.()
@@ -295,7 +279,16 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
         best=item
       }
     }
-    const carrier=nearbyGear(pos,look,score)
+    let carrier
+    for(const item of [...bag.storage,...bag.wear]){
+      if(!item.active||item.worn||item.carrying||!item.buttons.some(Boolean))continue
+      const [x,y,z]=item.at,dx=x-pos.x,dz=z-pos.z
+      const dist=Math.hypot(dx,dz)
+      if(dist>item.distance||y-pos.y>2.14||pos.y-y>.85)continue
+      const aim=(Math.sin(look)*dx+Math.cos(look)*dz)/(dist||1)
+      const d=dist+.46*(1-aim)
+      if(d<score){score=d;carrier=item}
+    }
     if(carrier){
       const {id,at,buttons}=carrier
       const options=[]
@@ -421,15 +414,24 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
     return models.get(held?.id)
   }
   return {bind,recovered,get ground(){return ground},init,refresh:()=>change('List'),nearest,key,open,stow,
-    equipment(pos,look){
-      const rows=[]
-      if(pos)nearbyGear(pos,look,2.8,rows)
-      return {bag,nearby:rows.sort((a,b)=>a.d-b.d).map(row=>row.item)}
+    weapons(){
+      const sprites=[]
+      for(const item of bag.props)if(item.slot>0)sprites[item.slot]=settings.props[item.id]?.sprite
+      return {slots:bag.slots,sprites,equipped:bag.equipped}
     },
-    choose(slot,{nearby,button}){
-      if(!nearby)change('Menu',slot)
-      else if(nearby.height)wear(nearby,button)
-      else stow(button,nearby.id)
+    weaponSilhouette(slot){
+      const item=bag.props.find(p=>p.slot===slot)
+      return weaponSilhouette(models.get(item?.id)?.group)
+    },
+    chooseWeapon(number){
+      const id=number-1
+      if(!id)change('Menu',1)
+      else if(bag.slots[id]&&id!==bag.equipped){
+        // The fourth keyboard shortcut handles the case. The fourth
+        // sector addresses the actual long weapon and must never drop gear.
+        if(id===3)change('Slot',id)
+        else change('Menu',number)
+      }
     },
     tick,tickMenu,weightEvent,get wheelOpen(){return !!(panels&1)},get working(){return !!work||bag.degloving||bag.weight.lifting},get boxed(){return !!box},
     get weapon(){return inHand()?.group},

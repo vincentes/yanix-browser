@@ -222,3 +222,45 @@ export function propMesh(meta,initial,joints,root,boxes){
       nodes.clear()
     }}
 }
+
+// Some carried tools have no HUD sprite. Use the broad side of their own
+// mesh for a silhouette, in local space so it doesn't follow hand motion.
+// Cached per model, with no extra WebGL context or texture download.
+const silhouettes=new WeakMap()
+export function weaponSilhouette(group){
+  if(!group?.children.length)return null
+  if(silhouettes.has(group))return silhouettes.get(group)
+  const bounds=new T.Box3(),v=new T.Vector3(),points=[]
+  for(const part of group.children){
+    const {attributes,index}=part.geometry
+    for(let i=0;i<index.count;i++){
+      v.fromBufferAttribute(attributes.position,index.getX(i)).applyMatrix4(part.matrix)
+      bounds.expandByPoint(v)
+      points.push(v.x,v.y,v.z)
+    }
+  }
+  const span=bounds.getSize(v).toArray()
+  const [a,b]=[0,1,2].sort((x,y)=>span[y]-span[x])
+  if(!span[b])return null
+  const canvas=document.createElement('canvas')
+  canvas.width=320;canvas.height=160
+  const ctx=canvas.getContext('2d')
+  const center=bounds.getCenter(v).toArray(),scale=Math.min(312/span[a],152/span[b])
+  ctx.translate(160,80)
+  ctx.scale(scale,-scale)
+  ctx.translate(-center[a],-center[b])
+  ctx.fillStyle='#fff'
+  ctx.beginPath()
+  for(let i=0;i<points.length;i+=9){
+    const x=points[i+a],y=points[i+b]
+    const u=points[i+a+3],v=points[i+b+3],p=points[i+a+6],q=points[i+b+6]
+    // Project both sides with the same winding, so faces never cancel.
+    ctx.moveTo(x,y)
+    if((u-x)*(q-y)>(v-y)*(p-x)){ctx.lineTo(u,v);ctx.lineTo(p,q)}
+    else{ctx.lineTo(p,q);ctx.lineTo(u,v)}
+    ctx.closePath()
+  }
+  ctx.fill()
+  silhouettes.set(group,canvas)
+  return canvas
+}

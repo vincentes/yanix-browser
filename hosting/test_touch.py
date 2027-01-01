@@ -132,10 +132,11 @@ def check(page, base, webkit):
     before_wheel = position()
     tap("Tab")
     wheel.wait_for()
-    assert wheel.locator("button[data-slot]").count() == 6
+    assert wheel.locator("button[data-slot]").count() == 4
+    assert wheel.locator('[data-slot="1"] canvas:visible').count() == 1
     assert wheel.get_attribute("data-mode") == "open"
     page.keyboard.press("ArrowRight")
-    assert wheel.get_attribute("data-selected") == "2"
+    assert wheel.get_attribute("data-selected") == "3"
     # An empty slot cannot silently empty the player's hands.
     page.keyboard.press("e")
     assert wheel.is_visible()
@@ -156,12 +157,15 @@ def check(page, base, webkit):
     mode("game")
     page.keyboard.down("Tab")
     page.keyboard.press("ArrowLeft")
-    assert wheel.get_attribute("data-selected") == "6"
-    page.keyboard.press("ArrowRight")
+    assert wheel.get_attribute("data-selected") == "2"
+    page.keyboard.press("ArrowUp")
     page.keyboard.up("Tab")
     wheel.wait_for(state="hidden")
     mode("game")
-    print("PASS touch and keyboard wheel, shortcut preview, portrait cancel and release", flush=True)
+    for key in ("5", "6"):
+        page.keyboard.press(key)
+        assert wheel.is_hidden()
+    print("PASS four weapon positions, touch and keyboard selection, instant shortcuts and cancel", flush=True)
     page.locator("#tools").tap()
     page.locator("#mapKey").tap()
     key = page.locator("dialog.keyOpen[open]")

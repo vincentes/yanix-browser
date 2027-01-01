@@ -435,8 +435,13 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   const bag=school?carry({host,canvas,call,geometry,sheet,schoolView,settings,notify,guide,clearGuide,bar,keys,signal:abort.signal,witnesses:()=>witnesses(),hour:()=>hour}):null
   if(school)kit=schoolGear({
     host,signal:abort.signal,sound:menuSound,
-    read:includeNearby=>bag.equipment(includeNearby?pos:null,look),
-    choose(slot,item){bag.choose(slot,item);dirty=true},
+    read:()=>bag.weapons(),
+    sprite(name,number){
+      // Large weapons often share a generic katana sprite in the HUD.
+      const original=schoolView?.weaponSprite(name)
+      return number===4?bag.weaponSilhouette(3)??original:original??(number>1?bag.weaponSilhouette(number-1):null)
+    },
+    choose(slot){bag.chooseWeapon(slot);dirty=true},
     shortcut(code){dirty=true;return bag.key(code)}
   })
   if(school&&!mission)action(bar,'Pass time',wait)
@@ -927,7 +932,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       if(cabinets?.waterKey(e.code)||(e.code==='KeyR'&&cabinets?.holdKey())||(e.code==='KeyE'&&cabinets?.holdAction())){
         keys.add(e.code);e.preventDefault();return
       }
-      if(/^Digit[1-6]$/.test(e.code)){e.preventDefault();kit.number(e.code);return}
+      if(/^Digit[1-4]$/.test(e.code)){e.preventDefault();kit.number(e.code);return}
       if(bag.key(e.code)){dirty=true;return}
       if(['KeyE','KeyQ','KeyF','KeyR'].includes(e.code)){
         keys.add(e.code);e.preventDefault()

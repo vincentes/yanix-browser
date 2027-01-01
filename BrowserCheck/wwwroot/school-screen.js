@@ -456,6 +456,10 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
   },{once:true})
   return {get investigation(){return policeCalled||modal?.tags==='Evidence'},
     get visionTag(){return source.get(118353)?.widgets[0]},vision,
+    weaponSprite(name){
+      const atlas=source.get(126084)?.widgets[0]?.atlas // KeyboardWeaponMenu / Weapon1
+      return name&&art?.images.get(atlas+'/'+name)
+    },
     ready,clock,notify,option,cinematic,struggle,weapons,holdPrompt,get holding(){return pressed},get secondaryHolding(){return secondaryHolding},thumbnail,photograph,aim,texture,drawLabel,drawSprite,speech,eventCaption,get lesson(){return modal?.state?.view},
     get navigation(){return !hud.hidden&&!viewfinder&&!closeup&&!hidingHud&&!watching&&!weaponPanels},
     hide(){hud.hidden=true}}
