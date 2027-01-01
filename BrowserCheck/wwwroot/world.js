@@ -800,7 +800,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       chat.age+=dt
       if(chat.age>=chat.duration)p.rig.play(p.idle||p.proto.names.idle,.32)
       crowd.update(dt,pos,look)
-      doorSet.update(dt,crowd.people)
+      doorSet.update(dt,crowd.people,pos)
     }
     const framing=chat?(innerWidth>760&&innerWidth>innerHeight?.135:0):p.closeUp?0:.035
     const t=matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dt*10)
@@ -1211,7 +1211,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     if(encounter){
       if(!document.hidden&&!dialog.open){
         crowd.update(dt,pos,look,react)
-        doorSet.update(dt,crowd.people)
+        doorSet.update(dt,crowd.people,pos)
         if(encounter(dt))encounter=null
       }
       present()
@@ -1345,7 +1345,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       events?.tick(dt,crowd)
       canvas.dataset.shown=crowd.update(dt,pos,look,react)
       handling?.draw(dt)
-      const closed=doorSet.update(dt,crowd.people)
+      const closed=doorSet.update(dt,crowd.people,pos)
       if(closed&&!gameAction&&!contact?.freeze&&!canOccupy(pos,closed,bodyShape())){
         slide(pos,boxes,0,0,height,bodyShape())
         actor.root.position.copy(pos)
@@ -1535,7 +1535,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
           campus=result
           saleCollisions()
           height=ground(settings.grid,samples)
-          doorSet=doors(settings.doors,boxes,call,canvas,classic)
+          doorSet=doors(settings.doors,boxes,call,canvas,classic,data.emergencyExit)
           sight=visibility(boxes,data.boxes,settings.templates[0].StudentScript.Mask.m_Bits,settings.props)
           followCamera=schoolOrbit(sight,boxes)
           if(data.tree?.pivot){

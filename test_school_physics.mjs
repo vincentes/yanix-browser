@@ -183,6 +183,33 @@ const calls=(method,...args)=>{
   assert.equal(method,'Panels')
   return frames
 }
+// The automatic exit is a physical panel, even before its mesh arrives.
+// The proximity sensor must not be mistaken for a manual classroom door.
+{
+  const leaf=collisionBoxes([row(83,matrix(1,1,0,2,2,.06))])
+  const fail=()=>assert.fail('Unexpected manual door animation')
+  const gate=doors([],leaf,fail,{dataset:{}},false,{id:83,pivot:unit,at:[1,0,0]})
+  const at=point(1,0)
+  assert.equal(gate.nearest(at),undefined)
+  assert.ok(!canOccupy(at,leaf,stand))
+  assert.equal(gate.update(.1,[],point(1,0,4)),false)
+  const moved=gate.update(.1,[],point(1,1))
+  assert.equal(moved[0],leaf[0])
+  assert.ok(canOccupy(at,leaf,stand))
+  assert.ok(!canOccupy(point(0,-1),leaf,stand))
+  close(gate.portals[0].aperture,1)
+  const object=new Group()
+  gate.joints.get(83).attach(object)
+  close(object.matrix.elements[2],-1)
+  gate.update(.1,[at],point(1,3))
+  gate.update(.5,[],point(1,3))
+  close(gate.portals[0].aperture,1)
+  gate.update(.6,[],point(1,3))
+  close(object.matrix.elements[2],0)
+  close(gate.portals[0].aperture,0)
+  assert.ok(!canOccupy(at,leaf,stand))
+  object.userData.unregister()
+}
 // The freezer mesh was baked in its open position. A fresh scene and a
 // pre-fix closed checkpoint must agree with the visible leaf.
 const cold=collisionBoxes([row(24,matrix(-2,1,0,2,2,.1))])
@@ -356,7 +383,44 @@ if(process.argv[2]){
   for(const era of [1,2]){
     const solids=collisionBoxes(data.boxes.filter(r=>!r[5]||r[5]===era))
     const height=ground(settings.grid,read(era===1?data.grid:data.classicGrid))
-    doors(settings.doors,solids,()=>assert.fail('Unexpected automatic door'),{dataset:{}},era===2)
+    const gate=doors(settings.doors,solids,()=>assert.fail('Unexpected manual door'),{dataset:{}},era===2,data.emergencyExit)
+    // Solid divider in the locker building, with a clear path around its end.
+    for(const sign of [-1,1]){
+      const p=point(-22+sign,46)
+      const aisle=point(p.x,43)
+      for(const start of [p,aisle]){
+        assert.ok(canOccupy(start,solids,stand,height))
+        slide(start,solids,-2*sign,0,height)
+      }
+      assert.ok((p.x+22)*sign>.29)
+      close(aisle.x,-22-sign)
+    }
+    // The distant-view wall must never seal this landing at close range.
+    const landing=point(19.5,24,4)
+    slide(landing,solids,0,3,height)
+    close(landing.z,27)
+    for(const p of [point(-23.97,-6.39),point(-27.39,12),point(-23.73,12),
+                    point(-38,43),point(-18.404,5.37),point(62.905,26)])
+      assert.ok(!canOccupy(p,solids,stand),'Unblocked prop at '+JSON.stringify(p))
+    if(era===1){
+      for(const p of [point(-1.68,27.87,8),point(1.5,28.36,8),point(-4.87,29.29,8),
+                      point(23.75,10.37,4)])assert.ok(!canOccupy(p,solids,stand))
+      const aisle=point(0,26,8)
+      slide(aisle,solids,0,3,height)
+      close(aisle.z,29)
+    }else assert.ok(!canOccupy(point(-19.63,28.62,8),solids,stand))
+    assert.ok(!canOccupy(point(11.26,-50),solids,stand))
+    for(const fps of [10,30,60,144])for(const dir of [1,-1]){
+      const player=point(11.25,-50-dir*2.8)
+      for(let i=0;i<fps*1.2;i++){
+        const moving=gate.update(1/fps,[],player)
+        if(moving&&!canOccupy(player,moving,stand))slide(player,solids,0,0,height)
+        slide(player,solids,0,dir*5/fps,height)
+      }
+      assert.ok(dir*(player.z+50)>2,'Failed to pass automatic exit at '+fps+' fps')
+      gate.update(.12,[],player)
+      assert.ok(!canOccupy(point(11.26,-50),solids,stand))
+    }
     let pieces=0,panels=0
     for(let i=0;i<furniture.length;i+=6){
       if(furniture[i+5]&&furniture[i+5]!==era)continue

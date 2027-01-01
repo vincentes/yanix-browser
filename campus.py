@@ -97,6 +97,41 @@ def furniture_box(name,go,era,center,extent):
     return [name,flat(box),False,21,go,era]
 
 
+def room_obstacles(name,go,era,center,extent,baked):
+    """Missing contacts on specific scenery, evaluated before cell streaming."""
+    def block(x,y,z,width,height,depth,yaw=0):
+        mat=np.diag([width,height,depth,1.])
+        if yaw:
+            a=np.deg2rad(yaw)
+            c,s=np.cos(a),np.sin(a)
+            mat[:3,:3]=np.array([[c,0,s],[0,1,0],[-s,0,c]])@mat[:3,:3]
+        mat[:3,3]=x,y,z
+        return [name,flat(mat),False,21,go,era]
+
+    # The two sides of the divider belong to different materials in a
+    # single building mesh. Stop at the opening to the changing area.
+    if go==71654 and name=='m_wall_inside_roomb_bc':
+        return [block(-22,1.5,47,.22,3,5.94)]
+    # Both workstations are in one submesh. Use the desk edges in plan
+    # view so the space between them, and the aisles, remain walkable.
+    if go==104739 and name=='desk':
+        return [block(-1.685,8.375,27.87,.95,.75,1.86,18),
+                block(1.5,8.375,28.36,.95,.75,2.25,-14.6)]
+    if go==104739 and name=='wood_table':
+        return [block(-4.87,8.38,29.29,1.46,.76,.8)]
+    x,y,z=map(float,center)
+    w,h,d=map(float,extent)
+    if name=='bluechairtexture':
+        # The chairs around the gaming table are split at the seat.
+        if not (.2<y-h-round((y-h)/4)*4<.3):return
+    elif name not in ('shrinelamptexture','advertisingstand'):
+        if baked or name not in ('cabinet01','counselorloungechairtexture','roundtabletexture',
+                                  'drumtexture','bd_ia_trash_alts'):return
+    if not (.1<min(w,d) and max(w,d)<1.7 and .16<h<1.5):return
+    if name!='bluechairtexture' and abs(y-h-round((y-h)/4)*4)>.06:return
+    return [block(x,y,z,2*w-.04,2*h,2*d-.04)]
+
+
 class Campus(World):
     step=16
     def __init__(self,path,settings):
@@ -125,6 +160,8 @@ class Campus(World):
         import school_display
         school_display.bind(self,settings.get("display"))
         contacts={}
+        extra={}
+        initial=len(self.out['boxes'])
         blocked={row[4] for row in self.out['boxes'] if not row[2]}
         furniture=('desk','chair','table','shel','locker','bench','planter','cabinet')
         for instances in grouped.values():
@@ -178,6 +215,12 @@ class Campus(World):
                         if volume:
                             self.out['boxes'].append(volume)
                             blocked.add(go)
+                    # Existing cabinet colliders cover only its two sides.
+                    if (go not in blocked or name=='cabinet01') and go not in event_objects:
+                        keypart=(go,name)
+                        if keypart not in extra:
+                            volumes=room_obstacles(name,go,self.variants.get(go,0),center,extent,baked)
+                            if volumes:extra[keypart]=volumes
                     if silhouette(name):
                         cell=(round(x/(2*self.step)),round(z/(2*self.step)),-100,False)
                     elif corridor(name):
@@ -190,6 +233,16 @@ class Campus(World):
                     else:
                         lo,hi=self.bounds[cell]
                         self.bounds[cell]=(np.minimum(lo,p),np.maximum(hi,q))
+        for volumes in extra.values():
+            self.out['boxes'].extend(volumes)
+        # A suggested route through a missing divider would now leave the
+        # player stuck against it. Scan new obstacles in their own eras.
+        for name,values,_,layer,_,era in self.out['boxes'][initial:]:
+            box=np.asarray(values).reshape(4,4)
+            if era in (0,1):grid.box(name,layer,box)
+            if era in (0,2) and hasattr(grid,'classic'):grid.classic.box(name,layer,box)
+            if era!=2 and hasattr(grid,'sale'):grid.sale.box(name,layer,box)
+        self.write_grid(grid)
         self.out['furniture']=self.add(np.asarray(list(contacts.values()),dtype='<f4').tobytes())
         # Keep small corridor packets adjacent in the content packs. Loading
         # these first should never pull in an unrelated room's geometry.

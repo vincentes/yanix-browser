@@ -154,6 +154,19 @@ export function stream(campus,fetchBytes,canvas,onError,joints,prefs={}) {
   const cells=data.cells.map(([x,y,z,x2,y2,z2],id)=>({id,x,y,z,x2,y2,z2,exterior:facade.has(id)}))
   let center,latest,loading=false,closed=false,retryAt=0,failures=0
 
+  // StudentManager uses a temporary wall to hide the far stairwell from
+  // the front of campus. It spans the only passage to a storage room.
+  let stairWall
+  function showApproach(pos){
+    latest=pos
+    if(stairWall)stairWall.visible=pos.z< -18
+  }
+  if(data.stairOccluder)joints.set(data.stairOccluder,{attach(o){
+    stairWall=o
+    showApproach(latest)
+    o.userData.unregister=()=>{if(stairWall===o)stairWall=null}
+  }})
+
   async function textures(chunks){
     const need=new Set(),materials=new Set()
     for(const id of permanent)if(!stored.has(id))need.add(id)
@@ -211,7 +224,7 @@ export function stream(campus,fetchBytes,canvas,onError,joints,prefs={}) {
   async function refresh(position) {
     if(closed||loading)return
     loading=true
-    latest=position
+    showApproach(position)
     center=position.clone()
     const {x,y,z}=position
     const needed=[]
@@ -253,7 +266,7 @@ export function stream(campus,fetchBytes,canvas,onError,joints,prefs={}) {
     } finally {loading=false}
   }
   function tick(pos){
-    latest=pos
+    showApproach(pos)
     if(!loading&&performance.now()>=retryAt&&leftWindow(center,pos)){
       refresh(pos).catch(e=>{if(failures===1)onError(e)})
     }

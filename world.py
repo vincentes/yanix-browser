@@ -439,6 +439,21 @@ class World:
             parent=self.scene.objects[transform.m_Father.path_id].read()
             self.visibility[parent.m_GameObject.path_id]=enabled
 
+    def write_grid(self,grid):
+        classic=getattr(grid,"classic",None)
+        sale=getattr(grid,"sale",None)
+        modern_grid=grid.scan()
+        if self.out.get("pedestrians"):
+            from street_people import routes
+            routes(self.out["pedestrians"],grid,modern_grid)
+        self.out['grid']=self.add(modern_grid)
+        if classic is not None:self.out['classicGrid']=self.add(classic.scan())
+        if sale is not None:
+            # Only the sale props differ. Store changed 16-bit samples.
+            other=np.frombuffer(sale.scan(),dtype="<u2")
+            delta=np.flatnonzero(other!=np.frombuffer(modern_grid,dtype="<u2"))
+            self.out['saleGrid']=self.add(np.column_stack((delta,other[delta])).astype("<u4").tobytes())
+
     def read(self, grid=None, scan_only=False, index_only=False):
         g = {}
         tr = {}
@@ -568,7 +583,18 @@ class World:
                 parent=tr[actors[k]].m_Father.path_id
                 if parent in tr and g[tr[parent].m_GameObject.path_id][0].startswith("bridge_wood_") and abs(b[1,0])+abs(b[1,2])>.01:
                     layer=8
-            self.out["boxes"].append([g[k][0], flat(b), bool(o.m_IsTrigger), layer,k])
+            trigger=bool(o.m_IsTrigger)
+            # The emergency gate has a proximity script instead of a
+            # DoorScript. Keep the original trigger out of the navigation
+            # grid, but give the physical panel its real hinge and volume.
+            if self.level==12 and trigger and g[k][0]=="Door":
+                parent=tr[actors[k]].m_Father.path_id
+                root=tr[parent].m_Father.path_id if parent in tr else 0
+                if root in tr and g[tr[root].m_GameObject.path_id][0]=="EmergencyExit":
+                    self.out["emergencyExit"]=dict(id=k,pivot=flat(transform(parent)[0]),
+                        at=transform(root)[0][:3,3].tolist())
+                    trigger,layer=False,26
+            self.out["boxes"].append([g[k][0], flat(b), trigger, layer,k])
             if classic is not None:self.out["boxes"][-1].append(self.variants.get(k,0))
             if grid and not o.m_IsTrigger:
                 for scan in grids(k):scan.box(g[k][0],layer,b)
@@ -603,17 +629,9 @@ class World:
                     scales=np.linalg.norm(m[:3,:3],axis=0)
                     radius=o.m_Radius*max(scales[0],scales[2])
                     for scan in grids(k):scan.round(layer,center,radius,getattr(o,'m_Height',0)*scales[1])
-            modern_grid=grid.scan()
-            if self.out.get("pedestrians"):
-                from street_people import routes
-                routes(self.out["pedestrians"],grid,modern_grid)
-            self.out['grid']=self.add(modern_grid)
-            if classic is not None:self.out['classicGrid']=self.add(classic.scan())
-            if sale is not None:
-                # Only the sale props differ. Store changed 16-bit samples.
-                other=np.frombuffer(sale.scan(),dtype="<u2")
-                delta=np.flatnonzero(other!=np.frombuffer(modern_grid,dtype="<u2"))
-                self.out['saleGrid']=self.add(np.column_stack((delta,other[delta])).astype("<u4").tobytes())
+            # Campus adds contacts from renderer bounds before finalizing
+            # all its navigation grids. Other levels can scan immediately.
+            if not index_only or scan_only:self.write_grid(grid)
             if scan_only:
                 return self.packet()
         for k, (name, active, _) in g.items():
@@ -664,6 +682,13 @@ class World:
                 "Basement",
             ):
                 continue
+            if self.level==12:
+                if g[k][0]=="MysteriousOcclusionProblemSolver":
+                    self.out["stairOccluder"]=k
+                elif g[k][0]=="BD_ChangingBooth_Curtain":
+                    # ChangingBoothScript.Start opens the otherwise closed
+                    # fabric across the entrance to each unoccupied booth.
+                    o.m_BlendShapeWeights=[0.,100.]
             batch = getattr(o, "m_StaticBatchInfo", None) or SimpleNamespace(
                 firstSubMesh=0, subMeshCount=0
             )

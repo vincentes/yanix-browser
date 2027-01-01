@@ -69,7 +69,32 @@ function panel(source,swing) {
     }
   }
 }
-export function doors(definitions,boxes,call,canvas,classic=false){
+// The gate at the edge of the grounds opens on approach. It is not a
+// prompted door and has no state in the saved list of classroom doors.
+function emergencyGate(exit,boxes,joints,portals){
+  const {id,pivot,at:[x,y,z]}=exit
+  const leaf=boxes.find(b=>b.id===id)
+  if(!leaf)return
+  const joint=panel({pivot,parent:pivot,position:[0,0,0]},true)
+  joint.bind(leaf)
+  joints.set(id,joint)
+  const portal=leaf.acousticDoor={center:{x,y:leaf.y,z},aperture:0}
+  portals.push(portal)
+  let linger=0,angle=0
+  const inTrigger=p=>!p.finished&&Math.abs(p.x-x)<1.5&&Math.abs(p.z-z)<1.5&&Math.abs(p.y-y)<1.5
+  return (dt,people,player)=>{
+    linger=people.some(inTrigger)?1:Math.max(0,linger-dt)
+    const nearby=player&&Math.hypot(player.x-x,player.y-y,player.z-z)<2
+    const target=nearby||linger>0?90:0
+    if(angle===target)return
+    angle+=(target-angle)*Math.min(1,dt*10)
+    if(Math.abs(angle-target)<.01)angle=target
+    portal.aperture=joint.move(0,0,angle)
+    return leaf
+  }
+}
+
+export function doors(definitions,boxes,call,canvas,classic=false,exit){
   const byKey=new Map(),joints=new Map(),animated=new Set(),portals=[]
   for(const data of definitions){
     const alt=data.alternative
@@ -135,8 +160,9 @@ export function doors(definitions,boxes,call,canvas,classic=false){
     const name=best.name.trim()
     return {room:name,caption:verb,at:[best.at[0],best.at[1]+1,best.at[2]],label:verb+(name?'  '+name:' door'),distance:dist,locked:best.locked,action:()=>use(best,pos)}
   }
+  const gate=exit&&emergencyGate(exit,boxes,joints,portals)
   let timer=0
-  function update(dt,people){
+  function update(dt,people,player){
     timer-=dt
     if(timer<=0){
       timer=.05
@@ -151,8 +177,10 @@ export function doors(definitions,boxes,call,canvas,classic=false){
         }
       }
     }
-    if(!animated.size)return false
-    const changed=[]
+    const moved=gate?.(dt,people,player)
+    if(!animated.size&&!moved)return false
+    const changed=moved?[moved]:[]
+    if(!animated.size)return changed
     for(const [key,finished,open,frames] of call('Panels',dt)){
       const d=byKey.get(key)
       if(!d)continue
