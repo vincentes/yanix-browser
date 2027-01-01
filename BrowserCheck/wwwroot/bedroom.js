@@ -1,3 +1,4 @@
+import {touchPhone} from './school-phone-touch.js'
 import {departureMenu} from './touch-menus.js'
 import {effect,menuSound} from './sound.js'
 // The game owns trigger availability, menu contents and routing. We only supply
@@ -47,6 +48,28 @@ export function bedroom({host,model,definition,renderer,get,call,transition,sign
   canvas.dataset.scene=scene
   const display=television(model,classic)
   const departure=departureMenu({host,canvas,send,signal})
+  const handset=document.createElement('section')
+  handset.className='homeHandset'
+  function paintHandset(){
+    handset.remove()
+    canvas.classList.remove('hasHandset')
+    if(!state?.homePhone||!['Phone','SaveLoad'].includes(state.page)||!record?.bank||
+        !document.documentElement.classList.contains('simpleTouch'))return
+    const active=record
+    const phone={...state,description:state.choice,prompt:state.prompts??[]}
+    handset.replaceChildren()
+    touchPhone(phone,{
+      select:id=>{if(active===record)choose(id,3,'A')},
+      chooseSlot:id=>{if(active===record)choose(id,5,'')},
+      input:key=>{if(active===record)send(key)},
+      back:()=>{if(active===record)send('B')},
+    })(handset,record.entries,record.bank)
+    // Leave the original menu operable if an icon atlas is incomplete.
+    if(!handset.childElementCount)return
+    canvas.classList.add('hasHandset')
+    host.append(handset)
+  }
+  window.addEventListener('controlschemechange',paintHandset,{signal})
   let record,state,clock=0,settling=0,waiting=false
   const bindings=Object.fromEntries([...new Set(Object.values(actions))].map(key=>[key,()=>send(key)]))
   const pictures=new Map()
@@ -105,6 +128,8 @@ export function bedroom({host,model,definition,renderer,get,call,transition,sign
     record=state=null
     canvas.remove()
     departure.clear()
+    handset.remove()
+    canvas.classList.remove('hasHandset')
     host.classList.remove('atWindow')
     changed()
   }
@@ -146,6 +171,7 @@ export function bedroom({host,model,definition,renderer,get,call,transition,sign
       waiting=false
       display(loaded.images.get(s.tv))
       draw(next)
+      paintHandset()
       drawPortraits(next,get,()=>record===next&&!signal.aborted)
       canvas.dataset.widgets=next.entries.length
     }).catch(e=>{
@@ -265,7 +291,7 @@ export function bedroom({host,model,definition,renderer,get,call,transition,sign
     else if(state?.board)board?.pointer(e,true)
   }
   window.addEventListener('resize',()=>{if(record?.bank)draw(record)},{signal})
-  signal.addEventListener('abort',()=>{record=state=null;canvas.remove();host.classList.remove('atWindow')},{once:true})
+  signal.addEventListener('abort',()=>{record=state=null;canvas.remove();handset.remove();host.classList.remove('atWindow')},{once:true})
   send('Intro')
   return {
     near,update,draw:decor?.draw,ready:Promise.all([board?.ready,decor?.ready,files?.ready,photos?.ready]),

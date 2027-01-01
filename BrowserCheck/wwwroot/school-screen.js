@@ -163,7 +163,8 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
   function paintPanel(){
     if(!modal||!art)return
     const ui=modal
-    const tags=simpleTouch()&&ui.tags==='Capture,Controls'&&ui.state?.prompt?.some(Boolean)?'Capture':ui.tags
+    const direct=ui.waiting||ui.tags==='Capture,Controls'&&ui.state?.prompt?.some(Boolean)
+    const tags=direct&&simpleTouch()?ui.tags.replace(',Controls',''):ui.tags
     const entries=widgets(tags,ui.adjust,ui.expand)
     if(!entries.length&&!ui.keepEmpty)return
     panel.classList.add('campusMenu')

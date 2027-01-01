@@ -1,5 +1,6 @@
 import {action,element} from './menus.js'
 import {sprite} from './ngui.js'
+import {timeDigits} from './clock.js'
 
 // Keep the active era's artwork, including replacements parented to a
 // regular phone icon. Drop-shadows are separate sprites, not extra apps.
@@ -56,7 +57,9 @@ function picture(parent,{node,widget},art){
   sprite(ctx,widget,art)
 }
 
-export function touchPhone(state,{select,category,back,find,map}){
+export function touchPhone(state,{select,category,back,find,map,chooseSlot,input,adjustTime}){
+  if(state.page==='Time'&&state.waitUntil)return timePanel(state,adjustTime,input)
+  if(state.page==='SaveLoad'&&state.files)return savePanel(state.files,chooseSlot,input)
   const inventory=state.page==='Inventory'
   return (paper,entries,art,bounds)=>{
     const content=inventory?phoneCollection(state,entries,bounds):phoneApps(state,entries)
@@ -105,5 +108,90 @@ export function touchPhone(state,{select,category,back,find,map}){
         element(button,'span',null,name)
       }
     }
+  }
+}
+
+// Moving through a slot grid must never issue an implicit Save, Load or
+// Delete. Use the running game's current slot, warning and confirmation.
+function savePanel(files,choose,input){
+  let deleting=false
+  return (paper,entries,art)=>{
+    const slots=[]
+    const text=name=>entries.find(e=>e.node.name===name&&e.widget.kind==='UILabel')?.widget.text?.trim()
+    for(const {node,widget} of entries){
+      if(node.name!=='Data'||widget.kind!=='UILabel')continue
+      const id=Number(/^SaveSlot \((\d+)\)$/.exec(node.parent?.name)?.[1])
+      if(id>=1&&id<=10)slots[id-1]=widget.text?.trim()
+    }
+    const index=files.slot-1
+    const preview=files.label?.trim()
+    if(!files.warning&&!files.confirm&&(slots.filter(Boolean).length!==10||!slots[index]))return
+    let root=paper.querySelector('.phoneTouch')
+    if(!root)root=element(paper,'div','phoneTouch')
+    root.dataset.page='SaveLoad'
+    const render=()=>{
+      const scroll=root.querySelector('.saveGrid')?.scrollTop
+      root.replaceChildren()
+      const top=element(root,'div','phoneTop')
+      const goBack=()=>{if(deleting){deleting=false;render()}else input('B')}
+      action(top,'Back',goBack,'phoneBack')
+      element(top,'h2',null,files.saving?'Save game':'Load game')
+      const title='Slot '+files.slot
+      if(files.warning||files.confirm||deleting){
+        const panel=element(root,'div','slotConfirm')
+        const question=files.warning?text('ExplanationLabel'):
+          deleting?'Delete '+title.toLowerCase()+'?':text('AreYouSureLabel')
+        element(panel,'h3',null,files.warning?'Before you continue':title)
+        if(!files.warning&&preview)element(panel,'span',null,preview)
+        element(panel,'p',null,question||'Continue with this slot?')
+        const row=element(panel,'div','slotActions')
+        action(row,'Cancel',goBack)
+        action(row,deleting?'Delete':files.warning?'Continue':'Yes',()=>input(deleting?'X':'A'),'slotPrimary')
+        return
+      }
+      const list=element(root,'div','saveGrid')
+      let active
+      slots.forEach((label,i)=>{
+        const id=i+1
+        const b=action(list,'',()=>{if(i!==index)choose(id)})
+        b.setAttribute('aria-pressed',String(i===index))
+        b.dataset.slot=id
+        element(b,'strong',null,'Slot '+id)
+        const bitmap=art.images.get('school-thumb/'+id)
+        if(bitmap?.width&&bitmap.height){
+          const canvas=element(b,'canvas')
+          canvas.width=240;canvas.height=135
+          canvas.setAttribute('aria-hidden','true')
+          canvas.getContext('2d').drawImage(bitmap,0,0,240,135)
+        }
+        element(b,'span',null,label)
+        if(i===index)active=b
+      })
+      const row=element(root,'div','slotActions')
+      if(preview)action(row,'Delete',()=>{deleting=true;render()})
+      action(row,(files.saving?'Save to slot ':'Load slot ')+files.slot,()=>input('A'),'slotPrimary').disabled=!files.saving&&!preview
+      if(scroll)list.scrollTop=scroll
+      active?.scrollIntoView({block:'nearest',inline:'nearest'})
+    }
+    render()
+  }
+}
+
+// Keep the original clock's limits, digit wrapping and time-skip checks.
+function timePanel({waitUntil,index},adjust,input){
+  return paper=>{
+    const {description,current,available}=waitUntil
+    if(!/^\s*\d{1,2}:\d{2}\s+[AP]M\s*$/i.test(description))return
+    const root=paper.querySelector('.phoneTouch')??element(paper,'div','phoneTouch')
+    root.dataset.page='Time'
+    root.replaceChildren()
+    const top=element(root,'div','phoneTop')
+    action(top,'Back',()=>input('B'),'phoneBack')
+    element(top,'h2',null,'Pass time')
+    const body=element(root,'div','timeBody')
+    if(current)element(body,'span',null,'Now '+current)
+    timeDigits(body,description,index,adjust)
+    const row=element(body,'div','slotActions')
+    action(row,available?'Wait until '+description:'Choose a later time',()=>input('A'),'slotPrimary').disabled=!available
   }
 }

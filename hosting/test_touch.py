@@ -67,10 +67,25 @@ def check(page, base, webkit):
     tap("KeyV")
     world("view!=='first'")
     tap("Enter")
-    mode("menu")
-    tap("KeyQ")
+    apps = page.locator(".homeHandset .phoneApps button")
+    apps.last.wait_for()
+    assert apps.count() == 18
+    page.set_viewport_size(PORTRAIT)
+    apps.nth(6).tap()
+    page.locator(".homeHandset .slotConfirm .slotPrimary").tap()
+    slots = page.locator(".homeHandset .saveGrid button")
+    slots.last.wait_for()
+    assert slots.count() == 10
+    slots.nth(8).tap()
+    page.wait_for_selector('.saveGrid [data-slot="9"][aria-pressed="true"]')
+    assert page.locator(".homeHandset .slotActions .slotPrimary").is_disabled()
+    assert not page.locator(".homeHandset .slotActions button:not(.slotPrimary)").count()
+    page.locator(".homeHandset .phoneBack").tap()
+    apps.last.wait_for()
+    page.set_viewport_size(LANDSCAPE)
+    page.locator(".homeHandset .phoneBack").tap()
     mode("game")
-    print("PASS home view and phone", flush=True)
+    print("PASS home phone, load warning and selecting an empty slot on touch", flush=True)
     assert not errors, errors[:4]
     if webkit:
         return

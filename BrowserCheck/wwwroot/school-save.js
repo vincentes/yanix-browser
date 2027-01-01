@@ -18,12 +18,13 @@ export function schoolStore(token,get,endpoint='school'){
   }
 }
 
-export function preview(canvas){
+export function preview(canvas,subject=.5){
   const shot=document.createElement('canvas')
   shot.width=320;shot.height=180
   const size=Math.max(shot.width/canvas.width,shot.height/canvas.height)
   const w=canvas.width*size,h=canvas.height*size
-  shot.getContext('2d').drawImage(canvas,(shot.width-w)/2,(shot.height-h)/2,w,h)
+  const y=Math.max(shot.height-h,Math.min(0,shot.height/2-subject*h))
+  shot.getContext('2d').drawImage(canvas,(shot.width-w)/2,y,w,h)
   return shot.toDataURL('image/jpeg',.82).split(',')[1]
 }
 

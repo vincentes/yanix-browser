@@ -120,8 +120,9 @@ export function schoolCabinets({host,canvas,get,call,sheet,signal,notify,error,l
     renderer.render(level,game.camera)
   }
   function waiting(state){
-    const pane=sheet.show('waiting',input,{tags:'Hud,Controls'})
-    element(pane,'h2',null,state?.current||'')
+    const pane=sheet.show('waiting',input,{tags:'Hud,Controls',waiting:true})
+    const caption=element(pane,'h2',null,state?.current||'')
+    caption.dataset.touchBar=JSON.stringify([['KeyQ','Stop waiting'],['KeyE','Minigame']])
     const controls=element(pane,'div','paperActions')
     action(controls,'E    Play',()=>input('A'))
     action(controls,'Q    Stop',()=>input('B'))

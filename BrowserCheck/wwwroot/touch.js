@@ -425,7 +425,7 @@ export function installTouch(){
       view.querySelector('.worldStatus:not([hidden]),.loadingPanel:not([hidden])')
     const next=skip?'disabled':view.dataset.touchMode||inputMode()
     const container=player.querySelector('dialog.sheet[open]')??document.body
-    const hints=container===document.body?view:container.querySelector('.picture h2[data-touch-bar]')
+    const hints=container===document.body?view:container.querySelector('.paper h2[data-touch-bar]')
     const actions=editor.simple&&next==='menu'?hints?.dataset.touchBar||'':''
     if(mode!==next||scene!==view.dataset.scene||container!==target||currentBar!==actions)
       layout(next,view.dataset.scene,container,actions)

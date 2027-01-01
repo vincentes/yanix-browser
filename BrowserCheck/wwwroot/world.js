@@ -382,7 +382,15 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   const currentView=()=>[pos.x,pos.y,pos.z,look,pitch,distance,idleFacing,+third]
   function capture(){
     present()
-    return {view:currentView(),thumbnail:preview(canvas)}
+    // In a tall viewport a centred 16:9 crop can show only the torso.
+    // Frame the same upper-body point that the interaction ray uses.
+    let subject
+    if(third&&canvas.height>canvas.width){
+      const y=pos.y+(stance===2?.43:stance===1?.96:1.38)
+      const point=new T.Vector3(pos.x,y,-pos.z).project(camera)
+      if(Math.abs(point.z)<=1&&Math.abs(point.y)<=1)subject=(1-point.y)/2
+    }
+    return {view:currentView(),thumbnail:preview(canvas,subject)}
   }
   let campus,weekday=0
   function saleCollisions(){

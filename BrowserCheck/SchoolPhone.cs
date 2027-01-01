@@ -229,6 +229,11 @@ sealed partial class Player
             },
             album=page=="Gallery"?new{viewing=gallery.Int("Viewing")!=0,removed}:null,
             files=page=="SaveLoad"?SaveMenuState():null,
+            waitUntil=page=="Time"?new{
+                description=timetable.Child("TimeDisplay").Read("text"),
+                current=schoolClock.Child("TimeLabel").Read("text")??schoolClock.Read("TimeText"),
+                available=timetable.Int("TargetTime")>schoolClock.Num("PresentTime")
+            }:null,
             rows=PhoneRows(page),menu=page=="Settings"?settingsPanel.Int("Menu"):0,
             student=directory.Int("StudentID"),tagged=manager.Int("TagStudentID"),
             chart=page=="Student"?StudentChart():null,

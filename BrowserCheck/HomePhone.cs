@@ -47,6 +47,8 @@ sealed partial class Player
             tag="Directory",homePhone=true,page,id=0,selected=phone.Int("Selected"),
             choice=phone.Child("SelectionLabel").Read("text"),sideways=phone.Int("Sideways")!=0,
             prompts=bar.Int("Show")==0?null:bar.ArrayOf("Label").Take(6).Select(x=>(x as Slot)?.Read("text") as string??"").ToArray(),
+            iconNames=page=="Phone"?phone.ArrayOf("SelectionNames").Skip(1).Select(v=>v as string):null,
+            iconSupport=page=="Phone"?phone.ArrayOf("PhoneIcons").Skip(1).Select((_,i)=>PhoneAppSupported(i+1)):null,
             icons=page=="Phone"?phone.ArrayOf("PhoneIcons").Skip(1).OfType<Slot>().Select(v=>v.Child("transform").Int("panelId")):null,
             student=directory.Int("StudentID"),
             index=page switch{

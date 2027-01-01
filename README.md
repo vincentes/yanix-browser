@@ -12,6 +12,7 @@ Open the game in a browser with WebGL 2 enabled. On phones, landscape gives you 
 - In the bedroom, walk to the door and tap **Exit**, then **School**. Tap an item to see its details and use **Pack** or **Remove**. Tap **Go to school** when ready.
 - Drag the left stick to walk. Swipe on the scene to look around, even while walking. Pinch to zoom and tap the running figure to switch sprinting on or off.
 - At school, tap **Phone** or **Notepad** to browse apps. Open **Inventory** for categories and the item guide. The backpack offers **Find an item**, **Pass time**, **Show trail**, **Walk to class**, **Change view** and **Shortcuts**. The walking button changes with your destination.
+- For **Pass time**, use the arrows above and below each digit. Choose a later time, then tap **Wait until**. While waiting, tap **Stop waiting** to resume early.
 - Tap the crouching figure to crouch or hold it to crawl. Tap the camera to aim. In 2026, tap **Selfie** to turn the camera around and **Pose** to switch poses. Tap the shutter, then **Save** or **Delete**.
 - Tap the wheel beside the backpack to switch weapons. Tap a weapon or the hand to select it, or tap the center to close.
 - On the school map, tap an icon to set a trail, drag to pan and pinch to zoom. Use the arrows to change floors. The minimap uses gold for clubs, blue for classrooms and labs, white for facilities and green for outdoor landmarks.
@@ -47,6 +48,8 @@ Open **Game tools** and choose **Map key** to match nearby icons to names. Choos
 Pins leave you in control of movement. The route updates if you take a detour. It clears on arrival or when you choose **Clear pin**. The **T** trail and **G** auto-walk take priority while active. Pins last for the current school session.
 
 ### Saves and downloads
+
+In Simple touch mode, open the phone at school and tap **Save** when available. Select a slot, tap **Save to slot**, then confirm. You can open **Load** in the bedroom or at school. Tapping a slot selects it and shows the action for that slot. **Delete** asks for confirmation on touch.
 
 On the hosted site, open **Game tools** at the top left and choose **Saves**. Download a playthrough as a `.yanix` file and move it to your other device. At the title screen, open **Saves** again, choose **Import a save file**, and review the year and file number before confirming. Import replaces that file and its school snapshots, checkpoint and photos. Other files and the shared custom editor remain on the device.
 
@@ -86,7 +89,7 @@ Run `for file in test_*.mjs; do node "$file" || exit 1; done` for standalone Jav
 
 Run `.venv/bin/python hosting/test_touch_actions.py` to check direct actions, cancelled holds and editor changes in Chrome and WebKit. Set `WEBKIT_PATH` to use an existing WebKit executable. Run `.venv/bin/python hosting/test_touch_layout.py` to check control placement in Chrome across phone and tablet sizes without loading game data.
 
-Run `.venv/bin/python hosting/test_mobile_start.py http://127.0.0.1:8090/` against a running site to test a fresh save from the title through school. Add `--retro` for 1989 or `--webkit` to test in WebKit. Use `.venv/bin/python test_school_phone_touch.py http://127.0.0.1:8090/` for phone, map and inventory navigation.
+Run `.venv/bin/python hosting/test_mobile_start.py http://127.0.0.1:8090/` against a running site to test a fresh save from the title through school. Add `--retro` for 1989 or `--webkit` to test in WebKit. Use `.venv/bin/python test_school_phone_touch.py http://127.0.0.1:8090/` for phone, map and inventory navigation. Add `--restore` to advance the clock, save, reload, cancel a deletion and check the restored position. Add `--webkit` to run this test in WebKit.
 
 See [hosting and deployment](hosting/README.md) for a complete static release. To check an existing site with an empty Chrome profile, run `.venv/bin/python hosting/smoke.py https://yanix-browser.vercel.app/ --school`.
 

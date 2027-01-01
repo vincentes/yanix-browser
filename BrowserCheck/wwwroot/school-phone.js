@@ -182,8 +182,9 @@ export function schoolPhone({call,sheet,cabinets,signal,transition,finished,erro
       return
     }
     const input=k=>{if(k==='B')skip('B')}
-    const paper=sheet.show('waiting',input,{tags:'Hud,Controls'})
-    element(paper,'h2',null,state.current)
+    const paper=sheet.show('waiting',input,{tags:'Hud,Controls',waiting:true})
+    const caption=element(paper,'h2',null,state.current)
+    caption.dataset.touchBar=JSON.stringify([['KeyQ','Stop waiting']])
     action(paper,'Q    Stop',()=>input('B'))
     frame=requestAnimationFrame(()=>{
       if(signal.aborted)return
@@ -279,8 +280,19 @@ export function schoolPhone({call,sheet,cabinets,signal,transition,finished,erro
       return
     }
     if(key==='Open'&&typeof shortcut==='number'&&s.page==='Phone'){select(shortcut);return}
-    const touchPanel=!fromCamera&&(s.page==='Phone'||s.page==='Inventory')?
-      touchPhone(s,{select,category,back:()=>change('B'),map:openMap&&(()=>leave(openMap)),find:findItem&&(()=>leave(findItem))}):null
+    const current=s
+    const touchPanel=!fromCamera&&['Phone','Inventory','SaveLoad','Time'].includes(s.page)?
+      touchPhone(s,{
+        select,category,back:()=>change('B'),
+        map:openMap&&(()=>leave(openMap)),find:findItem&&(()=>leave(findItem)),
+        chooseSlot:id=>{if(current===s)choose(id,false,'Refresh')},
+        adjustTime:(digit,dir)=>{
+          if(current!==s||busy)return
+          if(s.index!==digit)step(s.index%3===digit-1?'Right':'Left')
+          change(dir)
+        },
+        input:key=>{if(current===s)change(key)},
+      }):null
     const paper=sheet.show('phone',change,{
       touchPanel,tags:s.page==='Tutorial'?'Tutorial':'Pause,'+s.page+',Controls',state:s,hit:pauseHit,select,choose,student,adjust:phoneAdjust(s),
       advance:s.page==='Tutorial',pointer:s.page==='Settings'?settingsPointer:null,

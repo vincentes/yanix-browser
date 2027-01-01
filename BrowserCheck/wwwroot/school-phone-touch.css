@@ -4,6 +4,10 @@
 html.simpleTouch #view .sheet.campusMenu:has(.phoneTouch){background:#27112452}
 html.simpleTouch #view .sheet.campusMenu:has(.phoneTouch) :is(.campusPanel,.touchDeck),
 html.simpleTouch #view .sheet.campusMenu>.paper.phone:has(>.phoneTouch)>:not(.phoneTouch){display:none}
+html.simpleTouch #view .homeHandset{position:fixed;overflow:hidden;pointer-events:auto;text-shadow:none}
+html.simpleTouch #player #view.atWindow canvas.hasHandset,
+html.simpleTouch:has(#view .homeHandset) :is(.touchDeck[data-mode=menu],#player header #tools){display:none}
+html.simpleTouch #player #view .homeHandset,
 html.simpleTouch #view .sheet.campusMenu>.paper.phone:has(>.phoneTouch){
   inset:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right))
         max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
@@ -11,72 +15,73 @@ html.simpleTouch #view .sheet.campusMenu>.paper.phone:has(>.phoneTouch){
   clip-path:none;z-index:3;border:4px solid #34192d;border-radius:19px;
   background:#fff1f8;color:#47152d;box-shadow:0 6px 24px #34112870
 }
-html.simpleTouch #view .sheet .phoneTouch{
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTouch{
   --iconSide:clamp(32px,min(12.5dvh,8.2vw),68px);
   display:grid;grid-template-rows:auto minmax(0,1fr);height:100%;
   font:400 clamp(17px,3vw,24px)/1.05 menuFont,sans-serif;text-align:center
 }
-html.simpleTouch #view .sheet .phoneTouch[data-page=Inventory]{grid-template-rows:auto auto minmax(0,1fr)}
-html.simpleTouch #view .sheet .phoneTouch button{
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTouch[data-page=Inventory]{grid-template-rows:auto auto minmax(0,1fr)}
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTouch button{
   color:inherit;font:inherit;text-shadow:none;letter-spacing:.01em;
   border:0;border-radius:0;box-shadow:none;background:none;padding:0;
   min-height:44px;min-width:44px;text-align:center;touch-action:manipulation
 }
-html.simpleTouch #view .sheet .phoneTouch button:active{background:#f9c5dc}
-html.simpleTouch #view .sheet .phoneTop{
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTouch button:active{background:#f9c5dc}
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTop{
   display:grid;grid-template-columns:1fr 2.2fr 1fr;align-items:center;
   font-size:clamp(21px,5.5dvh,31px);color:#fff6fc;background:#8d234f
 }
-html.simpleTouch #view .sheet .phoneTop h2{margin:0;font:inherit;letter-spacing:.01em}
-html.simpleTouch #view .sheet .phoneTop h2.phoneReason{font-size:clamp(16px,.82em,22px);padding:3px 0}
-html.simpleTouch #view .sheet .phoneTop button{padding:0 .7em;min-width:0;height:100%}
-html.simpleTouch #view .sheet .phoneTop button:active{background:#641039}
-html.simpleTouch #view .sheet .phoneBack{text-align:left}
-html.simpleTouch #view .sheet .phoneBack kbd,
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTop h2{margin:0;font:inherit;letter-spacing:.01em}
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTop h2.phoneReason{font-size:clamp(16px,.82em,22px);padding:3px 0}
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTop button{padding:0 .7em;min-width:0;height:100%}
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTop button:active{background:#641039}
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneBack{text-align:left}
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneBack kbd,
 html.simpleTouch #view .backpack .paperActions kbd{display:none}
-html.simpleTouch #view .sheet .phoneBack::before{
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneBack::before{
   display:inline-block;content:'';width:.38em;height:.38em;vertical-align:.07em;
   border-left:2px solid;border-bottom:2px solid;transform:rotate(45deg);margin-right:.24em
 }
-html.simpleTouch #view .sheet .phoneNext{text-align:right}
-html.simpleTouch #view .sheet .phoneApps,html.simpleTouch #view .sheet .phoneCollection{
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneNext{text-align:right}
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneApps,html.simpleTouch #view :is(.sheet,.homeHandset) .phoneCollection{
   display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:minmax(min-content,1fr);
   overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:2px
 }
-html.simpleTouch #view .sheet .phoneTouch .phoneApps button,html.simpleTouch #view .sheet .phoneItem{
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTouch .phoneApps button,html.simpleTouch #view :is(.sheet,.homeHandset) .phoneItem{
   display:flex;align-items:center;justify-content:center;flex-direction:column;
   padding:4px 1px;gap:3px;overflow-wrap:anywhere
 }
-html.simpleTouch #view .sheet .phoneTouch .phoneApps button[aria-current=true]{background:#fbd6e7;border-radius:12px}
-html.simpleTouch #view .sheet .phoneTouch canvas{
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTouch .phoneApps button[aria-current=true]{background:#fbd6e7;border-radius:12px}
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTouch canvas{
   position:static;display:block;pointer-events:none;width:var(--iconSide);height:var(--iconSide)
 }
-html.simpleTouch #view .sheet .phoneApps .locked canvas{opacity:.62}
-html.simpleTouch #view .sheet .phoneApps .locked span{color:#765668}
-html.simpleTouch #view .sheet .phoneCategories{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid #ddb7cb}
-html.simpleTouch #view .sheet .phoneCategories button{padding:1px 4px}
-html.simpleTouch #view .sheet .phoneCategories button[aria-pressed=true]{
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneApps .locked canvas{opacity:.62}
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneApps .locked span{color:#765668}
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneCategories{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid #ddb7cb}
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneCategories button{padding:1px 4px}
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneCategories button[aria-pressed=true]{
   color:#641039;background:#ffdaeb;box-shadow:inset 0 -3px #8d234f
 }
-html.simpleTouch #view .sheet .phoneCollection{
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneCollection{
   --iconSide:clamp(34px,min(10.5dvh,7.2vw),60px);
   grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:auto;align-content:start;
   font-size:.95em
 }
-html.simpleTouch #view .sheet .phoneItem{justify-content:flex-start;padding:8px 2px}
+html.simpleTouch #view :is(.sheet,.homeHandset) .phoneItem{justify-content:flex-start;padding:8px 2px}
 @media (orientation:portrait){
+  html.simpleTouch #player #view .homeHandset,
   html.simpleTouch #view .sheet.campusMenu>.paper.phone:has(>.phoneTouch){max-width:485px;max-height:790px}
-  html.simpleTouch #view .sheet .phoneTouch{
+  html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTouch{
     --iconSide:clamp(35px,min(8.6dvh,17vw),76px);font-size:clamp(17px,5vw,24px)
   }
-  html.simpleTouch #view .sheet .phoneTop{font-size:clamp(20px,5.5vw,26px);grid-template-columns:1fr 1.6fr 1fr}
-  html.simpleTouch #view .sheet .phoneTop button{padding:0 .39em}
-  html.simpleTouch #view .sheet .phoneApps,html.simpleTouch #view .sheet .phoneCollection{
+  html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTop{font-size:clamp(20px,5.5vw,26px);grid-template-columns:1fr 1.6fr 1fr}
+  html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTop button{padding:0 .39em}
+  html.simpleTouch #view :is(.sheet,.homeHandset) .phoneApps,html.simpleTouch #view :is(.sheet,.homeHandset) .phoneCollection{
     grid-template-columns:repeat(3,minmax(0,1fr))
   }
-  html.simpleTouch #view .sheet .phoneCollection{--iconSide:clamp(48px,14vw,68px)}
-  html.simpleTouch #view .sheet .phoneCategories{grid-template-columns:1fr 1fr}
-  html.simpleTouch #view .sheet .phoneTop:has(.phoneReason){grid-template-columns:1fr 2.4fr 1fr}
+  html.simpleTouch #view :is(.sheet,.homeHandset) .phoneCollection{--iconSide:clamp(48px,14vw,68px)}
+  html.simpleTouch #view :is(.sheet,.homeHandset) .phoneCategories{grid-template-columns:1fr 1fr}
+  html.simpleTouch #view :is(.sheet,.homeHandset) .phoneTop:has(.phoneReason){grid-template-columns:1fr 2.4fr 1fr}
 }
 /* Keep navigation stationary while the find list scrolls. */
 html.simpleTouch #view .sheet:has(>.paper.backpack){
@@ -108,3 +113,56 @@ html.simpleTouch #view .backpack .paperActions{margin-top:5px;padding-top:0;gap:
 html.simpleTouch #view .backpack .paperActions button{min-width:72px;color:#8d234f}
 html.simpleTouch #view .backpack .vitals{margin:6px 0 0;gap:4px 16px;font-size:17px}
 html.simpleTouch #view .backpack .vitals small{margin-bottom:1px}
+
+/* Keep file selection separate from the action that uses that file. */
+html.simpleTouch #view .phoneTouch[data-page=SaveLoad]{grid-template-rows:auto minmax(0,1fr) auto}
+html.simpleTouch #view .phoneTouch .saveGrid{
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:minmax(88px,1fr);
+  padding:4px;gap:3px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y
+}
+html.simpleTouch #view .phoneTouch .saveGrid button{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  border-radius:8px;box-shadow:0 0 0 1px #48153012;padding:4px 2px;overflow:hidden;
+  touch-action:pan-y
+}
+html.simpleTouch #view .phoneTouch .saveGrid button[aria-pressed=true]{
+  box-shadow:inset 0 0 0 2px #a92359;background:#ffd8e8
+}
+html.simpleTouch #view .saveGrid strong{font:inherit}
+html.simpleTouch #view .phoneTouch .saveGrid canvas{
+  flex:1;min-height:0;max-width:88%;max-height:100px;width:auto;height:auto;
+  object-fit:contain;aspect-ratio:16 / 9;pointer-events:none
+}
+html.simpleTouch #view .saveGrid span,
+html.simpleTouch #view .slotConfirm span{
+  font:500 clamp(12px,1.65vw,16px)/1.1 system-ui,sans-serif;color:#75405a;overflow-wrap:anywhere
+}
+html.simpleTouch #view .phoneTouch .slotActions{
+  display:flex;align-items:center;justify-content:center;gap:clamp(16px,7vw,65px);padding:4px 0 6px
+}
+html.simpleTouch #view .phoneTouch .slotActions button{padding:0 18px;border-radius:7px;color:#8d234f}
+html.simpleTouch #view .phoneTouch .slotActions button.slotPrimary{background:#8d234f;color:#fff5fb}
+html.simpleTouch #view .phoneTouch .slotActions button.slotPrimary:disabled{opacity:.5}
+html.simpleTouch #view .phoneTouch .slotActions button.slotPrimary:active{background:#5e0d34}
+html.simpleTouch #view .phoneTouch .slotConfirm{
+  display:flex;flex-direction:column;align-items:center;justify-content:safe center;
+  gap:10px;overflow:auto;padding:10px 5%;overscroll-behavior:contain
+}
+html.simpleTouch #view .phoneTouch .slotConfirm h3{font:inherit;font-size:1.4em;margin:0}
+html.simpleTouch #view .phoneTouch .slotConfirm p{
+  max-width:460px;font:500 clamp(16px,2.15vw,20px)/1.35 system-ui,sans-serif;margin:0;color:inherit
+}
+@media (orientation:portrait){
+  html.simpleTouch #view .phoneTouch .saveGrid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(86px,1fr)}
+  html.simpleTouch #view .phoneTouch .saveGrid strong{font-size:21px}
+}
+
+html.simpleTouch #view .phoneTouch .timeBody{
+  display:flex;flex-direction:column;align-items:center;justify-content:safe center;
+  gap:clamp(4px,2dvh,18px);padding:6px;overflow:auto;overscroll-behavior:contain
+}
+html.simpleTouch #view .phoneTouch .clockEditor div{min-width:clamp(55px,10vw,96px)}
+html.simpleTouch #view .phoneTouch .clockEditor strong{padding:0;font:400 clamp(40px,11dvh,64px)/1 menuFont,sans-serif}
+html.simpleTouch #view .phoneTouch .clockEditor button{font:600 24px/1 system-ui,sans-serif}
+html.simpleTouch #view .phoneTouch .clockEditor button:active{background:#f99ac366}
+html.simpleTouch #view .phoneTouch .timeBody .slotActions{padding:0}
