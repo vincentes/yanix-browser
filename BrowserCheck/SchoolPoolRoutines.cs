@@ -97,12 +97,7 @@ sealed partial class Player
         var point=At(target);
         float gap=follow?1:.32f;
         var facing=p.Yaw;
-        SteerFavor(p,point,dt,gap);
-        var direction=point-p.Position;
-        if(!p.Arrived&&p.Next>=p.Path.Count&&direction.LengthSquared()<1.21f&&direction.LengthSquared()>gap*gap){
-            p.Position+=Vector3.Normalize(direction)*Math.Min(direction.Length(),p.Speed*dt);
-            p.Pose=1;
-        }
+        SteerFavor(p,point,dt,gap,p.Speed);
         if(!p.Arrived||follow){
             animation["clip"]=actor.Read(p.Pose==0?"IdleAnim":"WalkAnim");
             return true;

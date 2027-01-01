@@ -89,8 +89,9 @@ sealed partial class Player
             t["gameObject"]=go;
             foreach(var field in meta.GetProperty("values").EnumerateObject())
                 if(!disc.ContainsKey(field.Name))disc[field.Name]=Decode(field.Value);
+            // SpawnSmallAlarmDisc leaves Originator unset. Only use the
+            // sender for placement unless the source script named them.
             disc.TryAdd("Originator",null);
-            if(origin!=null&&!disc.ContainsKey("Originator"))disc["Originator"]=origin.Script;
             QueueSound("AlarmDiscScript",disc,meta);
         }finally{(fuel,inHearing)=saved;}
     }
@@ -162,6 +163,9 @@ sealed partial class Player
             var current=hearingListener;
             try{
                 hearingListener=actor;
+                // The trigger object is shared by the crowd. A listener on
+                // lunch duty must not prevent the next student from hearing.
+                wave["StudentIsBusy"]=0;
                 Run(disc.Type,"OnTriggerEnter",wave,new Slot{{"gameObject",other}});
             }finally{hearingListener=current;}
             if(actor.Int("Investigating")!=0&&actor.Read("Giggle")!=prior||

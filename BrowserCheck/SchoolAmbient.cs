@@ -27,6 +27,10 @@ sealed partial class Player
         ambient.Sort((left,right)=>left.Script.Num("StartTime").CompareTo(right.Script.Num("StartTime")));
     }
 
+    // An investigation starts stationary, then enables the pathfinder.
+    // A scheduled chat must not steal the target on that first walking frame.
+    bool CanJoinAmbient(Resident p)=>!HearingBusy(p)&&!ReactionBusy(p)&&!ProximityBusy(p)&&p.Script.Int("Following")==0;
+
     AmbientPair? AmbientAt(float hour){
         if(schoolClock.Int("Period")==0)return null;
         foreach(var pair in ambient){
@@ -41,7 +45,7 @@ sealed partial class Player
                 continue;
             }
             if(people.TryGetValue(pair.A,out var a)&&people.TryGetValue(pair.B,out var b)&&
-               !a.Finished&&!b.Finished&&!a.Paused&&!b.Paused&&a.Script.Int("InEvent")==0&&b.Script.Int("InEvent")==0)
+               CanJoinAmbient(a)&&CanJoinAmbient(b))
                 return pair;
         }
         return null;
@@ -50,7 +54,7 @@ sealed partial class Player
     static Slot? AmbientSpeaker(Slot? item){
         if(item?.Read("gameObject") is not Slot go)return null;
         if(go.Read(PoolScript)==item)return item.Read("Rival") as Slot;
-        if(go.Read(AmbientType)!=item)return null;
+        if(go.Read(AmbientType)!=item&&go.Read(OfferType)!=item)return null;
         int phase=item.Int("EventPhase");
         var turns=item.ArrayOf("EventSpeaker");
         if(phase<=0||phase>=turns.Length)return null;

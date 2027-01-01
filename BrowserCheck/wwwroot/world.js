@@ -1,6 +1,7 @@
 import {schoolVision} from './school-vision.js'
 import {schoolMap} from './school-map.js'
 import {padAxes,padOwner,connectedPad} from './controller.js'
+import {touchLook} from './touch.js'
 import {schoolInput,promptCode,schoolZoom,wheelSteps,cameraFov} from './school-input.js'
 import {schoolTrail} from './school-trail.js'
 import {schoolAftermath} from './school-aftermath.js'
@@ -9,6 +10,7 @@ import {visibility} from './visibility.js'
 import {schoolLoss} from './school-loss.js'
 import {reactionUI} from './reaction-ui.js'
 import {schoolStruggle} from './school-struggle.js'
+import {schoolHandling} from './school-handling.js'
 import {schoolActions} from './school-actions.js'
 import {hearAt} from './dialogue.js'
 import {effect,environment,landing,listen,menuSound,schoolBell} from './sound.js'
@@ -43,98 +45,12 @@ import {schoolCabinets} from './school-cabinets.js'
 import {carry} from './carry.js'
 import {objectives} from './objectives.js'
 import {ground} from './ground.js'
+import {collisionBoxes,distanceToWall,slide,canOccupy,schoolShapes,followPath} from './collision.js'
 import {street} from './street.js'
 import {doors} from './doors.js'
 import {overlay,study,action,element,setHint} from './menus.js'
 
 const vector = (m) => new T.Vector3(m[3], m[7], m[11])
-// Upright oriented boxes at walking height, excluding triggers, ceilings and floors.
-function collisionBoxes(boxes,slabs=false) {
-  const result = []
-  for (const [name, m, trigger,layer,id,variant] of boxes) {
-    if(trigger||(layer===8)!==slabs)continue
-    const dy = (Math.abs(m[4]) + Math.abs(m[5]) + Math.abs(m[6])) * 0.5
-    if (Math.abs(m[5]) < dy) continue
-    const w = Math.hypot(m[0], m[8]),
-      d = Math.hypot(m[2], m[10])
-    if (!w || !d) continue
-    const a = m[0] / w,
-      b = m[8] / w
-    result.push({
-      a,
-      b,
-      y: m[7], dy, name,layer,id,sale:variant===3,
-      x: m[3],
-      z: m[11],
-      w: w / 2,
-      d: d / 2,
-      r: (w + d) / 2 + 0.3,
-    })
-  }
-  return result
-}
-function slide(p, boxes, dx, dz, height) {
-  const count = Math.ceil(Math.hypot(dx, dz) / 0.06)
-  for (let i = 0; i < count; i++) {
-    let x = p.x + dx / count,
-      z = p.z + dz / count
-    for (const box of boxes) {
-      if(box.disabled)continue
-      if (box.y+box.dy<p.y+.24 || box.y-box.dy>p.y+1.56)continue
-      const u = x - box.x,
-        v = z - box.z
-      if (Math.abs(u) > box.r || Math.abs(v) > box.r) continue
-      const { a, b, w, d } = box
-      const cx = u * a + v * b,
-        cz = v * a - u * b
-      const sx = cx - T.MathUtils.clamp(cx, -w, w),
-        sz = cz - T.MathUtils.clamp(cz, -d, d)
-      const dist = Math.hypot(sx, sz)
-      if (dist > 0 && dist < 0.18) {
-        const push = 0.18 / dist - 1
-        x += push * (sx * a - sz * b)
-        z += push * (sx * b + sz * a)
-      }
-    }
-    if(height){
-      const y=height(x,z,p.y)
-      if(y===undefined)continue
-      p.y=y
-    }
-    p.x = x
-    p.z = z
-  }
-}
-
-// Sweep the orbit arm against walls and furniture in each collider's own axes.
-function distanceToWall(p, boxes, yaw, pitch, length) {
-  const x=-Math.sin(yaw)*Math.cos(pitch), z=-Math.cos(yaw)*Math.cos(pitch)
-  const y=-Math.sin(pitch)
-  for(const box of boxes) {
-    if(box.disabled)continue
-    const {a,b,w,d,dy}=box
-    const u=p.x-box.x, v=p.z-box.z
-    if(Math.abs(u)>box.r+length || Math.abs(v)>box.r+length)continue
-    let lo=0, hi=length
-    for (const [start,dir,r] of [
-      [u*a+v*b,x*a+z*b,w+0.115],
-      [v*a-u*b,z*a-x*b,d+0.115],
-      [p.y-box.y,y,dy+0.07],
-    ]){
-      if(Math.abs(dir)<1e-6) {
-        if(Math.abs(start)>r)hi=-1
-      } else {
-        const near=(-r-start)/dir,far=(r-start)/dir
-        lo=Math.max(lo,Math.min(near,far))
-        hi=Math.min(hi,Math.max(near,far))
-      }
-      if(hi<lo)break
-    }
-    if(lo<=hi)length=lo
-  }
-  return length
-}
-
 let practiceView
 export function enter({ host, scene, settings,cameraProfile,definition,schoolStore,photoStore,saveProfile,homeSlot,prefs={},mission,shops,get, call, transition, title, night, classic, uniforms, customHero, bar, dialog }) {
   const school = scene === 'SchoolScene'
@@ -171,15 +87,36 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   const abort = new AbortController()
   const on = (target, event, cb) =>
     target.addEventListener(event, cb, { signal: abort.signal })
+  // Keep touch input and HUD at CSS coordinates. Limit only the 3D buffer
+  // and its multisample attachments on devices with a primary touch screen.
+  const handheld=matchMedia('(pointer: coarse)').matches
   const renderer = new T.WebGLRenderer({
     canvas,
-    antialias: !prefs.DisablePostAliasing,
+    antialias: !handheld&&!prefs.DisablePostAliasing,
     powerPreference: 'high-performance',
   })
   const normalFov=town?54:60
   const camera = new T.PerspectiveCamera(normalFov, 1, school?.1:home?.01:.035, home?192:190)
   const focus=new T.Vector3()
   const arm=new T.Vector3()
+  // HomeCameraScript follows a room-space rail, looking across the bed
+  // toward the player. Only the freely rotated camera needs an orbit sweep.
+  const roomRail=home?call('Bedroom','View'):null
+  const roomFocus=new T.Vector3(),roomEye=new T.Vector3()
+  let railReady=false
+  const onRail=()=>home&&third&&look===Math.PI&&pitch===-.204&&distance===2.47
+  function followRoom(dt){
+    arm.set(-pos.x,roomRail.eye[1],-roomRail.eye[2])
+    focus.set(pos.x,pos.y+roomRail.focus[1],-pos.z)
+    const t=railReady?Math.min(1,dt*10):1
+    railReady=true
+    roomEye.lerp(arm,t)
+    roomFocus.lerp(focus,t)
+    camera.position.copy(roomEye)
+    camera.lookAt(roomFocus)
+    behind=roomFocus.distanceTo(roomEye)
+    actor.group.visible=true
+  }
   let third=true, distance=school?2:2.47, behind=distance, moving, idleFacing=town?Math.PI/2:0
   const level = new T.Scene()
   level.background = new T.Color(night?0x191736:school||town ? 0xb3dcfc : 0xe9e1df)
@@ -204,19 +141,36 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   }
   const lighting=worldLighting(level,camera,renderer,prefs,{home,town,school,night})
   const {sun}=lighting
-  const optics=worldOptics(renderer,level,camera,prefs,cameraProfile,{home,town,school,night})
+  const optics=worldOptics(renderer,level,camera,prefs,cameraProfile,{home,town,school,night,handheld})
   const orbit=school?schoolZoom():null
   const present=()=>optics.draw(orbit&&third?Math.max(.4,Math.min(behind,orbit.view.focus)):Math.max(home?.8:.85,behind),lighting.mood)
   const resize = () => {
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
-    sizeScreen(renderer,innerWidth,innerHeight,1.5)
+    const cap=handheld?Math.min(1.5,Math.sqrt(921600/(innerWidth*innerHeight))):1.5
+    sizeScreen(renderer,innerWidth,innerHeight,cap)
   }
   watchResolution(resize,abort.signal)
   on(window, 'resize', resize)
   resize()
   const sheet=overlay(host,dialog,abort.signal,error)
   let actions,encounter,laugh,stance=0
+  const spawnBody=school?{...schoolShapes[0],radius:settings.restricted.radius,
+    top:settings.restricted.center+settings.restricted.height/2}:null
+  const localBody=home?{radius:.445,bottom:0,top:1.65,step:.3}:{radius:.3,bottom:0,top:1.5,step:.3}
+  let standingBody=spawnBody
+  function bodyShape(){
+    return school?(stance?schoolShapes[stance]:standingBody):localBody
+  }
+  function changeStance(next){
+    if(next===stance)return true
+    if(next<stance&&!canOccupy(pos,boxes,schoolShapes[next],height))return false
+    standingBody=schoolShapes[0]
+    stance=next
+    moving=undefined
+    dirty=true
+    return true
+  }
   const paused=()=>dialog.open||sheet.open||document.hidden||!!encounter||!!loss?.active||!!campusMap?.active
   let hour=7
   const keys = new Set()
@@ -227,7 +181,8 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   function updateClock(time) {
     if (!school) return
     if (clockLast && !paused()&&!confrontation)
-      elapsed += Math.min(0.5, (time - clockLast) / 1000)*clockRate
+      // Do not let a loading hitch advance the schedule beyond the actors.
+      elapsed += Math.max(0,Math.min(.1,(time-clockLast)/1000))*clockRate
     clockLast = time
     if (clockText && elapsed < 0.5) return
     const frames = Math.floor(elapsed * 30)
@@ -237,6 +192,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     hour=clock[4]
     lighting.mood=clock[8]
     schoolBell(clock[9])
+    camera.userData.sanity=clock[10]
     challenge?.update(clock[5])
     if(!mission&&clock[6]&&!paused()){shutter?.close();endDay('Results');return}
     const lines = clock.slice(0,3)
@@ -315,7 +271,10 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     }else if(canvas.dataset.confrontation)delete canvas.dataset.confrontation
     if(contact?.stopAiming&&shutter?.active)shutter.close()
     if(contact?.position&&!encounter&&!events?.active&&!computer?.active&&!bag?.working){
-      pos.set(...contact.position)
+      const [x,y,z]=contact.position
+      if(Math.abs(y-pos.y)<.3&&Math.hypot(x-pos.x,z-pos.z)<1)
+        slide(pos,boxes,x-pos.x,z-pos.z,height,bodyShape())
+      else pos.set(x,y,z)
       actor.root.position.copy(pos)
       actor.root.rotation.y=idleFacing=contact.yaw
       lastPlayer.copy(pos)
@@ -358,8 +317,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   function aim(){
     if(laugh||!shutter||shutter.active||!pos||!crowd||bag?.working||computer?.active||bag?.equipped||paused()||!shutter.open())return
     clearGuide()
-    keys.clear()
-    stance=0
+    for(const key of keys)if(!/^Key[WASD]$/.test(key))keys.delete(key)
     cameraView={third,pitch,fov:camera.fov}
     pitch=0;third=false;dirty=true
     camera.fov=60
@@ -367,7 +325,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   }
   function preparePhoto(open){
     if(open)return {crowd,pos,blocked,render:()=>present()}
-    keys.clear()
+    for(const key of keys)if(!/^Key[WASD]$/.test(key))keys.delete(key)
     holdCamera=false
     third=cameraView.third;pitch=cameraView.pitch
     camera.fov=cameraView.fov
@@ -407,7 +365,9 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     look=yaw;pitch=tilt;distance=behind=zoom;idleFacing=facing;third=!!follow
     camera.fov=third?normalFov:74
     camera.updateProjectionMatrix()
-    stance=0;moving=undefined;running=false;dirty=true
+    stance=state.stance??0
+    standingBody=stance||state.standingHeight<1.6?schoolShapes[0]:spawnBody
+    moving=undefined;running=false;dirty=true
     hour=state.hour;elapsed=0;clockText=''
     doorSet.restore(state.doors)
     contact=confrontation=undefined
@@ -415,6 +375,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     delete canvas.dataset.confrontation
     crowd.reset(call('Students'))
     actions?.restore(state.fallen)
+    handling?.restore(pos)
     followers?.refresh()
     events?.refresh(crowd)
     canvas.dataset.students=crowd.people.length
@@ -442,17 +403,16 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     }})
   }
   const office=school?schoolOffice({level,fetchBytes:name=>fetchBytes(name),signal:abort.signal,classic,actor:()=>actor,error}):null
-  const events=school?schoolEvents({settings,call,canvas,camera,weightEvent:state=>bag?.weightEvent?.(state),actor:()=>actor,sheet,notify,keys,clearGuide,signal:abort.signal,view:schoolView,witnesses:()=>witnesses(),refresh:()=>bag.refresh()}):null
-  const bag=school?carry({host,canvas,call,sheet,schoolView,settings,notify,guide,clearGuide,bar,keys,signal:abort.signal,witnesses:()=>witnesses(),hour:()=>hour}):null
+  const events=school?schoolEvents({settings,call,canvas,camera,openFinder:()=>pauseSchool(),weightEvent:state=>bag?.weightEvent?.(state),actor:()=>actor,sheet,notify,keys,clearGuide,signal:abort.signal,view:schoolView,witnesses:()=>witnesses(),refresh:()=>bag.refresh()}):null
+  const geometry=()=>({boxes,slabs,height,stance,blocked,photoRange:sight?.photoRange})
+  const bag=school?carry({host,canvas,call,geometry,sheet,schoolView,settings,notify,guide,clearGuide,bar,keys,signal:abort.signal,witnesses:()=>witnesses(),hour:()=>hour}):null
   if(school&&!mission)action(bar,'Pass time',wait)
   const pathfinder=school?schoolTrail({level,canvas,call,sheet,pos:()=>pos,gate,time:()=>hour,signal:abort.signal,notify}):null
   const controls=school?schoolInput({
     posture:()=>stance,
     setPosture(next){
       clearGuide()
-      stance=next
-      moving=undefined
-      dirty=true
+      changeStance(next)
     },
     giggle(){
       if(!actions||laugh||showing||speaker||clubShot||shutter?.active||schoolView?.lesson)return
@@ -466,7 +426,8 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       pathfinder.menu()
     }
   }):null
-  const available=()=>!!pos&&!!actions&&!paused()&&!contact?.freeze&&!bag?.working&&!bag?.wheelOpen&&
+  const handling=school?schoolHandling({settings,classic,bag,call,canvas,clearGuide,notify,geometry}):null
+  const available=()=>!!pos&&!!actions&&!handling?.busy&&!paused()&&!contact?.freeze&&!bag?.working&&!bag?.wheelOpen&&
     !computer?.active&&!showing&&!speaker&&!clubShot&&!shutter?.active&&!laugh&&!events?.active
   const radialOpen=()=>sheet.open&&speaker&&host.querySelector('dialog.sheet[open] [data-mode="Wheel"]')
   padOwner(()=>{
@@ -529,6 +490,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   function guide(target=goal(),name=destination(),person){
     if(!pos||!crowd||paused())return
     if(guidance){clearGuide();return}
+    if(!changeStance(0)){notify('Stand up in an open space first.');return}
     const path=call('Route',pos.x,pos.y,pos.z,target.x,target.y,target.z)
     if(!path.length){notify('No route here.');return}
     guidance={name,person,points:path.map(p=>new T.Vector3(...p)),i:0,nextCheck:performance.now()+1300}
@@ -554,10 +516,9 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     }
     while(guidance.i<points.length){
       const point=points[guidance.i]
-      const step=point.clone().sub(pos)
-      if(step.length()>.09){
+      const step=new T.Vector3().subVectors(point,pos)
+      if(school?Math.hypot(step.x,step.z)>.012:step.length()>.09){
         canvas.dataset.route=guidance.i+'/'+points.length
-        doorSet?.ahead(pos,step)
         return step
       }
       guidance.i++
@@ -652,7 +613,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     else result(first)
   }
   function nearest(){
-    if(bag?.wheelOpen||campusMap?.active)return
+    if(bag?.wheelOpen||handling?.busy||campusMap?.active)return
     if(vision?.active){
       const p=attackTarget()
       if(p)return {key:'KeyF',button:'X',hold:0,target:p.info.id,at:[p.x,p.y+1.5,p.z],
@@ -661,12 +622,14 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     }
     if(town)return scopeExit?{label:'Put away binoculars',action:scopeExit}:market.nearest(pos)
     if(home)return bedroomMenu?.near(pos)
+    // PromptScript allows only doors while crouching and nothing while crawling.
+    if(stance)return stance===1?doorSet.nearest(pos):undefined
     if(challenge?.atGate&&pos.distanceTo(gate)<2.4)return {label:'Exfiltrate',at:[gate.x,1,gate.z],action:challenge.exit}
     if(!mission&&school && hour>=15.5 && pos.distanceTo(gate)<2)return {label:'Go home',at:[gate.x,1,gate.z],action:endDay}
     if(!mission&&school && hour<15.5 && pos.distanceTo(desk)<1.45){
       return {label:'Attend class',caption:'Go To Class',at:[desk.x,desk.y+1,desk.z],action:attend}
     }
-    if(cabinets?.holdAction())return
+    if(cabinets?.holdAction()||cabinets?.holdKey()&&keys.has('KeyR'))return
     const machine=cabinets?.nearest(pos)
     if(machine)return machine
     if(events?.active)return
@@ -674,7 +637,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     if(lookout)return lookout
     const game=computer?.nearest(pos)
     if(game)return game
-    const found=bag?.nearest(pos,look)
+    const found=handling?.nearest(pos)??bag?.nearest(pos,look)
     if(found)return found
     const door=doorSet?.nearest(pos)
     if(door)return door
@@ -694,7 +657,8 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     }
   }
   function blocked(x,z,d){
-    const origin=focus.set(pos.x,pos.y+1.38,pos.z)
+    const origin=focus.set(pos.x,pos.y+(stance===2?.43:stance===1?.96:1.38),pos.z)
+    if(sight)return sight.obscured(origin,pos.x+x,origin.y,pos.z+z)
     return distanceToWall(origin,boxes,Math.atan2(-x,-z),0,d)<d-.16
   }
   function witnesses(excluded){
@@ -852,8 +816,9 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   if(shopButton){shopButton.hidden=true;bar.prepend(button,shopButton)}
   on(button,'click',interact)
   on(window, 'keydown', (e) => {
-    if (paused() || bag?.working || computer?.active || e.metaKey || e.altKey) return
+    if (paused() || handling?.busy || bag?.working || computer?.active || e.metaKey || e.altKey) return
     if(e.code==='PadAim'||e.code==='PadShoot'){
+      if(cabinets?.bundleButton(e.code==='PadAim'?'aim':'fire'))return
       if(e.code==='PadAim')startAim()
       else if(shutter?.active)shutter.snap()
       return
@@ -870,10 +835,12 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       if(e.code==='ControlLeft'&&!e.repeat){e.preventDefault();laugh.press()}
       return
     }
-    if(!e.repeat&&keys.has('KeyE')&&['ControlLeft','ShiftLeft'].includes(e.code)&&
+    if(!e.repeat&&keys.has('KeyE')&&['ControlLeft','ShiftLeft','TouchRun'].includes(e.code)&&
       available()&&call('SchemeStep',e.code==='ControlLeft')){
       e.preventDefault();dirty=true;return
     }
+    // The touch button latches itself, independently of the keyboard's run preference.
+    if(e.code==='TouchRun'){keys.add(e.code);e.preventDefault();return}
     if(!e.repeat&&vision?.key(e.code)){e.preventDefault();return}
     if(!e.repeat&&e.code==='ControlLeft'&&available()){
       bag?.key(e.code)
@@ -885,6 +852,9 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       keys.add(e.code)
       e.preventDefault()
       if(e.code==='Tab'||e.repeat)return
+    }
+    if(shutter?.active&&/^Key[WASD]$/.test(e.code)){
+      keys.add(e.code);e.preventDefault();return
     }
     if(shutter?.active&&(!e.repeat||!e.code.startsWith('Arrow'))){
       if(e.repeat||shutter.key(e.code)){e.preventDefault();return}
@@ -951,9 +921,9 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     }
   })
   on(window,'keyup',e=>{
-    if(e.code==='PadAim')releaseAim()
+    if(e.code==='PadAim'&&!cabinets?.bundleButton('release'))releaseAim()
     keys.delete(e.code)
-    controls?.up(e.code,performance.now(),available())
+    controls?.up(e.code,performance.now(),!e.cancelled&&available())
   })
   on(window, 'blur', () => {
     keys.clear()
@@ -1051,10 +1021,8 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   })
   on(window,'pointerup',()=>{drag=false})
   on(canvas,'lostpointercapture',()=>{drag=false})
-  on(canvas,'pointermove',e=>{
-    if(paused()||contact?.freeze||!drag&&!shutter?.active&&!school)return
-    if(school&&e.pointerType==='mouse'&&!document.hasFocus())return
-    const dx=e.movementX*sensitivity*lookX,dy=-e.movementY*sensitivity*lookY
+  function turnView(x,y){
+    const dx=x*sensitivity*lookX,dy=-y*sensitivity*lookY
     if(school&&!shutter?.active){
       yawLeft+=dx
       tiltLeft=clampPitch(pitch+tiltLeft+dy)-pitch
@@ -1063,6 +1031,15 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       pitch=clampPitch(pitch+dy)
     }
     dirty=true
+  }
+  touchLook(canvas,abort.signal,()=>paused()||contact?.freeze,(dx,dy)=>{
+    const scale=720/Math.max(340,Math.min(innerWidth,innerHeight))
+    turnView(dx*scale,dy*scale)
+  })
+  on(canvas,'pointermove',e=>{
+    if(paused()||contact?.freeze||!drag&&!shutter?.active&&!school)return
+    if(school&&e.pointerType==='mouse'&&!document.hasFocus())return
+    turnView(e.movementX,e.movementY)
   })
   const axis = (p, m) => Number(keys.has(p)) - Number(keys.has(m))
   function draw(time) {
@@ -1081,7 +1058,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
         sampleFrames=0
       }
     }
-    const unscaled = Math.max(0,Math.min(.05,(time-last)/1000))
+    const unscaled = Math.max(0,Math.min(.1,(time-last)/1000))
     last = time
     rotate(unscaled)
     const focusHeld=controls?.step(performance.now(),available())
@@ -1169,12 +1146,11 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     if(classItems){actor.setProps();classItems=undefined}
     if (paused())keys.clear()
     updateClock(time)
-    if(bag&&!paused())bag.tickMenu(dt,!contact?.freeze&&!shutter?.active&&!bag.working&&!computer?.active&&!laugh)
-    const gameAction=paused()?undefined:events?.gameAction(dt)??computer?.tick(dt)??cabinets?.gameAction?.(dt)
+    if(bag&&!paused())bag.tickMenu(dt,!handling?.busy&&!contact?.freeze&&!shutter?.active&&!bag.working&&!computer?.active&&!laugh)
+    const gameAction=paused()?undefined:events?.gameAction(dt)??computer?.tick(dt)??cabinets?.gameAction?.(dt)??handling?.step(dt,pos)
     const step=guideStep()
-    let bearing=look
+    let bearing=onRail()&&railReady?Math.atan2(roomFocus.x-roomEye.x,roomEye.z-roomFocus.z):look
     if(step){
-      stance=0
       bearing=Math.atan2(step.x,step.z)
       const change=bearing-look
       look+=Math.atan2(Math.sin(change),Math.cos(change))*(1-Math.exp(-7*dt))
@@ -1191,6 +1167,8 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       pitch = clampPitch(pitch + tilt*unscaled*(padTilt?rotation:1.4)*lookY)
       dirty = true
     }
+    const sprint=!!step||keys.has('TouchRun')||(prefs.ToggleRun?running:keys.has('ShiftLeft')||keys.has('ShiftRight'))
+    const allowSprint=sprint&&(stance!==2||canOccupy(pos,boxes,schoolShapes[1],height))
     if(contact?.freeze){
       moving=undefined
     }else if(laugh){
@@ -1204,8 +1182,11 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
           const next=cameraFov(camera.fov,dt,keys,connectedPad())
           if(next!==camera.fov){camera.fov=next;camera.updateProjectionMatrix()}
         }
-        actor.root.rotation.y=look
-        actor.play(shutter.selfie?shutter.pose:'f02_cameraPose_00',.12)
+        const [dx,dz,,pose]=call('SchoolMove',pos.x,pos.y,pos.z,look,h,v,false,dt,stance,true)
+        if(dx||dz)slide(pos,boxes,dx,dz,height,bodyShape())
+        moving=!!(h||v)
+        actor.root.rotation.y=idleFacing=look
+        actor.play(stance?pose:shutter.selfie?shutter.pose:'f02_cameraPose_00',.12)
         dirty=true
       }
     }else if(gameAction||computer?.active||bag?.working){
@@ -1214,7 +1195,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
         pos.set(...action.position)
         actor.root.rotation.y=idleFacing=action.yaw
         if(action.clip){
-          if(events?.active&&action.time!=null)actor.seek(action.clip,action.time)
+          if((events?.active||action.handling)&&action.time!=null)actor.seek(action.clip,action.time)
           else actor.play(action.clip,.1)
           canvas.dataset.clip=action.clip
         }
@@ -1222,48 +1203,43 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
         if(!action.busy)clockText=''
       }
     }else if (h || v || moving !== false) {
-      let [dx, dz, angle, clip, blend] = call(
-        'Move',
-        pos.x,
-        pos.y,
-        pos.z,
-        bearing,
-        h,
-        v,
-        !!step || (prefs.ToggleRun?running:keys.has('ShiftLeft') || keys.has('ShiftRight')),
-        dt,
-      )
-      if (h || v || moving) idleFacing=angle
+      const motion=school
+        ?call('SchoolMove',pos.x,pos.y,pos.z,bearing,h,v,allowSprint,dt,stance,false)
+        :call('Move',pos.x,pos.y,pos.z,bearing,h,v,sprint,dt)
+      const [dx,dz,angle,clip,blend,nextStance]=motion
+      if(school)stance=nextStance
+      if(h||v||moving)idleFacing=angle
       moving=!!(h||v)
       actor.root.rotation.y=idleFacing
-      if(stance&&!step){
-        const sprint=/run|sprint/i.test(clip)
-        const speed=stance===2?2/3:sprint?2.5:1
-        const length=Math.hypot(dx,dz)
-        if(length>0){dx*=speed*dt/length;dz*=speed*dt/length}
-        const posture=stance===2?'crawl':'crouch'
-        clip='f02_'+posture+(!moving?'Idle':stance===1&&sprint?'Run':'Walk')+'_01'
-      }
       actor.play(clip,blend)
       canvas.dataset.clip=clip
       const next = pos.clone()
-      if(step){
-        // Follow the same obstacle and ramp scan as student pathfinding. Speed
-        // and blend come from the player controller, including grade bonuses.
-        next.addScaledVector(step,Math.min(1,Math.hypot(dx,dz)/step.length()))
-      }else slide(next, boxes, dx, dz,height)
+      if(step&&school&&guidance){
+        if(!followPath(next,guidance,Math.hypot(dx,dz),boxes,height,bodyShape(),doorSet)){
+          clearGuide()
+          notify('The path is blocked.')
+        }
+      }else if(step&&town)next.addScaledVector(step,Math.min(1,Math.hypot(dx,dz)/step.length()))
+      else slide(next,boxes,dx,dz,height,bodyShape())
       if(town){next.x=T.MathUtils.clamp(next.x,-16.38,6.12);next.z=T.MathUtils.clamp(next.z,-.61,5.77)}
       pos=next
       dirty = true
     }
-    if(!paused()&&!laugh&&(!events?.active||gameAction?.time==null)){
+    if(gameAction?.handling)actor.root.position.copy(pos)
+    if(!paused()&&!laugh&&!gameAction?.handling&&(!events?.active||gameAction?.time==null)){
       actor.root.position.copy(pos)
       actor.update(dt)
     }
     if(crowd&&!paused()){
       events?.tick(dt,crowd)
       canvas.dataset.shown=crowd.update(dt,pos,look,react)
-      doorSet.update(dt,crowd.people)
+      handling?.draw(dt)
+      const closed=doorSet.update(dt,crowd.people)
+      if(closed&&!gameAction&&!contact?.freeze&&!canOccupy(pos,closed,bodyShape())){
+        slide(pos,boxes,0,0,height,bodyShape())
+        actor.root.position.copy(pos)
+        dirty=true
+      }
       cabinets?.nearby(dt,!bag?.working&&!shutter?.active)
       followers?.tick(dt)
     }
@@ -1289,21 +1265,34 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     passing?.tick(!bag?.wheelOpen?option?.social:null)
     if (dirty || ((third||school) && !paused())) {
       actor.root.position.copy(pos)
-      const lower=stance===2?.86:stance===1?.38:0
+      const lower=stance===2?1.06:stance===1?.5:0
       if(orbit&&third&&!paused())distance=orbit.step(dt,stance,bag?.boxed).distance
       focus.set(pos.x,pos.y+(orbit?orbit.view.height:1-lower),pos.z)
-      const wanted=third?distanceToWall(focus,boxes,look,pitch,distance):0
+      if(orbit&&third){
+        // The entrance reference puts the standing eye line 10 cm higher
+        // than the raw pivot. Keep this correction on the follow camera.
+        focus.y+=.1
+        // QualityManagerScript and ZoomScript offset the pivot by the
+        // horizontal projection of the view, before clipping the arm.
+        const side=(prefs.CameraPosition===1?.25:prefs.CameraPosition===2?-.25:0)*Math.cos(pitch)
+        focus.x+=side*Math.cos(look)
+        focus.z-=side*Math.sin(look)
+      }
+      const wanted=!third?0:school?sight.clipCamera(focus,look,pitch,distance,camera):
+        distanceToWall(focus,boxes,look,pitch,distance)
       behind=Math.min(wanted,T.MathUtils.damp(behind,wanted,14,dt))
       actor.group.visible=behind>(school?.8:.7)
       canvas.dataset.view=third?'follow':'first'
       camera.rotation.set(pitch, -look, 0, 'YXZ')
-      if(shutter?.selfie){
+      if(onRail())followRoom(dt)
+      else if(shutter?.selfie){
         actor.group.visible=true
-        camera.position.set(pos.x+Math.sin(look)*.76,pos.y+1.59,-pos.z-Math.cos(look)*.76)
+        camera.position.set(pos.x+Math.sin(look)*.76,pos.y+1.59-lower,-pos.z-Math.cos(look)*.76)
         camera.rotation.set(-.09,-look+Math.PI,0,'YXZ')
-      }else if(actor.group.visible||school&&third&&behind>.12) {
-        arm.set(prefs.CameraPosition===1?.36:prefs.CameraPosition===2?-.36:0,0,behind).applyQuaternion(camera.quaternion)
-        camera.position.set(pos.x,school?focus.y:T.MathUtils.lerp(pos.y+1.48-lower,focus.y,Math.min(behind/2,1)),-pos.z).add(arm)
+      }else if(actor.group.visible||school&&third) {
+        const side=school?0:prefs.CameraPosition===1?.36:prefs.CameraPosition===2?-.36:0
+        arm.set(side,0,behind).applyQuaternion(camera.quaternion)
+        camera.position.set(focus.x,school?focus.y:T.MathUtils.lerp(pos.y+1.48-lower,focus.y,Math.min(behind/2,1)),-focus.z).add(arm)
         if(!school) camera.position.y=Math.min(pos.y+2.62,camera.position.y)
       }else camera.position.set(pos.x,pos.y+1.49-lower,-pos.z)
       canvas.dataset.distance=behind.toFixed(2)
@@ -1361,7 +1350,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   on(window, 'resize', () => (dirty = true))
   const fetchBytes=name=>get(name,abort.signal).then(r=>r.arrayBuffer())
   const cabinets=school&&!mission?schoolCabinets({host,canvas,get,call,sheet,signal:abort.signal,notify,error,level,
-    renderer,clearGuide,keys,classic,view:()=>({actor,crowd,pos,camera,active,doorSet,schoolView,blocked,witnesses,bag,look,sweep:(p,y,a,d)=>distanceToWall(p,boxes,y,a,d)}),back:({position:[x,y,z,yaw]},keepLook=false)=>{
+    renderer,clearGuide,keys,classic,view:()=>({actor,crowd,pos,camera,active,doorSet,schoolView,blocked,witnesses,bag,look,boxes,slabs,height,stance,sweep:(p,y,a,d)=>distanceToWall(p,boxes,y,a,d)}),back:({position:[x,y,z,yaw]},keepLook=false)=>{
       pos.set(x,y,z);idleFacing=yaw;if(!keepLook)look=yaw
       moving=undefined;dirty=true
     }}):null
@@ -1382,8 +1371,8 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
           campus=result
           saleCollisions()
           height=ground(settings.grid,samples)
-          doorSet=doors(settings.doors,boxes,call,canvas)
-          sight=visibility(boxes)
+          doorSet=doors(settings.doors,boxes,call,canvas,classic)
+          sight=visibility(boxes,data.boxes,settings.templates[0].StudentScript.Mask.m_Bits,settings.props)
           if(data.tree?.pivot){
             const geometry=data.tree
             const joint=new T.Matrix4().set(...geometry.pivot)
@@ -1407,6 +1396,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
             }
           }
           bag.bind(root,doorSet.joints)
+          handling?.bind(doorSet.joints)
           cabinets?.attach(doorSet.joints)
           events?.bind(doorSet.joints)
           const counts=call('PrepareRoutes',samples)
@@ -1449,11 +1439,12 @@ weekday?fetchBytes('weekday/'+weekday):undefined])
         setup(),player(),roster(),schoolView?.ready])
       if(done){tracks?.images.forEach(i=>i?.close());return}
       if(tracks)actions=schoolActions(tracks,{actor,crowd,bag,call,level,canvas,signal:abort.signal,notify})
+      handling?.init(actor,crowd,tracks)
       if(schoolView){
         followers=schoolFollowers({definition,level,view:schoolView,crowd,call,signal:abort.signal})
         computer=schoolComputer({call,sheet,schoolView,definition,level,actor,clearGuide,keys,signal:abort.signal,error})
         photos=photoAlbum({store:photoStore,call,signal:abort.signal,display:schoolView.photograph,notify})
-        if(photos)shutter=schoolCamera({call,camera,canvas,get,level,signal:abort.signal,classic,photos,notify,
+        if(photos)shutter=schoolCamera({call,camera,canvas,get,level,geometry,signal:abort.signal,classic,photos,notify,
           view:schoolView,sheet,transition,error,prepare:preparePhoto,refreshSettings})
       }
       if(schoolView&&!mission){
@@ -1502,7 +1493,7 @@ weekday?fetchBytes('weekday/'+weekday):undefined])
         clockText=''
       })
       if(done)return
-      environment(scene,night,{boxes:[...boxes,...slabs],doors:doorSet?.portals??[],classic,canvas})
+      environment(scene,night,{boxes:[...boxes,...slabs.filter(s=>!s.tilted)],doors:doorSet?.portals??[],classic,canvas})
       status.hidden=true
       safeDraw(performance.now())
     } catch(e){error(e)}

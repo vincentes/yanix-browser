@@ -219,6 +219,7 @@ def read(root, *, panel_schemas=None):
     for idx, wanted in CONTROLLERS.items():
         level = asset_file(root / f"level{idx}")
         bindings = {}
+        case_script = None
         floors = []
         for obj in level.objects.values():
             if obj.type.name != "MonoBehaviour":
@@ -227,6 +228,8 @@ def read(root, *, panel_schemas=None):
             if not script:
                 continue
             name = script.m_ClassName
+            if name=="KatanaCaseScript" and idx==12:
+                case_script=obj
             if name=="FloorSoundScript" and idx in (10,12,28):
                 floors.append(obj.read_typetree(nodes=schema_for(script)))
             outfit = idx==35 and name=="CosmeticScript" and obj.path_id==10959
@@ -283,6 +286,9 @@ def read(root, *, panel_schemas=None):
             context["schoolLoss"]=school_loss.describe(root,level,bindings,libraries)
             from school import bindings as student_bindings
             context["school"]=student_bindings(root,level,bindings,script_for,schema_for)
+            if case_script is not None:
+                from school import weapon_case
+                weapon_case(level,case_script,context["school"]["grid"],script_for,schema_for)
             import school_struggle
             context["struggle"]=school_struggle.read(root,level,bindings,context["school"],libraries)
             context["cabinets"]=school_cabinets.read(root,level,bindings,script_for,schema_for,libraries)
@@ -307,6 +313,8 @@ def read(root, *, panel_schemas=None):
             context["rival"]=school_rival.read(root,level,bindings,context["school"],libraries,context["locations"]["SchoolScene"],script_for,schema_for)
             import school_water
             context["water"]=school_water.read(root,level,bindings,context["school"],libraries,context["locations"]["SchoolScene"],script_for,schema_for)
+            import school_handling
+            context["school"]["handling"]=school_handling.read(root,level,bindings,context["school"],libraries,context["locations"]["SchoolScene"],script_for,schema_for)
             import school_alarm
             context["roofAlarm"]=school_alarm.read(level,bindings,context["school"],libraries,script_for,schema_for)
             import school_pocket

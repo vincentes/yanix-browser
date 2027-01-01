@@ -46,15 +46,15 @@ function transact(db, mode, run) {
   })
 }
 
-async function load(keys) {
+async function load(keys, project = record => record) {
   const db = await database()
-  if (!db) return keys.map(key => session.get(key) ?? { revision: '', values: {} })
+  if (!db) return keys.map(key => project(session.get(key) ?? { revision: '', values: {} }))
   return transact(db, 'readonly', (store, done) => {
     const rows = []
     done(rows)
     for (const key of keys) {
       const request = store.get(key)
-      request.onsuccess = () => rows.push(request.result ?? { revision: '', values: {} })
+      request.onsuccess = () => rows.push(project(request.result ?? { revision: '', values: {} }))
     }
   })
 }
@@ -72,11 +72,14 @@ async function read(path) {
     return { revision, ...values }
   }
   const count = kind === 'school' ? 10 : 25
-  const rows = await load(Array.from({ length: count }, (_, i) => path + '/' + (i + 1)))
-  return Object.fromEntries(rows.map(({ revision, values }, i) => {
+  // Drop each full save or photo as soon as its preview is ready. Holding
+  // every image and school snapshot at once is costly on mobile browsers.
+  const keys = Array.from({ length: count }, (_, i) => path + '/' + (i + 1))
+  const rows = await load(keys, ({ revision, values }) => {
     const { image, state, ...preview } = values
-    return [i + 1, { revision, ...preview }]
-  }))
+    return { revision, ...preview }
+  })
+  return Object.fromEntries(rows.map((row, i) => [i + 1, row]))
 }
 
 export const isSave = path => /^(profiles|custom|school|photos)(\/|$)/.test(path)

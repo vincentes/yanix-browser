@@ -44,6 +44,13 @@ function treeLighting(material,texture,uv,details){
   material.normalScale.setScalar(tree.leaves?.72:.92)
   material.customProgramCacheKey=()=>shade?'tree-crown':'tree-bark'
   material.onBeforeCompile=shader=>{
+    // Tree Creator stores ambient occlusion in vertex alpha. Preserve the
+    // direct sun, specular and translucent light on backlit leaf cards.
+    shader.vertexShader='attribute float treeOcclusion; varying float vTreeOcclusion;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvTreeOcclusion=treeOcclusion;')
+    shader.fragmentShader='varying float vTreeOcclusion;\n'+
+      shader.fragmentShader.replace('#include <lights_fragment_end>',
+        '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse*=1.-vTreeOcclusion;')
     shader.uniforms.treeMask={value:mask}
     shader.uniforms.treeGloss={value:fromSource(tree.specular)}
     if(shade){
@@ -57,7 +64,7 @@ function treeLighting(material,texture,uv,details){
        vec2 xy=packedNormal.ag*2.-1.;
        vec3 mapN=vec3(xy,sqrt(max(0.,1.-dot(xy,xy))));
        treeChannels=vec3(packedNormal.r,texture2D(treeMask,vNormalMapUv).ba);
-       ${shade?'diffuseColor.rgb*=1.-treeParams.y*.47*(1.-texture2D(treeShade,vNormalMapUv).r);':''}`)
+       ${shade?'diffuseColor.rgb*=1.-treeParams.y*(1.-texture2D(treeShade,vNormalMapUv).r);':''}`)
     const light=T.ShaderChunk.lights_lambert_pars_fragment.replace(
       'vec3 irradiance = dotNL * directLight.color;',
       `float direct=dot(geometryNormal,directLight.direction);
@@ -107,7 +114,17 @@ export function surface(params,texture,uv,glass,alpha,details){
   const decal=/petal|puddle|graf+iti|window.*light|poster/i.test(name)
   const unlit=shader.startsWith('Unlit/')||shader.startsWith('Toon/Basic')
   const translucent=alpha<.98||glass||transparent
-  if(params.map)params.map.anisotropy=4
+  if(params.map){
+    if(details.sampling){
+      const [mips,filter,aniso]=details.sampling
+      params.map.generateMipmaps=mips
+      params.map.anisotropy=Math.max(1,aniso)
+      params.map.magFilter=filter===0?T.NearestFilter:T.LinearFilter
+      params.map.minFilter=!mips?params.map.magFilter:
+        filter===0?T.NearestMipmapNearestFilter:
+        filter===1?T.LinearMipmapNearestFilter:T.LinearMipmapLinearFilter
+    }else params.map.anisotropy=4
+  }
   if(translucent&&!foliage&&cutoff===undefined){
     params.transparent=true
     params.opacity=glass?Math.min(.36,alpha):alpha
@@ -117,7 +134,9 @@ export function surface(params,texture,uv,glass,alpha,details){
     params.alphaTest=cutoff??(foliage?.41:.3)
   }
   if(details.illumin!==undefined)params.alphaTest=0
-  if(params.alphaTest>0&&(foliage||details.tree?.leaves))params.alphaToCoverage=true
+  // Tree Creator leaf cards use a hard cutout. Soft coverage here
+  // washes out small twigs against the bright sky.
+  if(params.alphaTest>0&&foliage&&!details.tree)params.alphaToCoverage=true
   if(normal>=0){
     const input=texture(normal,uv)
     if(input){

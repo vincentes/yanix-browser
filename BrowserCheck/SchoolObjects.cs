@@ -19,9 +19,7 @@ sealed partial class Player
         if(student.Read("BloodPool") is not Slot tr||tr.Read("WeaponScript") is not Slot tool||
             ToolHolder(tool)!=student.Int("StudentID")||!people.TryGetValue(student.Int("StudentID"),out var p))return;
         var right=new Vector3(MathF.Cos(p.Yaw),0,-MathF.Sin(p.Yaw));
-        var point=p.Position+right*.27f;
-        var floor=nav!.Ground(point);
-        if(MathF.Abs(floor.Y-point.Y)>.5f)floor=p.Position;
+        var floor=DropLanding(p.Position,right*.27f);
         tr["position"]=Values(floor+Vector3.UnitY*.08f);
     }
 

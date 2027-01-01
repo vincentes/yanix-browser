@@ -1,0 +1,312 @@
+import {inputMode,touchKey,touchStick} from './controller.js'
+
+// Feed the same axes and button edges as desktop. Keep each contact separate
+// so lifting the action thumb cannot stop walking or cancel a camera drag.
+export function stickVector(x,y,radius){
+  const d=Math.hypot(x,y)
+  if(d<=radius*.12)return [0,0]
+  const scale=Math.min(1,(d/radius-.12)/.88)/d
+  return [x*scale,-y*scale]
+}
+
+const icons={
+  phone:'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 18.5h2',
+  map:'m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17',
+  camera:'M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Zm13 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  shutter:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Zm-4 0a6 6 0 1 1-12 0 6 6 0 0 1 12 0',
+  run:'M18 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM4 11l3-4 6 1 4 5h4m-8-5-4 7 6 2v5m-5-9-3 6-5 2',
+  crouch:'M17 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm-4 4-6 6 8 1 2 5m-4-12 3 4h5m-9-5L6 9l-3 4m3 3 3 5H3',
+  vision:'M2 12Q12-3 22 12 12 27 2 12Zm14 0a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  gear:'M9 5V3h6v2M5 13V9a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v4M5 12H3v8h2m14-8h2v8h-2M5 12v9h14v-9M8 20v-6h8v6m-6-11h4',
+  view:'M8 3H3v5m13-5h5v5M8 21H3v-5m13 5h5v-5M8 12h8m-4-4v8',
+  close:'M6 6l12 12M18 6 6 18',
+  up:'m6 15 6-6 6 6',
+  left:'m15 6-6 6 6 6',
+  right:'m9 6 6 6-6 6',
+  down:'m6 9 6 6 6-6',
+}
+function symbol(name){
+  return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>'
+}
+const storageKey='yanix.touch'
+const root=()=>document.documentElement
+const panels={
+  game:[
+    ['Digit1','Hands'],['Digit2','Slot 1'],['Digit3','Slot 2'],['Digit4','Case'],
+    ['Digit5','Mask'],['Digit6','Bag'],['KeyV','View'],['KeyT','Trail'],
+    ['KeyG','Guide'],['KeyH','Greet'],['KeyJ','Tease'],['KeyK','Praise'],
+    ['KeyM','Mission'],['Escape','Quit menu'],
+  ],
+  aim:[['KeyZ','Pose'],['ShiftLeft','Shift'],['Tab','Zoom in'],['Escape','Put away']],
+  other:[['ShiftLeft','Shift'],['ControlLeft','Ctrl'],['KeyC','C'],['Space','Space'],
+    ['KeyP','P'],['Tab','Tab'],['KeyZ','Z'],['Enter','Enter'],['Escape','Esc']],
+}
+export function installTouch(){
+  const player=document.getElementById('player'),view=document.getElementById('view')
+  const toggle=document.getElementById('touchToggle')
+  const tools=document.getElementById('toolmenu')
+  const coarse=matchMedia('(pointer: coarse)')
+  let enabled=false,choice='auto',touched=false
+  try{choice=localStorage.getItem(storageKey)||'auto'}catch{}
+  if(!['auto','on','off'].includes(choice))choice='auto'
+  const surface=document.createElement('div')
+  surface.className='touchDeck'
+  surface.setAttribute('role','group')
+  surface.setAttribute('aria-label','Touch controls')
+  surface.hidden=true
+  document.body.append(surface)
+  const down=new Map(),held=new Map()
+  let mode='',scene='',target,stick,tray,more,aim,run,joystick,trigger,showTray=false
+  function group(name,parent=surface){
+    const el=document.createElement('div')
+    el.className=name
+    parent.append(el)
+    return el
+  }
+  function button(parent,code,name,icon,cls=''){
+    const b=document.createElement('button')
+    b.type='button'
+    b.tabIndex=-1
+    b.className='touchKey '+cls
+    b.dataset.code=code
+    b.setAttribute('aria-label',name)
+    if(icon)b.innerHTML=symbol(icon)
+    else b.textContent=name
+    parent.append(b)
+    return b
+  }
+  const extras=(...args)=>button(surface,...args)
+  function setKey(el,on,cancel=false){
+    const code=el.dataset.code
+    el.classList.toggle('isDown',on)
+    if(el.hasAttribute('aria-pressed'))el.setAttribute('aria-pressed',String(on))
+    if(on){
+      if(held.has(code))return
+      held.set(code,el)
+    }else if(!held.delete(code))return
+    touchKey(code,on,cancel)
+  }
+  function stop(cancel=true){
+    down.clear()
+    for(const b of [...held.values()])setKey(b,false,cancel)
+    joystick=null
+    touchStick(0,0)
+    if(stick)stick.style.removeProperty('transform')
+    if(tray)openTray(false)
+  }
+  function openTray(show){
+    showTray=show
+    tray.hidden=!show
+    more.setAttribute('aria-expanded',String(show))
+  }
+  function layout(next,level,container){
+    stop()
+    mode=next;scene=level
+    target=container
+    if(surface.parentNode!==container)container.append(surface)
+    surface.replaceChildren()
+    stick=tray=more=aim=run=trigger=null
+    surface.classList.remove('aiming')
+    surface.dataset.mode=mode
+    surface.dataset.scene=scene??''
+    surface.hidden=mode==='disabled'
+    if(surface.hidden)return
+    const game=mode==='game',school=scene==='SchoolScene'
+    if(game||mode==='wheel'){
+      const pad=group('touchStick')
+      pad.setAttribute('aria-label',mode==='wheel'?'Choose a reply':'Move')
+      pad.dataset.code='stick'
+      for(const dir of ['up','right','down','left'])pad.insertAdjacentHTML('beforeend',symbol(dir))
+      stick=group('touchThumb',pad)
+    }else{
+      const cross=group('touchCross')
+      for(const name of ['Up','Left','Right','Down'])button(cross,'Arrow'+name,name,name.toLowerCase())
+    }
+    const face=group('touchFace')
+    for(const code of ['E','Q','F','R'])button(face,'Key'+code,code)
+    if(game){
+      if(scene!=='StreetScene')extras('Enter','Phone or notepad','phone','touchPhone')
+      if(school){
+        extras('Space','School map','map','touchMap')
+        extras('KeyC','Crouch or hold to crawl','crouch','touchCrouch')
+        extras('ControlLeft','Giggle or hold for vision','vision','touchVision')
+        aim=extras('PadAim','Aim','camera','touchAim')
+        aim.setAttribute('aria-pressed','false')
+        trigger=extras('PadShoot','Shutter or throw','shutter','touchShoot')
+        trigger.hidden=true
+      }else{
+        extras('KeyV','Change view','view','touchAim')
+        if(scene==='StreetScene')extras('KeyG','Open street guide','map','touchMap')
+      }
+      run=extras('TouchRun','Run','run','touchRun')
+      run.setAttribute('aria-pressed','false')
+    }
+    if(mode!=='exclusive'&&mode!=='wheel'&&!(scene==='NewTitleScene'&&Number(view.dataset.phase)<4)){
+      more=extras('Tools','More controls','gear','touchMore')
+      tray=group('touchTray')
+      openTray(false)
+      for(const [name,rows] of Object.entries(panels)){
+        if(name==='game'&&(!game||!school)||name==='aim'&&!aim||name==='other'&&game&&school)continue
+        const section=group('touchItems '+name,tray)
+        for(const [code,label] of rows)button(section,code,label)
+      }
+    }
+  }
+  function moveStick(e,record){
+    const {x,y,r}=record
+    const dx=e.clientX-x,dy=e.clientY-y
+    const f=Math.min(1,r/Math.max(1,Math.hypot(dx,dy)))
+    stick.style.transform='translate('+dx*f+'px,'+dy*f+'px)'
+    const [h,v]=stickVector(dx,dy,r)
+    touchStick(h,v)
+  }
+  function press(e){
+    const b=e.target.closest('[data-code]')
+    if(!b||e.button!==0||e.pointerType==='mouse'&&e.sourceCapabilities?.firesTouchEvents)return
+    e.preventDefault()
+    e.stopPropagation()
+    const code=b.dataset.code
+    if(code==='Tools'){openTray(!showTray);return}
+    if(code==='stick'&&joystick!=null)return
+    if(!b.closest('.touchTray')&&showTray)openTray(false)
+    if(b===run||b===aim){
+      if(held.has(code))setKey(b,false)
+      else{
+        setKey(b,true)
+        if(b===aim&&!targetCamera())setKey(b,false)
+      }
+      return
+    }
+    if(held.has(code))return
+    const touch={button:b}
+    down.set(e.pointerId,touch)
+    surface.setPointerCapture(e.pointerId)
+    if(code==='stick'){
+      joystick=e.pointerId
+      const rect=b.getBoundingClientRect()
+      Object.assign(touch,{x:rect.left+rect.width/2,y:rect.top+rect.height/2,r:rect.width*.33})
+      moveStick(e,touch)
+    }else{
+      touch.once=!!b.closest('.touchTray')
+      setKey(b,true)
+    }
+  }
+  function release(e){
+    const touch=down.get(e.pointerId)
+    if(!touch)return
+    down.delete(e.pointerId)
+    if(joystick===e.pointerId){
+      touchStick(0,0)
+      stick.style.removeProperty('transform')
+      joystick=null
+    }else{
+      setKey(touch.button,false,e.type!=='pointerup')
+      if(touch.once&&tray)openTray(false)
+    }
+  }
+  surface.addEventListener('pointerdown',press)
+  surface.addEventListener('pointermove',e=>{
+    if(e.pointerId===joystick)moveStick(e,down.get(e.pointerId))
+  })
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])surface.addEventListener(event,release)
+  surface.addEventListener('contextmenu',e=>e.preventDefault())
+  surface.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()})
+  window.addEventListener('blur',()=>stop())
+  window.addEventListener('pagehide',()=>stop())
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+  const targetCamera=()=>{
+    const world=view.querySelector('canvas.world')
+    return world?.dataset.throwing||world?.dataset.camera
+  }
+  let frame
+  function sync(){
+    frame=requestAnimationFrame(sync)
+    const field=document.activeElement
+    const skip=player.hidden||document.hidden||!tools.hidden||player.querySelector('dialog:not(.sheet)[open]')||
+      field?.matches('input:not([type=range]),textarea,select,[contenteditable=true]')||
+      view.querySelector('.worldStatus:not([hidden]),.loadingPanel:not([hidden])')
+    const next=skip?'disabled':inputMode()
+    const container=player.querySelector('dialog.sheet[open]')??document.body
+    if(mode!==next||scene!==view.dataset.scene||container!==target)layout(next,view.dataset.scene,container)
+    if(!aim)return
+    const camera=targetCamera()
+    const aiming=!!camera&&camera!=='review'
+    if(held.has('PadAim')&&!aiming)setKey(aim,false)
+    if(aiming&&!held.has('PadAim')){
+      held.set('PadAim',aim)
+      aim.classList.add('isDown')
+      aim.setAttribute('aria-pressed','true')
+    }
+    if(trigger.hidden===aiming){
+      trigger.hidden=!aiming
+      surface.classList.toggle('aiming',aiming)
+    }
+  }
+  function apply(){
+    enabled=choice==='on'||choice==='auto'&&(coarse.matches||touched)
+    const changed=root().classList.contains('touchEnabled')!==enabled
+    root().classList.toggle('touchEnabled',enabled)
+    if(changed)window.dispatchEvent(new Event('controlschemechange'))
+    toggle.textContent='Touch controls '+({auto:'(auto)',on:'on',off:'off'}[choice])
+    toggle.setAttribute('aria-pressed',String(enabled))
+    cancelAnimationFrame(frame)
+    if(enabled)sync()
+    else layout('disabled','',document.body)
+  }
+  toggle.addEventListener('click',()=>{
+    choice=choice==='auto'?(enabled?'off':'on'):choice==='off'?'on':'auto'
+    try{localStorage.setItem(storageKey,choice)}catch{}
+    apply()
+  })
+  window.addEventListener('pointerdown',e=>{
+    if(!touched&&e.pointerType==='touch'){
+      touched=true
+      if(!enabled&&choice==='auto')apply()
+    }
+    if(showTray&&!surface.contains(e.target))openTray(false)
+  },true)
+  coarse.addEventListener('change',apply)
+  apply()
+}
+
+// Pointer deltas on iOS can be zero. Use screen-space differences, and
+// reset the pinch origin whenever one of the two fingers leaves the canvas.
+export function touchLook(canvas,signal,locked,turn){
+  const fingers=new Map()
+  let gap=0
+  const span=()=>{
+    const [a,b]=fingers.values()
+    return b?Math.hypot(b.x-a.x,b.y-a.y):0
+  }
+  const pair=e=>({x:e.clientX,y:e.clientY})
+  const use=e=>e.pointerType==='touch'&&root().classList.contains('touchEnabled')
+  const options={capture:true,signal}
+  canvas.addEventListener('pointerdown',e=>{
+    if(!use(e))return
+    e.preventDefault();e.stopImmediatePropagation()
+    if(locked()||fingers.size===2)return
+    canvas.setPointerCapture(e.pointerId)
+    fingers.set(e.pointerId,pair(e))
+    gap=span()
+  },options)
+  canvas.addEventListener('pointermove',e=>{
+    if(!use(e))return
+    e.stopImmediatePropagation()
+    const old=fingers.get(e.pointerId)
+    if(!old||locked())return
+    fingers.set(e.pointerId,pair(e))
+    if(fingers.size===2){
+      const distance=span()
+      if(Math.abs(distance-gap)>.5){
+        canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:(gap-distance)*3,cancelable:true}))
+        gap=distance
+      }
+    }else turn(e.clientX-old.x,e.clientY-old.y)
+  },options)
+  function release(e){
+    if(fingers.delete(e.pointerId))gap=span()
+  }
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,release,options)
+  window.addEventListener('blur',()=>fingers.clear(),{signal})
+  canvas.addEventListener('contextmenu',e=>{if(fingers.size)e.preventDefault()},options)
+}

@@ -102,20 +102,18 @@ sealed partial class Player
         var tr=detector.Child("transform");
         tr["position"]=Values(behind);
         tr["eulerAngles"]=Vec(0,yaw*180/MathF.PI,0);
-        detector["Obstacles"]=I(bag.Case&&nav!=null&&!nav.CanWalk(at,behind));
-        // ObstacleDetector waits for its trigger contacts before permitting
-        // the drop. The navigation grid already contains the collision query.
+        detector["Obstacles"]=I(bag.Case&&(release?.Back<.8f||nav!=null&&!nav.CanWalk(at,behind)));
+        // ObstacleDetector waits for its trigger contacts before permitting the drop.
         for(int i=0;i<3&&obj.Int("active")!=0;i++)Run("ObstacleDetectorScript","Update",detector);
         if(root.Read("Container")==null)PlaceCarrier(bag);
     }
     void PlaceCarrier(Carrier c){
         var t=root.Child("transform");
         float yaw=Angle(t);
-        var point=At(t);
-        if(c.Case)point-=Pos(Facing(yaw))*.8f;
-        else if(c.Book)point+=new Vector3(-MathF.Cos(yaw),0,MathF.Sin(yaw))*.3f;
-        else point-=Pos(Facing(yaw))*.2f;
-        if(nav!=null)point=nav.Ground(point);
+        var offset=c.Book
+            ?new Vector3(-MathF.Cos(yaw),0,MathF.Sin(yaw))*Math.Min(.3f,release?.Left??1)
+            :-Pos(Facing(yaw))*Math.Min(c.Case?.8f:.2f,release?.Back??1);
+        var point=DropLanding(At(t),offset);
         if(c.Receptacle!=null){
             if(point.X is >-71 and <-61&&point.Z is >-37.5f and <-27.5f){
                 notification="You can't drop that there!";
@@ -179,15 +177,16 @@ sealed partial class Player
         var body=root.Child("transform");
         var start=At(body);
         var yaw=Angle(body);
-        var dest=start+Pos(Facing(yaw))*.6f;
-        bool blocked=nav!=null&&!nav.CanWalk(start,dest);
+        var move=Pos(Facing(yaw))*.6f;
+        var dest=DropLanding(start,move);
+        bool blocked=release?.Front<.66666f||Vector2.DistanceSquared(new(dest.X,dest.Z),new(start.X+move.X,start.Z+move.Z))>.0001f;
         root["WallInFront"]=I(blocked);
         // YandereScript.UpdateMovement checks this same ray while dipping.
         if(dippingController&&item.Read("Mop")!=null){
             root["TooCloseToWall"]=I(blocked);return;
         }
         var t=item.Child("transform");
-        t["position"]=Values(blocked?start:nav?.Ground(dest)??dest);
+        t["position"]=Values(blocked?start:dest);
         t["rotation"]=Rotation(yaw);
         item["placed"]=1;
         if(item.Read("Mop") is Slot mop){
@@ -288,7 +287,6 @@ sealed partial class Player
                 stored["InBag"]=1;
                 stored["BagID"]=c.Receptacle?.Int("BagID")??-1;
             }
-            if(old!=null&&!InHand(old)&&!Bagged(old))PlaceDroppedItem(old);
             Run("YandereScript","UpdateConcealedWeaponStatus",root);
             Run("YandereScript","UpdateConcealedItemStatus",root);
             Run("WeaponMenuScript","UpdateSprites",root.Child("WeaponMenu"));

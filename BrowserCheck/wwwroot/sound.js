@@ -157,6 +157,9 @@ export function installSound(get) {
   }
   slider.onchange = () => menuSound('Right')
   window.addEventListener('pointerdown', unlock, true)
+  // Some touch browsers grant audio playback on release.
+  window.addEventListener('pointerup', unlock, true)
+  window.addEventListener('touchend', unlock, {capture:true,passive:true})
   window.addEventListener('keydown', e => {
     if ((e.ctrlKey && e.code !== 'ControlLeft') || e.altKey || e.metaKey) return
     unlock()

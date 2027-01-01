@@ -90,8 +90,12 @@ sealed partial class Player
 
             foreach(var entry in locations.EnumerateObject()){
                 var meta=entry.Value;
-                if(!meta.GetProperty("active").GetBoolean())continue;
+                bool active=meta.GetProperty("active").GetBoolean();
                 string kind=meta.GetProperty("type").GetString()!;
+                if(kind=="WoodChipperScript"&&SchoolData.TryGetProperty("handling",out var settings)&&
+                    settings.GetProperty("stations").TryGetProperty(entry.Name,out var row)&&row.TryGetProperty("classic",out var era))
+                    active=manager.Int("Eighties")==era.GetInt32();
+                if(!active)continue;
                 if(kind is not ("WoodChipperScript" or "GardenHoleScript" or "BodyHidingLockerScript"
                     or "DumpsterLidScript" or "DumpsterHandleScript" or "FallCheckerScript"
                     or "RooftopCorpseDisposalScript" or "ManholeScript" or "IronMaidenScript"
@@ -385,6 +389,14 @@ sealed partial class Player
             delta=dt;scale=1;fuel=1200000;disposalAction=true;
             foreach(var c in chippers.Values){
                 var s=c.Script;
+                // A school update does not run the cutscene playback clock.
+                // Allow the door stroke to finish before testing isPlaying
+                // for the acid splash in UpdateMovement.
+                var audio=s.Child("MyAudio");
+                if(audio.Int("isPlaying")!=0&&audio.Read("clip") is Slot clip&&clip.Num("length")>0){
+                    audio["time"]=audio.Num("time")+dt;
+                    if(audio.Num("time")>=clip.Num("length"))audio["isPlaying"]=0;
+                }
                 if(s.Int("Animate")!=0||s.Int("Shredding")!=0||s.Num("BurnTimer")>0||(s.Int("Occupied")!=0&&s.Int("VictimID")>0&&(s.Int("Acid")!=0||s.Int("Kiln")!=0))){
                     Run("WoodChipperScript","Update",s);
                 }
@@ -394,7 +406,7 @@ sealed partial class Player
                 bool moving=s.Int("Locker")!=0?s.Num("Rotation")!=0f:
                     s.Int("Freezer")!=0?s.Num("Rotation")<0f:
                     s.Num("Rotation")!=-90f;
-                if(moving)Run("BodyHidingLockerScript","Update",s);
+                if(moving)RunStation(l);
             }
             foreach(var d in dumpsters.Values){
                 var s=d.Script;

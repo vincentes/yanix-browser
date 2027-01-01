@@ -71,7 +71,7 @@ sealed partial class Player
     object NoticeState(){
         float top=notices.Child("NotificationParent").Child("localPosition").Num("y");
         return notifications.Select(n=>new{
-            text=n.Child("Label").Read("text"),
+            text=n.Child("Label").Read("text"),kind=n.Read("noticeKind"),
             y=top+n.Child("transform").Child("localPosition").Num("y"),
             alpha=n.Child("Panel").Num("alpha")
         });

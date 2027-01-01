@@ -1,16 +1,32 @@
 # Yanix Browser
 
-[Play Yandere Simulator](https://yanix-browser.vercel.app/) · [Quick start in the bedroom](https://yanix-browser.vercel.app/?play=1)
+[Play Yandere Simulator](https://yanix-browser.vercel.app/)
 
-Open the game in a desktop browser with WebGL 2 enabled. Choose a year, select **New Game / Load Game**, then choose a save file. There is no sign-in or access key.
+[Quick start in the bedroom](https://yanix-browser.vercel.app/?play=1)
+
+Open the game in a browser with WebGL 2 enabled. On phones, landscape gives you the most room for the controls. Choose a year, select **New Game / Load Game**, then choose a save file. There is no sign-in or access key.
+
+### Touch controls
+
+- Tap the arrows to select an option, **E** to confirm or **Q** to go back. Hold a button for actions that show a progress ring.
+- Drag the left stick to walk. Swipe on the scene to look around, even while walking. Pinch to zoom and tap the running figure to switch sprinting on or off.
+- At school, use the phone, map or backpack in the upper left. Tap the crouching figure to crouch or hold it to crawl. Tap the camera to aim, **E** to switch to a selfie, then the shutter to take a photo.
+- To talk, hold **E** near a student. Point the stick at a reply and press **E** with your other thumb. Use the arrows for follow-up choices.
+
+The controls appear automatically on touch devices. Open **Game tools** in the upper left and tap **Touch controls** to change this setting.
+
+### Keyboard and mouse
 
 Use the **arrow keys** to move through menus, **E** to confirm, and **Q** to go back. On the Save Files screen, select an existing file and press **R** or click **Details** to see its stats. Walk with **WASD**, hold **Shift** to run, and use the mouse to look around. **F1** opens help and **F2** toggles sound.
+
+### Saves and downloads
 
 Saves and photos stay in the browser profile on the site where you play. Clearing site data deletes them. If site storage is blocked, the game warns you before you start. The first visit to school downloads several hundred megabytes.
 
 ## Source
 
 - `BrowserCheck/` contains the .NET game code. Its `wwwroot/` directory contains the renderer, input handlers, menus and styles.
+- `EngineTests/` exercises the same C# simulation outside the browser.
 - `hosting/` contains the public player, browser storage, static deployment tools and browser tests.
 - The Python modules in the project root read a local installation for development and prepare game data for a release.
 
@@ -32,6 +48,10 @@ python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 ./Play\ Browser.command
 ```
+
+## Tests
+
+Run `for file in test_*.mjs; do node "$file" || exit 1; done` for standalone JavaScript checks. With a local installation, run `.venv/bin/python EngineTests/run.py` for both eras or pass a single scenario, such as `.venv/bin/python EngineTests/run.py hearing floor --classic`. For the full player with a temporary profile, run `.venv/bin/python test_school_physics.py` and `.venv/bin/python test_school_controls.py`.
 
 See [hosting and deployment](hosting/README.md) for a complete static release. To check an existing site with an empty Chrome profile, run `.venv/bin/python hosting/smoke.py https://yanix-browser.vercel.app/ --school`.
 

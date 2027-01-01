@@ -1,8 +1,39 @@
+import {placeCollider} from './collision.js'
 import {effect} from './sound.js'
 import * as T from './vendor/three.module.min.js'
 
-function panel(source) {
-  const nodes=new Map()
+// The serialized BoxCollider on DoorOpening is resized by DoorOpenerScript.
+// Its local X spans the opening. StudentController has radius .1 and its
+// vertical axis runs from .2 to 1.55 above the foot.
+function doorway(m){
+  if(!m)return null
+  const x=Math.hypot(m[0],m[8]),z=Math.hypot(m[2],m[10])
+  if(!x||!z)return null
+  const a=m[0]/x,b=m[8]/x,w=x*.5,d=z*.5,h=Math.abs(m[5])*.5
+  const u=p=>(p.x-m[3])*a+(p.z-m[11])*b
+  const v=p=>(p.z-m[11])*a-(p.x-m[3])*b
+  return {
+    occupied(p){
+      const dy=Math.max(0,m[7]-h-p.y-1.55,p.y+.2-m[7]-h)
+      if(dy>.1)return false
+      const dx=Math.max(0,Math.abs(u(p))-w)
+      const dz=Math.max(0,Math.abs(v(p))-d)
+      return dx*dx+dy*dy+dz*dz<=.01
+    },
+    crosses(p,step){
+      const y=m[7]-p.y
+      if(y>1.75+h||y<-h)return false
+      const z=v(p),dz=step.z*a-step.x*b
+      if(Math.abs(dz)<1e-5||Math.abs(z)>1||z*dz>0)return false
+      const t=-z/dz
+      return t*Math.hypot(step.x,step.z)<=1.1 && Math.abs(u(p)+t*(step.x*a+step.z*b))<=w+.05
+    }
+  }
+}
+
+function panel(source,swing) {
+  const nodes=new Map(),colliders=new Map()
+  const moved=new T.Matrix4()
   const pivot=new T.Matrix4().set(...source.pivot)
   const inverse=pivot.clone().invert()
   const matrix=new T.Matrix4(),turn=new T.Matrix4()
@@ -11,7 +42,16 @@ function panel(source) {
     o.matrix.multiplyMatrices(matrix,base)
     o.matrixWorldNeedsUpdate=true
   }
+  function place(rest,box){
+    // Always transform the closed pose. Reversing a door or loading a
+    // partially open one cannot accumulate errors in the hit volume.
+    placeCollider(null,box,moved.multiplyMatrices(matrix,rest).elements)
+  }
   return {
+    bind(box){
+      colliders.set(box,new T.Matrix4().set(...box.m))
+      box.layer=26
+    },
     attach(o){
       nodes.set(o,o.matrix.clone())
       apply(o,nodes.get(o))
@@ -23,23 +63,29 @@ function panel(source) {
       turn.makeRotationY(T.MathUtils.degToRad(degrees))
       matrix.makeTranslation(axis.x,axis.y,axis.z).multiply(pivot).multiply(turn).multiply(inverse)
       nodes.forEach((base,o)=>apply(o,base))
+      colliders.forEach(place)
+      const travel=swing?Math.abs(T.MathUtils.euclideanModulo(degrees+180,360)-180):Math.abs(dx)
+      return Math.min(1,travel/(source.travel||(swing?90:1)))
     }
   }
 }
-export function doors(definitions,boxes,call,canvas){
+export function doors(definitions,boxes,call,canvas,classic=false){
   const byKey=new Map(),joints=new Map(),animated=new Set(),portals=[]
-  for(const input of definitions){
-    const door={...input,parts:[],colliders:[]}
+  for(const data of definitions){
+    const alt=data.alternative
+    const input=alt?.era===(classic?2:1)?{...data,...alt}:data
+    const door={...input,parts:[],colliders:[],trigger:doorway(input.opener)}
     const [x,y,z]=input.at
     door.portal={aperture:Number(!!input.opened),center:{x,y:y+1.2,z}}
     portals.push(door.portal)
     byKey.set(input.key,door)
     for(const part of input.panels){
-      const joint=panel(part)
+      const joint=panel(part,input.swing)
       door.parts.push(joint)
       for(const id of part.ids){
         joints.set(id,joint)
         for(const b of boxes)if(b.id===id){
+          joint.bind(b)
           b.disabled=input.opened
           b.acousticDoor=door.portal
           door.colliders.push(b)
@@ -47,10 +93,19 @@ export function doors(definitions,boxes,call,canvas){
       }
     }
   }
+  function pose(door,frames,finished){
+    if(frames.length!==door.parts.length*3)return
+    let aperture=0
+    door.parts.forEach((joint,i)=>{
+      aperture+=joint.move(frames[i*3],frames[i*3+1],frames[i*3+2])
+    })
+    door.portal.aperture=finished?Number(door.opened):aperture/door.parts.length
+  }
   function use(door,pos,npc=0){
-    if(door.locked||!npc&&door.trapped)return
+    if(door.inactive||door.locked||!npc&&door.trapped)return
     const [opened,locked]=call('Door',door.key,npc,pos.x,pos.y,pos.z)
-    if(!locked&&!!opened!==!!door.opened)
+    if(!locked&&!!opened===!!door.opened)return
+    if(!locked)
       effect('door',{at:door.at,portal:door.portal,opened,swing:door.swing,npc})
     door.opened=!!opened
     door.locked=!!locked
@@ -61,10 +116,11 @@ export function doors(definitions,boxes,call,canvas){
     if(!npc)canvas.dataset.door=locked?'locked':opened?'open':'closed'
   }
   function nearest(pos){
-    let best,dist=1.85
+    let best,dist=1
     for(const d of byKey.values()){
       const [x,y,z]=d.at
-      const n=Math.hypot(pos.x-x,pos.y-y,pos.z-z)
+      if(d.inactive||Math.abs(pos.y-y)>1.45)continue
+      const n=Math.hypot(pos.x-x,pos.z-z)
       if(n>=dist)continue
       best=d;dist=n
     }
@@ -77,54 +133,60 @@ export function doors(definitions,boxes,call,canvas){
   function update(dt,people){
     timer-=dt
     if(timer<=0){
-      timer=.16
+      timer=.05
       for(const d of byKey.values()){
-        if(d.opened||d.locked||animated.has(d))continue
+        if(d.inactive||d.opened||d.locked||!d.trigger)continue
         const [x,y,z]=d.at
         for(const p of people){
-          if(p.finished || Math.abs(p.x-x)>1.2 || Math.abs(p.z-z)>1.2 || Math.abs(p.y-y)>1.25)continue
-          if(p.role!=='walk'&&p.role!=='run'&&p.role!=='PlateWalkAnim')continue
+          if(p.finished||Math.abs(p.x-x)>3||Math.abs(p.z-z)>3||Math.abs(p.y-y)>2)continue
+          if(!d.trigger.occupied(p))continue
           use(d,p,p.info.id)
           break
         }
       }
     }
-    if(!animated.size)return
+    if(!animated.size)return false
+    let closed
     for(const [key,finished,open,frames] of call('Panels',dt)){
       const d=byKey.get(key)
       if(!d)continue
       d.opened=!!open
-      d.portal.aperture=finished?Number(!!open):T.MathUtils.damp(d.portal.aperture,Number(!!open),5.2,dt)
-      d.parts.forEach((joint,i)=>joint.move(frames[i*3],frames[i*3+1],frames[i*3+2]))
+      pose(d,frames,finished)
       if(finished){
+        if(!open)(closed??=[]).push(...d.colliders)
         d.colliders.forEach(b=>b.disabled=!!open)
         animated.delete(d)
       }
     }
     canvas.dataset.opened=[...byKey.values()].filter(d=>d.opened).length
+    return closed
   }
-  function sync(key){const door=byKey.get(key);if(door)animated.add(door)}
+  function sync(key){
+    const door=byKey.get(key)
+    if(!door)return
+    animated.add(door)
+    door.colliders.forEach(box=>box.disabled=true)
+  }
   function ahead(pos,step){
     for(const d of byKey.values()){
-      if(d.opened||d.locked||animated.has(d))continue
-      const [x,y,z]=d.at
-      if(Math.abs(pos.y-y)>1.4 || Math.hypot(x-pos.x,z-pos.z)>1.55)continue
-      if((x-pos.x)*step.x+(z-pos.z)*step.z>0)use(d,pos)
+      if(d.opened||!d.trigger?.crosses(pos,step))continue
+      if(d.inactive||d.locked||d.trapped)return false
+      use(d,pos)
+      return !!d.opened
     }
+    return true
   }
   function restore(states){
     animated.clear()
     for(const [id,opened,locked,frames,moving] of states){
       const door=byKey.get(id)
-      if(!door)continue
+      if(!door||door.inactive)continue
       door.opened=!!opened
       door.portal.aperture=Number(!!opened)
       door.locked=!!locked
       if(moving)animated.add(door)
       door.colliders.forEach(b=>b.disabled=door.opened||moving)
-      if(frames.length===3*door.parts.length){
-        door.parts.forEach((joint,i)=>joint.move(frames[i*3],frames[i*3+1],frames[i*3+2]))
-      }
+      pose(door,frames,!moving)
     }
     canvas.dataset.opened=[...byKey.values()].filter(d=>d.opened).length
   }

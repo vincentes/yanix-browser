@@ -4,6 +4,7 @@ using System.Numerics;
 
 sealed partial class Player
 {
+    const int SchoolBindings=5;
     Slot fileMenu=>phone.Child("SaveLoadMenu");
     string fileAction="";
     int SchoolProfile=>preferences.Int("Profile");
@@ -76,7 +77,7 @@ sealed partial class Player
         var resources=new object[guiResources.Count*2];i=0;
         foreach(var pair in guiResources){resources[i++]=pair.Key;resources[i++]=pair.Value;}
         var state=new Slot{
-            ["bindings"]=4,["build"]=RuntimeCheck.Expected,["profile"]=SchoolProfile,["owner"]=SchoolOwner,["slot"]=slot,
+            ["bindings"]=SchoolBindings,["build"]=RuntimeCheck.Expected,["profile"]=SchoolProfile,["owner"]=SchoolOwner,["slot"]=slot,
             ["view"]=view.Cast<object>().ToArray(),["links"]=links,["prefs"]=prefs,
             ["started"]=started.Cast<object>().ToArray(),["images"]=resources,
             ["actors"]=pupils.ToArray(),["residents"]=order.Select(ResidentState).ToArray(),
@@ -111,7 +112,7 @@ sealed partial class Player
         // Its graph may contain an empty pointer for a newly loaded component.
         bool legacy=!state.ContainsKey("bindings");
         int bindingVersion=legacy?1:state.Int("bindings");
-        if(!legacy&&bindingVersion is not (2 or 3 or 4))throw Invalid();
+        if(!legacy&&(bindingVersion<2||bindingVersion>SchoolBindings))throw Invalid();
         // Two releases used version 3. One added the scheme HUD and the
         // other added campus equipment. Both can have empty component links.
         bool upgrade=bindingVersion<4;
@@ -123,19 +124,10 @@ sealed partial class Player
                     or "DelinquentVoicesScript" or "ConvoManagerScript" or "MaskScript"
                     or "CardboardBoxScript" or "OsanaPoolEventScript")optional.Add(node);
             }
-            foreach(var n in guiTree){
-                if(n.Tag is not ("Vision" or "VisionTag" or "Trail" or "Office"))continue;
-                optional.Add(n.Go);optional.Add(n.Transform);
-                foreach(var w in n.Widgets)optional.Add(w.Value);
-            }
         }
         if(upgrade){
             // Last PromptScript in the new table belongs to the added props.
             if(pointers.TryGetValue((0,274196),out var prompt))optional.Add(prompt);
-            foreach(var n in guiTree.Where(n=>n.Tag=="SchemeHud")){
-                optional.Add(n.Go);optional.Add(n.Transform);
-                foreach(var w in n.Widgets)optional.Add(w.Value);
-            }
             foreach(var (name,node) in items){
                 if(name is "MopScript" or "MopHeadScript" or "ManholeScript" or "DumpsterHandleScript"
                     or "FallCheckerScript" or "TarpScript" or "MechaScript"
@@ -157,6 +149,19 @@ sealed partial class Player
                     or "LowRepGameOverScript" or "SanityPillsScript" or "AlphabetScript")optional.Add(node);
             }
         }
+        // Only panels introduced after this save are allowed to be absent.
+        // Keep validating every original control before rebinding live state.
+        foreach(var n in guiTree){
+            bool added=n.Tag switch{
+                "Vision" or "VisionTag" or "Trail" or "Office"=>legacy,
+                "SchemeHud"=>upgrade,
+                "Note"=>bindingVersion<5,
+                _=>false
+            };
+            if(!added)continue;
+            optional.Add(n.Go);optional.Add(n.Transform);
+            foreach(var w in n.Widgets)optional.Add(w.Value);
+        }
         bool Missing(Slot slot)=>!backed.Contains(slot)&&!optional.Contains(slot);
         if(items.Any(p=>Missing(p.Value))||guiTree.Any(n=>Missing(n.Go)||Missing(n.Transform)
              ||n.Widgets.Any(w=>Missing(w.Value))))throw Invalid();
@@ -175,24 +180,34 @@ sealed partial class Player
         var available=guiResources.Values.ToHashSet();
         for(int i=0;i<images.Length;i+=2){
             if(images[i] is not Slot||images[i+1] is not string key)throw Invalid();
-            if(!available.Contains(key)&&!System.Text.RegularExpressions.Regex.IsMatch(key,@"^(portrait/(1989|2026|Custom)/[0-9]{1,3}|school-thumb/[0-9]{1,2}|photo/(?:[1-9]|1[0-9]|2[0-5]))$"))throw Invalid();
+            // The portrait taken during customization is a single in-memory
+            // handle. player.js falls back to the installed first portrait.
+            if(key!="portrait/Live/1"&&!available.Contains(key)&&!System.Text.RegularExpressions.Regex.IsMatch(key,@"^(portrait/(1989|2026|Custom)/[0-9]{1,3}|school-thumb/[0-9]{1,2}|photo/(?:[1-9]|1[0-9]|2[0-5]))$"))throw Invalid();
         }
         var titles=state.ArrayOf("started").Cast<string>().ToArray();
         foreach(var k in new[]{"notices","cans"})if(state.ArrayOf(k).Any(v=>v is not Slot))throw Invalid();
 
-        if(upgrade){
+        if(bindingVersion<SchoolBindings){
             // Fill new bindings before redirecting slots. A legacy graph can
             // already reference a newly bound controller via its prompt,
             // collider, transform or pickup. Preserve all saved field values.
             foreach(var (record,live) in targets)
                 foreach(var (name,value) in live)record.TryAdd(name,value);
         }
+        else if(bindingVersion==5){
+            // The initial note window saved the marker after it moved to
+            // the meeting. The relative position only exists in the fresh scene.
+            foreach(var (record,live) in targets){
+                if(!live.ContainsKey("BystanderOffset")||record.ContainsKey("BystanderOffset"))continue;
+                foreach(string key in new[]{"BystanderOffset","BystanderTurn","StartYaw"})record.TryAdd(key,live[key]);
+            }
+        }
         SchoolState.Rebind(nodes,targets);
         foreach(var (address,value) in addresses)pointers.TryAdd(address,value);
         foreach(var k in preferences.Keys.Where(IsSchoolPreference).ToArray())preferences.Remove(k);
         foreach(var pair in prefs)preferences[pair.Key]=pair.Value;
         started.Clear();started.UnionWith(titles);
-        if(!upgrade)guiResources.Clear();
+        if(bindingVersion==SchoolBindings)guiResources.Clear();
         for(int i=0;i<images.Length;i+=2)guiResources[(Slot)images[i]!]=(string)images[i+1]!;
         notifications.Clear();notifications.AddRange(state.ArrayOf("notices").Cast<Slot>());
         cans.Clear();cans.UnionWith(state.ArrayOf("cans").Cast<Slot>());
@@ -215,9 +230,10 @@ sealed partial class Player
         Run("PauseScreenScript","DisableEverything",phone);
         Run("PauseScreenScript","ExitPhone",phone);
         phone["CorrectingTime"]=0;phone["Sideways"]=0;phone["PressedB"]=0;
-        // The group intervention has already taken movement away. Enabling
-        // it now would restart the panic clip over the synchronized action.
-        if(manager.Int("PinningDown")==0&&!OverheadShot)root["CanMove"]=1;
+        // ExitPhone may change movement. Keep control with the conversation
+        // or the group intervention until its original controller releases it.
+        if(liveHelp!=null)root["CanMove"]=0;
+        else if(manager.Int("PinningDown")==0&&!OverheadShot)root["CanMove"]=1;
         root["CanMoveTimer"]=0f;
         toolState.Clear();
         if(legacy){PrepareVending();RestoreWearables();}
@@ -226,17 +242,19 @@ sealed partial class Player
         if(PoolNotice.Read("Yandere")==null)PreparePoolSign();
         if(upgrade)RestoreRoomPeriod();
         RestoreCampusActivities();
+        PrepareHandling(true);
         // Slots can come from a different weekday of the playthrough.
         PrepareAmbient(SchoolData.GetProperty("events"),true);
         PrepareClassicMeetings(true);
         RestoreDialogue();
         RestoreOffice();
         ClassicLine(ClassicMeetingAt(schoolClock.Num("HourTime")));
+        ApplySchoolStance(root.Child("Stance").Int("current"));
         return CampusView(view);
     }
     string CampusView(float[] view){
         return JsonSerializer.Serialize(new{
-            loaded=true,view,hour=schoolClock.Num("HourTime"),
+            loaded=true,view,stance=playerStance,standingHeight=root.Child("MyController").Num("height"),hour=schoolClock.Num("HourTime"),
             fallen=fallenStudents.Select(p=>new{
                 id=p.Id,position=Coordinates(p.Position),yaw=p.Yaw,
                 clip=p.Script.Read("FallMotion"),time=p.Script.Num("FallTime")

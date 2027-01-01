@@ -15,10 +15,12 @@ def build(path, settings):
     movement = {hero[k+"Anim"] for k in ("CrouchIdle", "CrouchWalk", "CrouchRun", "CrawlIdle", "CrawlWalk")}
     from school_struggle import player_clips
     movement.update(player_clips)
+    movement.update(settings["templates"][0].get("helpAnimations",{}))
     grips = set(hero["ArmedAnims"] + hero["CarryAnims"])
     grips.update(("f02_reachForWeapon_00", "f02_phonePose_01", "f02_reachIntoWeaponBag_00"))
     grips.add("f02_mopping_00")
     movement.add("f02_dipping_00")
+    movement.update(settings["templates"][0].get("handling", {}).get("player", {}))
     movement.update(grips)
     movement.update(("f02_shoveA_01","f02_sprayed_00","f02_tied_00"))
     from school_loss import MOTIONS
@@ -34,6 +36,8 @@ def build(path, settings):
         animation = actor["CharacterAnimation"]["m_PathID"]
         names = set() if i else movement.copy()
         role = "B" if i else "A"
+        if i:
+            names.update(settings["templates"][i-1].get("handling", {}).get("clips", {}))
         for ref in source.objects[animation].read().m_Animations:
             if not ref.path_id:
                 continue

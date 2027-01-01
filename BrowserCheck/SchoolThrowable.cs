@@ -88,6 +88,13 @@ sealed partial class Player
             return CabinetPose(camera);
         }
 
+        float ThrowRadius(){
+            if(!HasBundle||PortableSmoke)return 0;
+            var shot=Supply(ProductIndex).GetProperty("shot")[0];
+            var sphere=shot.GetProperty("components").EnumerateArray().First(c=>c[1].GetString()=="SphereCollider");
+            return shot.GetProperty("records").GetProperty(sphere[0].GetInt32().ToString()).GetProperty("m_Radius").GetSingle();
+        }
+
         object? StepBundle(float[] pose,float[] hits){
             if(!HasBundle&&!AimingBundle&&flying.Count==0)return null;
             flashes.Clear();
@@ -123,11 +130,12 @@ sealed partial class Player
             string clip=ThrowClip();
             return new{
                 active=AimingBundle,aim=root.Int("PreparingThrow")!=0,obvious=root.Int("Obvious")!=0,camera=ThrowView(pose),
-                speed=ArcController.Num("ForwardMomentum"),gravity=ArcController.Num("GravityFactor"),
+                speed=ArcController.Num("ForwardMomentum"),gravity=ArcController.Num("GravityFactor"),radius=ThrowRadius(),
                 clip,age=root.Int("Throwing")!=0?animation.Child(clip).Num("time"):root.Num("PrepareThrowTimer"),
                 label=HasBundle?ActionLabel(Bundle!.Child("PromptScript")):"",
                 held=PortableSmoke?ActionMeter(Bundle!.Child("PromptScript")).Num("fillAmount"):1f,
                 flashes,shots=flying.Select(p=>new{id=p.Id,product=p.Game.Int("product"),pose=CabinetPose(p.Game.Child("transform")),
+                    radius=p.Game.Child("SphereCollider").Num("m_Radius"),gravity=p.Game.Child("MatchScript").Num("GravityFactor"),
                     v=new[]{p.Velocity.X,p.Velocity.Y,p.Velocity.Z}})
             };
         }
@@ -136,8 +144,11 @@ sealed partial class Player
             var go=p.Game;
             var t=go.Child("transform");
             var m=go.Child("MatchScript");
-            float wall=float.PositiveInfinity;
-            for(int j=0;j+1<hits.Length;j+=2)if(hits[j]==p.Id){wall=hits[j+1];break;}
+            // Browser sweeps use this projectile's collider and gravity.
+            // A negative time means the full interval was clear. Only the
+            // headless path has no scene sweep and needs a nav floor test.
+            float? impact=null;
+            for(int j=0;j+1<hits.Length;j+=2)if(hits[j]==p.Id){impact=hits[j+1];break;}
             Call("MatchScript","Update",m);
             const float step=.02f;
             float radius=go.Child("SphereCollider").Num("m_Radius");
@@ -150,14 +161,21 @@ sealed partial class Player
                 p.Velocity+=V(body.Child("force"))*(step/body.Num("m_Mass"));
                 if(body.Int("m_UseGravity")!=0)p.Velocity.Y-=9.81f*step;
                 var offset=p.Velocity*step;
-                bool collision=wall<=offset.Length()+radius;
-                if(collision)offset=Vector3.Normalize(offset)*Math.Max(0,wall-radius);
-                wall-=offset.Length();
-                var at=V(t.Child("localPosition"))+offset;
-                var floor=player.nav!.Ground(at);
-                if(floor.Y!=at.Y&&at.Y<=floor.Y+radius){
-                    collision=true;
-                    at.Y=floor.Y+radius;
+                bool collision=impact is >=0 and <=1;
+                if(collision)offset*=impact!.Value;
+                impact-=1;
+                var start=V(t.Child("localPosition"));
+                var at=start+offset;
+                if(!impact.HasValue){
+                    var nav=player.nav!;
+                    float travel=new Vector2(offset.X,offset.Z).Length();
+                    var sample=new Vector3(at.X,start.Y+travel,at.Z);
+                    if(nav.FloorBelow(sample) is float floor&&at.Y-radius<=floor){
+                        float above=Math.Max(0,start.Y-radius-(nav.FloorBelow(start)??floor));
+                        float below=floor-(at.Y-radius);
+                        at=start+offset*(above>0?above/(above+below):0);
+                        collision=true;
+                    }
                 }
                 t["localPosition"]=Point(at);
                 if(collision){

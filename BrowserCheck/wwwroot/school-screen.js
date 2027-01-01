@@ -9,7 +9,15 @@ import {bank,compose,draw,label,sprite} from './ngui.js'
 import {element} from './menus.js'
 
 const state={scene:'SchoolScene'}
-const axis=(height,width)=>[Math.min(height*Math.sqrt(3)/2,width*9/16*Math.sqrt(3)/2),height*Math.sqrt(3)/2]
+const touch=()=>document.documentElement.classList.contains('touchEnabled')
+function axis(height,width,prompt=false){
+  if(prompt&&touch()){
+    const {sx,sy}=hudFrame(width,height,true)
+    return [sx*1000,sy*1000]
+  }
+  const sx=Math.min(height,width*9/16)*Math.sqrt(3)/2
+  return [sx,touch()&&width<height?sx:height*Math.sqrt(3)/2]
+}
 const promptKeys={A:'A',B:'B',X:'X',Y:'Y',UpDown:'Down',LeftRight:'Right',LB:'LB'}
 function bounds({node,widget}){
   const [sx,sy]=axis(innerHeight,innerWidth)
@@ -104,8 +112,8 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
     label(ctx,{...node,...widget},art)
   }
   const noticeFont=source.get(134290).widgets[0].font
-  function record(canvas,entries,overlay){
-    const record={canvas,entries,bank:art,scene:state.scene,s:state,bindings:{}}
+  function record(canvas,entries,overlay,frame){
+    const record={canvas,entries,bank:art,scene:state.scene,s:state,bindings:{},hudFrame:frame}
     canvas.panel=record
     const resources=new Set()
     for(const {widget} of entries){
@@ -241,7 +249,7 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
       hud.hidden=!!modal
       return
     }
-    const frame=hudFrame(innerWidth,innerHeight)
+    const frame=hudFrame(innerWidth,innerHeight,touch())
     const entries=widgets('Hud,SchemeHud',(row,v,w)=>{
       positionHud(row,v,w,frame,chaseInset,location)
       if(hidingHud&&!row.parent)v.active=false
@@ -279,7 +287,9 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
     if(spoken)entries.push(...widgets('Subtitle'))
     // Pending reputation adds a two-line label above the graph.
     hud.classList.toggle('repPending',entries.some(e=>e.node.id===173582&&e.widget.text&&e.node.alpha>.01))
-    record(hud,entries,()=>paintNotices(hud,notices,frame,art.fonts.get(noticeFont),chaseInset,mission))
+    // The 1989 controller changes the clock's font after the scene loads.
+    const clockFont=notices.length&&entries.find(e=>e.node.id===134290)?.widget.font||noticeFont
+    record(hud,entries,()=>paintNotices(hud,notices,frame,art.fonts.get(clockFont),chaseInset,mission,clockFont!==noticeFont),frame)
     hud.hidden=front.hidden||!!(modal&&modal.hideHud!==false)
   }
   function clock(clock){
@@ -339,7 +349,7 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
     const [x,y,z]=choice.at
     point.set(x,y,-z).project(camera)
     if(point.z>1||point.z< -1){aux.hidden=true;return}
-    const scale=axis(innerHeight,innerWidth).map(n=>n*.001)
+    const scale=axis(innerHeight,innerWidth,true).map(n=>n*.001)
     if(aux.dataset.label!==choice.label||aux.amount!==choice.held){
       aux.span=paintPrompt(choice.label,false,aux,choice)
       aux.amount=choice.held
@@ -363,7 +373,7 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
     if(!choice)return
     // Preserve the same order and button IDs throughout the hold. Some
     // objects present up to four different actions at one anchor.
-    const size=axis(innerHeight,innerWidth)[1]*.067
+    const size=axis(innerHeight,innerWidth,true)[1]*.067
     const rows=alternatives.length+1
     const rowY=drawChoice(context,choice,camera,undefined,size*rows)
     for(let i=0;i<alternatives.length;i++){
@@ -405,7 +415,7 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
       promptArt.key=key
       promptArt.locked=!!choice.locked
     }
-    const [sx,sy]=axis(innerHeight,innerWidth)
+    const [sx,sy]=axis(innerHeight,innerWidth,true)
     const w=Math.min(innerWidth-12,promptArt.span*sx/1000)
     const h=promptArt.height*sy/1000
     promptArt.style.width=promptArt.width*sx/1000+'px'

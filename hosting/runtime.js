@@ -24,14 +24,14 @@ async function download(id) {
   return bytes
 }
 
-function unzip(data) {
-  return new Blob(data).stream().pipeThrough(new DecompressionStream('gzip'))
+function inflate(stream) {
+  return stream.pipeThrough(new DecompressionStream('gzip'))
 }
 
 export async function loadCatalog(progress) {
   onProgress = progress
   const catalog = await download('catalog')
-  const decoded = await new Response(unzip([catalog])).json()
+  const decoded = await new Response(inflate(new Blob([catalog]).stream())).json()
   if (!decoded['/runtime/assembly'] || !decoded['/runtime/scene']) throw Error('Invalid game data')
   index = decoded
 }
@@ -67,11 +67,39 @@ async function part([id, start, length], signal) {
   return data.subarray(start, start + length)
 }
 
+// A single cast can be over 100 MB. Keep a small window of downloads in
+// flight and feed the decoder in order instead of duplicating the whole file.
+function streamParts(parts, signal) {
+  let next = 0, cancelled = false
+  const ahead = []
+  return new ReadableStream({
+    async pull(controller) {
+      signal?.throwIfAborted()
+      while (next < parts.length && ahead.length < 4) {
+        // A later request can fail before the reader reaches it.
+        ahead.push(part(parts[next++], signal).then(bytes => ({ bytes }), error => ({ error })))
+      }
+      const result = await ahead.shift()
+      if (cancelled) return
+      signal?.throwIfAborted()
+      if ('error' in result) throw result.error
+      controller.enqueue(result.bytes)
+      if (!ahead.length && next === parts.length) controller.close()
+    },
+    cancel() {
+      cancelled = true
+      ahead.length = 0
+    },
+  })
+}
+
 async function asset(path, signal) {
   if (!index[path]) throw Error('Unavailable resource ' + path)
   const [mime, encoding, length, parts] = index[path]
-  const chunks = await Promise.all(parts.map(p => part(p, signal)))
-  return new Response(encoding ? unzip(chunks) : new Blob(chunks), {
+  const data = parts.length > 1
+    ? streamParts(parts, signal)
+    : new Blob(parts.length ? [await part(parts[0], signal)] : []).stream()
+  return new Response(encoding ? inflate(data) : data, {
     headers: { 'Content-Type': mime, 'Content-Length': String(length) },
   })
 }

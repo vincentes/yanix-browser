@@ -57,7 +57,16 @@ sealed partial class Player
         if(p.Script.Int("Phase")!=p.Phase)SetPhase(p,p.Script.Int("Phase"));
         else Destination(p);
     }
-    void SteerFavor(Resident p,Vector3 at,float dt,float gap){
+    // Some event marks lie inside furniture. A route ends at the
+    // nearest walkable cell, which can be farther from a stationary
+    // mark than the threshold used to replan for a moving target.
+    bool RouteGoalMoved(Resident p,Vector3 goal,float thresholdSquared){
+        var end=p.Path[^1];
+        if(Vector3.DistanceSquared(goal,end)<=thresholdSquared)return false;
+        int node=nav!.Nearest(goal);
+        return node<0||nav.Point(node)!=end;
+    }
+    void SteerFavor(Resident p,Vector3 at,float dt,float gap,float finalSpeed=0){
         var actor=p.Script;
         var direction=at-p.Position;
         var speed=actor.Child("Pathfinding").Num("speed");
@@ -68,14 +77,25 @@ sealed partial class Player
             p.Yaw=Turn(p.Yaw,MathF.Atan2(direction.X,direction.Z),dt);
             return;
         }
-        if(p.Arrived||(p.SteerTimer-=dt)<=0&&(p.Next>=p.Path.Count||Vector3.DistanceSquared(at,p.Path[^1])>.32f)){
+        // Scripted marks can be between grid nodes. Once on the final
+        // approach, avoid plotting a path back to the same grid centre.
+        bool finishing=finalSpeed>0&&p.Next>=p.Path.Count&&p.Path.Count>0&&
+            direction.LengthSquared()<1.21f&&Vector3.DistanceSquared(at,p.Path[^1])<1.21f;
+        if(p.Arrived||!finishing&&(p.SteerTimer-=dt)<=0&&(p.Next>=p.Path.Count||RouteGoalMoved(p,at,.32f))){
             p.Next=0;
             p.Arrived=false;
             p.Path=nav!.Route(p.Position,at);
             p.SteerTimer=.34f;
         }
         p.Pose=p.Next>=p.Path.Count?0:speed>p.Speed+.1f?2:1;
-        WalkPath(p,dt,speed);
+        float remaining=WalkPath(p,dt,speed);
+        if(finalSpeed<=0||p.Next<p.Path.Count)return;
+        var rest=at-p.Position;
+        float length=rest.Length();
+        if(length>gap&&length<1.1f){
+            p.Position+=rest*(Math.Min(length,finalSpeed*remaining)/length);
+            p.Pose=1;
+        }
     }
     void StudentFarewell(){
         dialogueSubtitle["Timed"]=1;

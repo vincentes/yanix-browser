@@ -53,7 +53,7 @@ function hit(entry,ui,source){
   for(let n=entry.node;n;n=n.parent){
     if(s.page==='Wheel'){
       if(n.name==='TaskDialogueWindow'||n.name==='SwitchTopicsWindow')return ()=>input('X')
-      if(n.name==='LockerWindow')return ()=>input('B')
+      if(n.name==='LockerWindow'||n.name.startsWith('SendToLocker'))return ()=>input('B')
     }
     if(s.page==='Study'&&n.name.startsWith('Discuss ')){
       const id=['Biology','Chemistry','Language','Phys Ed','Psychology'].indexOf(n.name.slice(8))

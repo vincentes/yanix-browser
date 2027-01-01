@@ -102,6 +102,8 @@ sealed partial class Player
         if(classicMeetings.Count!=0)TickClassicMeeting(dt);
         else TickSchoolCast(dt);
         TickAmbient(dt);
+        for(float left=dt;left>0&&liveHelp is Slot help&&help.Int("Offering")!=0;left-=.1f)
+            TickHelp(help,Math.Min(.1f,left));
         // The workstation and nearby conversations write to the same UILabel.
         if(dt>0&&EditingConversation)TickAudioDesk(dt);
     }
@@ -177,7 +179,7 @@ sealed partial class Player
             var controller=Node(0,long.Parse(pair.Name));
             return new{id=pair.Name,active=controller.Child("gameObject").Int("active")!=0,enabled=controller.Int("enabled")!=0,at=PropXYZ(controller)};
         });
-        var cast=order.Where(p=>p.Script.Int("GroupMotion")!=0&&p.Script.Num("DistanceToPlayer")<45||p.Script.Int("DeskMotion")!=0||p.Script.Int("EatingSnack")!=0||p.Script.Int("SleuthMotion")!=0||p.Script.Int("EventRouting")!=0||p.Script.Int("PhoneMotion")!=0||p.Script.Int("PoolMotion")!=0||PoolRegular(p.Script)||p.Script.Int("WaterMotion")!=0||p.Script.Int("ChangingShoes")!=0||
+        var cast=order.Where(p=>p.Script.Int("HelpMotion")!=0&&p.Pose==20||p.Script.Int("CheckingNote")!=0||p.Pose==20&&p.Script.Read("NoteTarget")!=null||p.Script.Int("GroupMotion")!=0&&p.Script.Num("DistanceToPlayer")<45||p.Script.Int("DeskMotion")!=0||p.Script.Int("EatingSnack")!=0||p.Script.Int("SleuthMotion")!=0||p.Script.Int("EventRouting")!=0||p.Script.Int("PhoneMotion")!=0||p.Script.Int("PoolMotion")!=0||PoolRegular(p.Script)||p.Script.Int("WaterMotion")!=0||p.Script.Int("ChangingShoes")!=0||
             p.Pose==20&&(p.Script.Int("BakeSale")!=0||p.Current.Action=="BakeSale")).Select(p=>{
             var animator=p.Script.Child("CharacterAnimation");
             var clip=animator.Read("clip") as string;
@@ -189,7 +191,7 @@ sealed partial class Player
                 writing=p.Id==12&&p.Script.Child("Notebook").Int("active")!=0&&p.Script.Child("Pencil").Int("active")!=0,time=string.IsNullOrEmpty(clip)?0:animator.Child(clip).Num("time")};
         });
         return JsonSerializer.Serialize(new{
-            cast,props,graffiti=DeskView(),sale=SaleView(),kitchen=KitchenAttire(),heldProps=RivalHandProps(),schoolbag=RivalBagView(),spy=ObserverView(),book=BookView(),pool=PoolTripView(),desk=AudioDeskView(),
+            cast,props,locker=LockerView(),help=HelpView(),graffiti=DeskView(),sale=SaleView(),kitchen=KitchenAttire(),heldProps=RivalHandProps(),schoolbag=RivalBagView(),spy=ObserverView(),book=BookView(),pool=PoolTripView(),desk=AudioDeskView(),
             trays=order.Where(p=>p.Script.Child("Bento").Int("active")!=0).Select(TrayView),
             routine=people.TryGetValue(11,out var actor)&&actor.Plan.Length>2?actor.Plan[2].Action:null,
             bag=manager.ArrayOf("Students")[manager.Int("RivalID")] is Slot rival&&rival.Child("BookBag").Int("active")!=0?rival.Int("StudentID"):0,
@@ -228,8 +230,17 @@ sealed partial class Player
             if(actor.Int("Vomiting")==0&&path.Num("speed")<p.Speed)path["speed"]=p.Speed;
         }
         if(path.Int("canMove")==0){
+            var prior=p.Position;
             p.Position=At(p.Transform);
             p.Yaw=Angle(p.Transform);
+            // MoveTowardsTarget already aligned this participant. Running
+            // the pathfinder too would pull a seated student off the mark.
+            if(Vector3.DistanceSquared(prior,p.Position)>1e-8f){
+                p.Pose=20;
+                p.Next=p.Path.Count;
+                p.SteerTimer=0;
+                return true;
+            }
         }
         float gap=.35f;
         bool follow=dest==mondayDesk.Child("Rival").Read("FollowTargetDestination")||dest==mondayDesk.Child("Rival").Read("transform");
@@ -238,12 +249,7 @@ sealed partial class Player
             path["speed"]=Vector3.Distance(target,p.Position)>4?4f:p.Speed;
         }
         var facing=p.Yaw;
-        SteerFavor(p,target,dt,gap);
-        if(p.Next>=p.Path.Count&&Vector3.Distance(target,p.Position)>gap&&Vector3.Distance(target,p.Position)<1.1f){
-            var direction=target-p.Position;
-            p.Position+=Vector3.Normalize(direction)*Math.Min(direction.Length(),p.Speed*dt);
-            p.Pose=1;
-        }
+        SteerFavor(p,target,dt,gap,p.Speed);
         if(actor.Int("Vomiting")!=0)p.Pose=20;
         if(p.Arrived){
             p.Pose=20;

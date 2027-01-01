@@ -42,13 +42,14 @@ export function createMaterial([tex,col,uv,glass,effect],texture){
     return new T.MeshLambertMaterial(params)
   }
 function addObjects(root,{data,read},mats,joints){
-  const meshes = data.meshes.map(([v, i, ranges]) => {
+  const meshes = data.meshes.map(([v, i, ranges, shade]) => {
     const attr = new T.InterleavedBuffer(
       read(v,Float32Array),
       8,
     )
     return {
       attr,
+      occlusion:shade?new T.BufferAttribute(read(shade),1,true):null,
       indices: read(i,Uint32Array),
       ranges,
     }
@@ -65,8 +66,9 @@ function addObjects(root,{data,read},mats,joints){
     if (!transform || !batch.parts.length) batch.parts.push(part)
   }
   for (const { mesh, mat, transforms, parts,attached,variant,vision } of batches.values()) {
-    const { attr, indices, ranges } = meshes[mesh]
+    const { attr, indices, ranges, occlusion } = meshes[mesh]
     const g=attributes(attr)
+    if(occlusion)g.setAttribute('treeOcclusion',occlusion)
     const index = new Uint32Array(parts.reduce((n, k) => n + ranges[k][1], 0))
     let offset = 0
     for (const part of parts) {

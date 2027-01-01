@@ -196,7 +196,8 @@ sealed partial class Player
                 }
                 if(bucket.Int("Fly")!=0)Fall(bucket);
                 if(bucket.Int("Fly")!=0||bucket.Int("UpdateAppearance")!=0)Call("BucketScript","Update",bucket);
-                if(carried==null&&bucket.Int("Fly")==0&&bucket.Int("Trap")==0)Check(key,bucket,3);
+                if(carried==null&&bucket.Int("Fly")==0&&bucket.Int("Trap")==0&&
+                    !player.chippers.Values.Any(c=>c.Script.Read("Bucket")==bucket.Read("PickUp")))Check(key,bucket,3);
             }
             if(carried!=null)
                 foreach(var (key,sink) in washpoints)Check(key,sink,0);

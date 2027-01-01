@@ -21,6 +21,7 @@ CONTROLLER_EFFECTS = frozenset("""
     BucketFill BucketEmpty PickingUpBleach PourBleach DispenseCan VendingMachineBang Thud
     ShrineOpen ShrineClose OpenDrawer CloseDrawer MangaMove CashRegister
     IncineratorOpen IncineratorClose IncineratorActivate CurtainSound Washing
+    DumpInAcid Woodchipper MovingStoneSlab SwingingDoorOpen SwingingDoorShut
     UI_Swoosh1 UI_Swoosh4 UI_PhoneForward UI_PhoneSelect UI_PhoneBack
     UI_WeaponMenuSelect UI_WeaponMenuOpen UI_WeaponMenuClose
     HeadmasterSitDown HeadmasterStandUp Shock Crumple
@@ -97,7 +98,7 @@ class SoundBank:
             kind = record["type"]
             # Keep buttons and notifications centred. Machines and
             # workbenches stay fixed at their authored world positions.
-            physical = kind in ("HeadmasterScript", "VendingMachineScript", "WorkbenchScript", "WashingMachineScript")
+            physical = kind in ("HeadmasterScript", "VendingMachineScript", "WorkbenchScript", "WashingMachineScript", "WoodChipperScript")
             carried = kind in ("BookbagScript", "ContainerScript", "TrashCanScript")
             for field in ("MyAudio", "MyAudioSource"):
                 ref = record["fields"].get(field)

@@ -289,9 +289,13 @@ function compose(definition,snapshot,s){
   const layer={UISprite:0,UITexture:1,UILabel:2}
   return list.sort((a,b)=>a.order-b.order||layer[a.widget.kind]-layer[b.widget.kind])
 }
-function projection(s,width,height){
-  const xFit=Math.min(1,width/height*9/16)
-  const scale=s.scene==='YancordScene'?height/2:height*Math.sqrt(3)/2
+function projection(s,width,height,frame){
+  // Fit a whole panel to a narrow touch viewport instead of stretching
+  // the vertical axis. The school HUD positions each corner independently.
+  const tall=width<height&&document.documentElement.classList.contains('touchEnabled')
+  const fit=Math.min(1,width/height*9/16)
+  const xFit=frame?frame.sx/frame.sy:tall?1:fit
+  const scale=frame?frame.sy*1000:(tall?fit:1)*height*(s.scene==='YancordScene'?.5:Math.sqrt(3)/2)
   // The congratulations panel is a child of the UI camera. File and
   // settings panels are anchored to the courtyard instead.
   const title=s.scene==='NewTitleScene'&&!s.congratulations
@@ -319,7 +323,7 @@ function draw(record){
   canvas.width=Math.round(width*dpr)
   canvas.height=Math.round(height*dpr)
   const ctx=canvas.getContext('2d')
-  const project=projection(s,width,height)
+  const project=projection(s,width,height,record.hudFrame)
   const title=scene==='NewTitleScene'
   const hits=record.hits=[]
   const controls=[],interactive=Object.keys(bindings??{}).length>0

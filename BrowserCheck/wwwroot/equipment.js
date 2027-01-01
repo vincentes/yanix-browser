@@ -1,7 +1,9 @@
 import * as T from './vendor/three.module.min.js'
+import {placeCollider} from './collision.js'
 import {attributes,release} from './packet.js'
 import {createMaterial} from './scenery.js'
 import {finishSurface} from './surfaces.js'
+import {releasePoint} from './school-item-physics.js'
 
 function unityRotation(degrees){
   const [x,y,z]=degrees.map(T.MathUtils.degToRad)
@@ -59,10 +61,25 @@ export function equipment(source,classic){
 
 // One group follows the same object through storage, hands, drops and returns.
 // Ordinary collectibles keep their original streamed renderers.
-export function propMesh(meta,initial,joints,root){
+export function propMesh(meta,initial,joints,root,boxes){
   const nodes=new Set(),group=new T.Group()
   const pivot=new T.Matrix4().set(...meta.pivot)
   const spawn=new T.Vector3().setFromMatrixPosition(pivot)
+  const colliders=[]
+  if(boxes){
+    const inverse=pivot.clone().invert()
+    for(const box of boxes){
+      if(!meta.ids.includes(box.id)||box.acousticDoor)continue
+      const local=new T.Matrix4().set(...box.m).premultiply(inverse)
+      colliders.push({box,local,world:new T.Matrix4()})
+    }
+  }
+  function collide(active,matrix){
+    for(const {box,local,world} of colliders){
+      box.disabled=!active
+      if(active&&matrix)placeCollider(boxes,box,world.multiplyMatrices(matrix,local).elements)
+    }
+  }
   group.matrixAutoUpdate=false
   group.visible=false
   const handle=new T.Matrix4(),held=new T.Matrix4(),delta=new T.Matrix4()
@@ -84,12 +101,35 @@ export function propMesh(meta,initial,joints,root){
     group.matrix.copy(matrix)
     group.matrixWorldNeedsUpdate=true
   }
-  function fall(target,at){
+  function restPose(point,scene){
+    const target=new T.Matrix4().makeTranslation(point.x,point.y,point.z)
+    const height=scene?.height
+    if(height){
+      // Rotate the fitted support plane onto the local ramp. Disregard a
+      // drop-off or a different floor on the other side of an edge.
+      const sample=(x,z)=>height(point.x+x,point.z+z,point.y)??point.y
+      const dx=sample(-.1,0)-sample(.1,0),dz=sample(0,-.1)-sample(0,.1)
+      if(Math.hypot(dx,dz)<.2){
+        const normal=new T.Vector3(dx,.2,dz).normalize()
+        const tilt=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),normal)
+        target.multiply(delta.makeRotationFromQuaternion(tilt))
+      }
+    }
+    return target.multiply(art.rest)
+  }
+  function fall(target,at,scene){
     group.updateWorldMatrix(true,false)
     root.updateWorldMatrix(true,false)
     const start=root.matrixWorld.clone().invert().multiply(group.matrixWorld)
     const from=new T.Vector3(),to=new T.Vector3(),a=new T.Quaternion(),b=new T.Quaternion()
     start.decompose(from,a,group.scale)
+    // Native inaccessible-zone relocations are teleports. Never interpolate
+    // a hand across the pool or through several walls to the new location.
+    if(from.distanceToSquared(at)>9){flight=null;set(target);return}
+    if(scene){
+      from.fromArray(releasePoint({...scene,pos:at},from.toArray(),.04))
+      start.setPosition(from)
+    }
     target.decompose(to,b,group.scale)
     const delay=T.MathUtils.clamp(Math.sqrt(2*Math.max(0,from.y-to.y)/9.81),.12,.8)
     flight={from,to,a,b,at,target,delay,time:0}
@@ -121,14 +161,21 @@ export function propMesh(meta,initial,joints,root){
     const f=flight
     f.time+=dt
     const t=Math.min(1,f.time/f.delay)
-    if(t===1){set(f.target);flight=null;return}
+    if(t===1){
+      set(f.target)
+      collide(true,f.target)
+      flight=null
+      return {at:f.at.toArray(),delay:0}
+    }
     group.position.lerpVectors(f.from,f.to,t)
     group.position.y=T.MathUtils.lerp(f.from.y,f.to.y,t*t)
     group.quaternion.slerpQuaternions(f.a,f.b,t)
     group.updateMatrix()
   }
-  function update(item,hand,pose){
+  function update(item,hand,pose,scene){
+    collide(false)
     if(!art){
+      if(item.active)collide(true,pivot)
       if(visible!==item.active)for(const obj of nodes)obj.visible=item.active
       visible=item.active
       return
@@ -160,14 +207,15 @@ export function propMesh(meta,initial,joints,root){
       // fitted support plane at floor height, including on upper storeys.
       point.y-=.08
       if(flight&&flight.at.distanceToSquared(point)<.000001)return
-      const target=new T.Matrix4().makeTranslation(point.x,point.y,point.z).multiply(art.rest)
-      if(group.parent&&group.parent!==root)fall(target,point)
+      const target=restPose(point,scene)
+      if(group.parent&&group.parent!==root)fall(target,point,scene)
       else{flight=null;set(target)}
     }
+    if(!flight)collide(true,group.matrix)
     if(group.parent!==root)root.add(group)
   }
   return {install,update,group,advance,animate,
-    get impact(){if(flight)return {at:flight.at.toArray(),delay:flight.delay}},
+    get falling(){return !!flight},
     dispose(){
       group.removeFromParent()
       release(group)

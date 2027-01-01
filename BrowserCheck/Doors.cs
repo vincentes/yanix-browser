@@ -61,7 +61,7 @@ sealed partial class Player
     }
     public string Panels(float elapsed)
     {
-        delta=Math.Clamp(elapsed,0,.08f);
+        delta=Math.Clamp(elapsed,0,.1f);
         var result=new List<object>();
         var finished=new List<int>();
         key="";

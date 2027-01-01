@@ -63,22 +63,27 @@ sealed partial class Player
         return game;
     }
 
-    // The trigger messages compare the two original sphere radii. A stationary
-    // source stays in its first pool and does not generate a second one.
-    void PoolContacts(Slot spawner){
-        var at=At(spawner.Child("transform"));
-        var prior=spawner.Read("contacts") as object?[]??[];
-        var contacts=new List<object?>();
+    static bool PoolContact(Slot hit,Vector3 at,float sensor){
+        var tr=hit.Child("transform");
+        if(tr.Int("destroyed")!=0||hit.Int("enabled")==0||hit.Child("gameObject").Int("active")==0)return false;
+        float radius=sensor+hit.Num("radius")*tr.Child("localScale").Num("x");
+        return Vector3.DistanceSquared(at,At(tr))<=radius*radius;
+    }
+
+    void PoolContacts(Slot spawner,Vector3 at,float sensor,object?[] prior){
+        var contacts=new List<Slot>();
         foreach(Slot? tr in Pools){
-            if(tr==null||tr.Int("destroyed")!=0||tr.Int("foot")!=0)continue;
+            if(tr==null||tr.Int("foot")!=0)continue;
             var hit=tr.Child("Collider");
-            float radius=spawner.Child("MyCollider").Num("radius")+hit.Num("radius")*tr.Child("localScale").Num("x");
-            if(Vector3.DistanceSquared(at,At(tr))>radius*radius)continue;
+            if(!PoolContact(hit,at,sensor))continue;
             contacts.Add(hit);
             if(!prior.Contains(hit))Run("BloodPoolSpawnerScript","OnTriggerEnter",spawner,hit);
         }
-        foreach(var hit in prior)
+        foreach(var hit in prior.OfType<Slot>())
             if(!contacts.Contains(hit))Run("BloodPoolSpawnerScript","OnTriggerExit",spawner,hit);
+        // A destroyed last contact must not cause the script to subtract
+        // another living pool once the exit has already been dispatched.
+        spawner["LastBloodPool"]=contacts.Count>0?contacts[^1].Read("gameObject"):null;
         spawner["contacts"]=contacts.ToArray();
     }
 
@@ -92,15 +97,31 @@ sealed partial class Player
         try{
             delta=dt;scale=1;fuel=500000;
             foreach(var p in fallenStudents){
-                var spawner=p.Script.Child("Ragdoll").Child("BloodPoolSpawner");
-                if(spawner.Child("gameObject").Int("active")==0)continue;
+                var body=p.Script.Child("Ragdoll");
+                var spawner=body.Child("BloodPoolSpawner");
+                bool active=VisibleBody(body)&&body.Int("Carried")==0&&body.Int("Dumped")==0&&
+                    spawner.Child("gameObject").Int("active")!=0;
+                var sensor=spawner.Child("MyCollider");
+                bool enabled=active&&sensor.Int("enabled")!=0;
+                var prior=spawner.Read("contacts") as object?[]??[];
+                // Lifting disables the collider. Fall also zeroes NearbyBlood,
+                // even if a paired action skipped every intervening blood tick.
+                // Retire the old overlaps without sending a second exit.
+                if((!enabled&&prior.Length!=0)||prior.Length!=spawner.Int("NearbyBlood")){
+                    spawner["NearbyBlood"]=0;
+                    spawner["LastBloodPool"]=null;
+                    spawner.Remove("contacts");
+                    prior=[];
+                }
+                if(!active||!enabled&&spawner.Int("Falling")==0)continue;
                 var marker=spawner.Child("transform");
                 var position=At(p.Script.Child("Hips"));
-                if(spawner.Int("NearbyBlood")>0&&spawner.Num("Timer")<=0&&spawner.Int("Falling")==0&&
-                    spawner.Read("LastBloodPool") is Slot last&&last.Int("destroyed")==0&&
-                    marker.Read("position") is Slot prior&&Pos(prior)==position)continue;
+                // A mop can shrink a pool away from a stationary sensor.
+                float radius=sensor.Num("radius");
+                if(prior is [Slot hit]&&spawner.Num("Timer")<=0&&spawner.Int("Falling")==0&&
+                    marker.Read("position") is Slot previous&&Pos(previous)==position&&PoolContact(hit,position,radius))continue;
                 marker["position"]=Values(position);
-                PoolContacts(spawner);
+                if(enabled)PoolContacts(spawner,position,radius,prior);
                 activeSpawner=spawner;
                 Run("BloodPoolSpawnerScript","Update",spawner);
                 activeSpawner=null;

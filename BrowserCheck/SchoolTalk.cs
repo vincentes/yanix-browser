@@ -20,7 +20,7 @@ sealed partial class Player
         var s=p.Script;
         if(p.Finished||p.Paused||ProximityBusy(p)||s.Int("NoTalk")!=0||s.Int("Private")!=0||
             s.Int("Alarmed")!=0||s.Num("Alarm")>0||s.Int("Waiting")!=0||s.Int("Stripping")!=0||
-            s.Int("Threatened")!=0||s.Int("SentHome")!=0||s.Int("TakingOutTrash")!=0||
+            s.Int("Threatened")!=0||s.Int("SentHome")!=0||s.Int("TakingOutTrash")!=0||s.Int("BakeSale")!=0||
             s.Int("Distracting")!=0||s.Int("Distracted")!=0||s.Int("ChangingShoes")!=0||
             s.Int("WitnessedMurder")!=0||s.Int("WitnessedCorpse")!=0||s.Int("ListeningToReport")!=0||
             s.Int("ReportingMurder")!=0||s.Int("Talking")!=0||s.Int("Fleeing")!=0||s.Int("Dying")!=0||

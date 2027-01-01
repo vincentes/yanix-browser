@@ -47,13 +47,22 @@ function attachKeys(source,owner,rig){
   return {
     rig,
     apply(state){
-      if(state.role)rig.seek(state.role,state.motion,true)
-      rig.root.rotation.y=state.angle
+      if(state.dropped){
+        if(root.parent!==rig.root.parent)rig.root.parent.add(root)
+        root.position.fromArray(state.dropped).sub(handle.position)
+        root.quaternion.identity()
+      }else{
+        if(root.parent!==rig.bones[hip])local(rig.bones[hip],model.chain[0],root)
+        if(!owner.finished){
+          if(state.role)rig.seek(state.role,state.motion,true)
+          rig.root.rotation.y=state.angle
+        }
+      }
       root.visible=state.visible
       panel.visible=state.panel
       bar.scale.x=state.bar
       handle.getWorldPosition(anchor)
-      return [anchor.x,anchor.y-.15,-anchor.z]
+      return [anchor.x,anchor.y+(state.dropped ? .22 : -.15),-anchor.z]
     },
     dispose(){root.removeFromParent();release(root)}
   }
@@ -61,7 +70,7 @@ function attachKeys(source,owner,rig){
 
 export function schoolPocket({call,get,signal,error,keys,view,launch,padlock}){
   const locks=new Set()
-  let source,loading,gear,leader,prompt,locked=true
+  let source,loading,gear,leader,prompt,locked=true,collecting=false
   function assets(){
     loading??=get('arcade/SchoolPocket',signal).then(r=>r.arrayBuffer()).then(packet).then(result=>{
       if(!signal.aborted)source=result
@@ -90,14 +99,14 @@ export function schoolPocket({call,get,signal,error,keys,view,launch,padlock}){
   function inspect(dt,allowed){
     const {actor,crowd,pos,camera,schoolView,blocked}=view()
     leader=crowd.people.find(p=>p.info.id===71)
-    if(!leader||leader.finished||!leader.rig?.root.visible||
-       Math.hypot(leader.x-pos.x,leader.y-pos.y,leader.z-pos.z)>15){
+    if(!leader?.rig||!leader.finished&&(!leader.rig.root.visible||
+       Math.hypot(leader.x-pos.x,leader.y-pos.y,leader.z-pos.z)>15)){
       if(prompt)schoolView.holdPrompt()
       prompt=false
       return
     }
-    if(!source){assets();return}
-    if(gear?.rig!==leader.rig){
+    if(!source){assets();if(!leader.finished)return}
+    if(source&&gear?.rig!==leader.rig){
       gear?.dispose()
       gear=attachKeys(source,leader,leader.rig)
       actor.extend(source,source.data.poses[0])
@@ -106,8 +115,11 @@ export function schoolPocket({call,get,signal,error,keys,view,launch,padlock}){
     const state=step(held?'Y':'',dt)
     if(!state)return
     sync(state)
-    const at=gear.apply(state)
-    prompt=allowed&&state.available&&!blocked(leader.x-pos.x,leader.z-pos.z,Math.hypot(leader.x-pos.x,leader.z-pos.z))
+    if(state.dropped&&held)collecting=true
+    if(!keys.has('KeyR'))collecting=false
+    const at=gear?.apply(state)??(state.dropped&&[state.dropped[0],state.dropped[1]+.22,state.dropped[2]])
+    const x=(state.dropped?.[0]??leader.x)-pos.x,z=(state.dropped?.[2]??leader.z)-pos.z
+    prompt=!!at&&allowed&&state.available&&!blocked(x,z,Math.hypot(x,z))
     schoolView.holdPrompt(prompt?{label:state.label,button:'Y',key:'R',held:state.held,at}:null,camera)
     if(state.active){
       actor.group.visible=true
@@ -128,5 +140,5 @@ export function schoolPocket({call,get,signal,error,keys,view,launch,padlock}){
     return state
   }
   signal.addEventListener('abort',()=>{gear?.dispose();locks.clear()},{once:true})
-  return {attach,inspect,tick,canHold:()=>prompt}
+  return {attach,inspect,tick,canHold:()=>prompt||collecting&&keys.has('KeyR')}
 }

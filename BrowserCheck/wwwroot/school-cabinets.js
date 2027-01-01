@@ -16,7 +16,7 @@ export function schoolCabinets({host,canvas,get,call,sheet,signal,notify,error,l
   const run=(command,held='',frames=1)=>call('SchoolCabinet',command,held,frames)
   const prompt=run('Locate')
   const panel=host.querySelector('dialog.sheet')
-  const original=new Set(),buttons=new Set()
+  const original=new Set(),buttons=new Set(),benchPresses=[]
   let gym,bout
   let loading,art,game,screen,mode,finished,previous,shown,origin,age=0,last=0,carry=0
   if(!document.querySelector('link[data-cabinets]')){
@@ -38,7 +38,7 @@ export function schoolCabinets({host,canvas,get,call,sheet,signal,notify,error,l
   function enter(name){
     keys.clear();clearGuide()
     mode=name;host.dataset.cabinet=name
-    buttons.clear();last=age=carry=0
+    buttons.clear();benchPresses.length=0;last=age=carry=0
     previous=shown=null
   }
   function leave(){
@@ -63,6 +63,11 @@ export function schoolCabinets({host,canvas,get,call,sheet,signal,notify,error,l
   window.addEventListener('keyup',event=>directions.delete(event.code),{signal})
   window.addEventListener('blur',()=>directions.clear(),{signal})
   function input(key,event){
+    // Preserve the order of fast taps when several land in a single frame.
+    if(mode==='Workbench'){
+      if(!event?.repeat)benchPresses.push(key)
+      return
+    }
     if((mode==='Cake'||mode==='Counselor')&&event?.code&&['Left','Right','Up','Down'].includes(key))
       directions.set(event.code,key)
     if(!event?.repeat)buttons.add(key)
@@ -244,7 +249,7 @@ export function schoolCabinets({host,canvas,get,call,sheet,signal,notify,error,l
       if(state.active)sheet.repaint?.()
       else{leave();back(state,true)}
     }else if(mode==='Workbench'){
-      const state=workbench.tick(pad(),frames/60)
+      const state=workbench.tick(benchPresses.shift()??'',frames/60)
       if(state.show)sheet.repaint?.()
       else{leave();back(state,true)}
     }else if(mode==='Pocket'||activities.active)pocketFrame(frames)
@@ -257,7 +262,7 @@ export function schoolCabinets({host,canvas,get,call,sheet,signal,notify,error,l
   return {
     wait,draw,spar,counselor,holdKey:pocket.canHold,holdAction:()=>activities.canHold()||radio.ready()||desk.ready()||workbench.ready()||rival.ready()||water.ready(),nearby,
     gameAction:dt=>desk.gameAction(dt)??workbench.gameAction(dt)??water.gameAction(),
-    carryingBundle:workbench.carrying,throwCamera:workbench.throwCamera,
+    carryingBundle:workbench.carrying,throwCamera:workbench.throwCamera,bundleButton:workbench.button,
     waterKey:code=>water.key(code)||radio.key(code)||workbench.key(code)||rival.key(code),
     attach(joints){
       pocket.attach(joints)

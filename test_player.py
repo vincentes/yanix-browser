@@ -193,8 +193,12 @@ def check(p, url):
     keys("e")
     ready("HomeScene")
     hud("8:00 PM")
-    travel("s","z > .96")
-    travel("a","x > 1.08")
+    # The bedroom capsule stops at the bed face (z=1.31) minus its
+    # .445 m radius. The sleep trigger is reachable from this side.
+    travel("s","z >= .84")
+    assert .84 <= float(canvas.get_attribute("data-position").split(",")[1]) <= .87
+    assert float(canvas.get_attribute("data-distance")) > 1.4
+    travel("a","x > 1.12")
     keys("e")
     room("Sleep")
     keys("e")

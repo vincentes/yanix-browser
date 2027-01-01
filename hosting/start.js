@@ -27,7 +27,7 @@ async function prepareStorage() {
 
 async function start() {
   if (!window.WebAssembly || !window.DecompressionStream) {
-    return failed('Please use a current desktop browser to play.')
+    return failed('Please update your browser to play.')
   }
   // Check before fetching the game or starting the .NET runtime.
   const gl = document.createElement('canvas').getContext('webgl2')

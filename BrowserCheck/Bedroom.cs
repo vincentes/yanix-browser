@@ -161,6 +161,11 @@ sealed partial class Player
         if(script!="HomeClockScript")throw new InvalidOperationException(scene);
         PrepareRoom();
         fuel=2500000;key="";delta=1f/30;horizontal=vertical=0;
+        if(input=="View"){
+            var destination=(Slot)room.ArrayOf("Destinations")[0]!;
+            var target=(Slot)room.ArrayOf("Targets")[0]!;
+            return JsonSerializer.Serialize(new{eye=Coords(destination.Child("position")),focus=Coords(target.Child("localPosition"))});
+        }
         if(input=="Sites"){
             return JsonSerializer.Serialize(roomSites.Select(pair=>new{
                 id=pair.Key,meta=pair.Value.descriptor,tag=RoomWindows[pair.Key].Tag,

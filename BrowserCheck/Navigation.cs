@@ -87,6 +87,37 @@ sealed class Navigation
         point.Y=level;
         return point;
     }
+    // The same bilinear support surface as ground.js. A falling item may
+    // be metres from the floor and must never snap up to a nearer ceiling.
+    public float? FloorBelow(Vector3 point){
+        float a=(point.X-x0)/pitch,b=(point.Z-z0)/pitch;
+        int x=(int)MathF.Floor(a+.5f),z=(int)MathF.Floor(b+.5f);
+        if(x<0||x>=width||z<0||z>=depth)return null;
+        int start=(z*width+x)*layers;
+        float Sample(int i,int j,float level){
+            if(i<0||i>=width||j<0||j>=depth)return level;
+            int index=(j*width+i)*layers;
+            float best=maxClimb+.04f,nearest=level;
+            for(int k=index;k<index+layers&&samples[k]!=ushort.MaxValue;k++){
+                float h=Height(k),d=MathF.Abs(h-level);
+                // Continue up a shallow overlapping riser, as in ground.js.
+                if(d<best||nearest<level-.001f&&h>level&&d<=pitch*.70710678f&&h-nearest<maxClimb+.04f){
+                    best=d;nearest=h;
+                }
+            }
+            return nearest;
+        }
+        int i=(int)MathF.Floor(a),j=(int)MathF.Floor(b);
+        float u=a-i,v=b-j;
+        for(int k=start+layers-1;k>=start;k--){
+            if(samples[k]==ushort.MaxValue)continue;
+            float h=Height(k);
+            float y=(1-v)*((1-u)*Sample(i,j,h)+u*Sample(i+1,j,h))+
+                    v*((1-u)*Sample(i,j+1,h)+u*Sample(i+1,j+1,h));
+            if(y<=point.Y+.0005f)return y;
+        }
+        return null;
+    }
     public int Nearest(Vector3 p,int radius=14,bool mainOnly=true){
         int x=Math.Clamp((int)MathF.Round((p.X-x0)/pitch),0,width-1);
         int z=Math.Clamp((int)MathF.Round((p.Z-z0)/pitch),0,depth-1);
@@ -114,36 +145,55 @@ sealed class Navigation
         int ca=a/layers,cb=b/layers;
         return Math.Abs(ca/width-cb/width)+Math.Abs(ca%width-cb%width);
     }
-    // Only smooth across cells with continuous ground and clearance.
-    bool Clear(int start,int end)
+    // Walk every cell crossed by a segment. Sampling rounded positions
+    // could pick just one side of a corner, while the actor's smaller
+    // steps entered the other side. Check both routes at a shared corner.
+    bool Clear(int start,int end,Vector3 a,Vector3 b,float tolerance)
     {
-        var a=Point(start);var b=Point(end);
-        int count=Math.Max(1,(int)MathF.Ceiling(Vector3.Distance(a,b)*2.5f/pitch));
-        int previous=start;
-        for(int k=1;k<=count;k++){
-            var v=Vector3.Lerp(a,b,k/(float)count);
-            var x=(int)MathF.Round((v.X-x0)/pitch);
-            var z=(int)MathF.Round((v.Z-z0)/pitch);
-            int cell=z*width+x;
-            if(cell==previous/layers)continue;
-            int dx=x-previous/layers%width,dz=z-previous/layers/width;
-            int next=previous;
-            if(dx!=0)next=links[next*4+(dx>0?0:2)];
-            if(next<0)return false;
-            if(dz!=0){
-                if(dx!=0&&links[previous*4+(dz>0?1:3)]<0)return false;
-                next=links[next*4+(dz>0?1:3)];
+        int x=start/layers%width,z=start/layers/width;
+        int goalX=end/layers%width,goalZ=end/layers/width;
+        int sx=Math.Sign(goalX-x),sz=Math.Sign(goalZ-z);
+        int east=sx>0?0:2,north=sz>0?1:3;
+        var delta=b-a;
+        float dx=sx==0?float.PositiveInfinity:pitch/MathF.Abs(delta.X);
+        float dz=sz==0?float.PositiveInfinity:pitch/MathF.Abs(delta.Z);
+        float tx=sx==0?float.PositiveInfinity:(x0+(x+sx*.5f)*pitch-a.X)/delta.X;
+        float tz=sz==0?float.PositiveInfinity:(z0+(z+sz*.5f)*pitch-a.Z)/delta.Z;
+        float corner=.001f/MathF.Max(pitch,MathF.Max(MathF.Abs(delta.X),MathF.Abs(delta.Z)));
+        int current=start;
+        while(x!=goalX||z!=goalZ){
+            float t=MathF.Min(tx,tz);
+            if(!float.IsFinite(t))return false;
+            bool stepX=tx<=t+corner,stepZ=tz<=t+corner;
+            int next=current;
+            if(stepX){
+                next=links[4*current+east];
+                if(next<0)return false;
+                x+=sx;
+                tx=x==goalX?float.PositiveInfinity:tx+dx;
             }
-            if(next<0||Math.Abs(Height(next)-v.Y)>.325f)return false;
-            previous=next;
+            if(stepZ){
+                next=links[4*next+north];
+                if(next<0)return false;
+                if(stepX){
+                    int other=links[4*current+north];
+                    if(other<0||links[4*other+east]!=next)return false;
+                }
+                z+=sz;
+                tz=z==goalZ?float.PositiveInfinity:tz+dz;
+            }
+            float crossingY=a.Y+t*delta.Y;
+            if(MathF.Abs(Height(current)-crossingY)>tolerance||MathF.Abs(Height(next)-crossingY)>tolerance)return false;
+            current=next;
         }
-        return previous==end;
+        return current==end;
     }
     // Local avoidance must stay on this floor and cannot round a blocked corner.
-    public bool CanWalk(Vector3 from,Vector3 to)
+    public bool CanWalk(Vector3 from,Vector3 to,bool exact=false)
     {
         int a=Nearest(from,0),b=Nearest(to,0);
-        return a>=0&&b>=0&&MathF.Abs(Height(a)-from.Y)<.35f&&MathF.Abs(Height(b)-to.Y)<.35f&&Clear(a,b);
+        return a>=0&&b>=0&&MathF.Abs(Height(a)-from.Y)<.35f&&MathF.Abs(Height(b)-to.Y)<.35f&&
+            Clear(a,b,exact?from:Point(a),exact?to:Point(b),.325f);
     }
     public List<Vector3> Route(Vector3 from,Vector3 to)
     {
@@ -173,14 +223,20 @@ sealed class Navigation
         for(int step=b;step!=a;step=via[step])path.Add(step);
         path.Add(a);
         path.Reverse();
-        if(Vector3.DistanceSquared(from,Point(a))>.4f)result.Add(Point(a));
         int mark=0;
         for(int k=2;k<path.Count;k++){
-            if(k-mark<48&&Clear(path[mark],path[k]))continue;
+            // Preserve the transition from the flat landing to the ramp.
+            // On the half-metre grid the stair rise per cell is ~.28 m.
+            if(k-mark<48&&Clear(path[mark],path[k],Point(path[mark]),Point(path[k]),.235f))continue;
             result.Add(Point(path[k-1]));
             mark=k-1;
         }
         result.Add(Point(b));
+        // Smoothing starts at a cell centre. An off-centre spawn or a
+        // student's adjusted pose can put the first leg across a corner.
+        var anchor=Point(a);
+        if(Vector3.DistanceSquared(from,anchor)>.4f||from!=anchor&&!CanWalk(from,result[0],exact:true))
+            result.Insert(0,anchor);
         return result;
     }
 }

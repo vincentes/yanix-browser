@@ -44,8 +44,9 @@ class Coordinates:
                 self.point(j)
 
 
-def door_data(level,controllers,coords):
+def door_data(level,controllers,coords,script_for,schema_for,era_objects):
     doors=[]
+    alternatives={}
     def parts(i):
         t=level.objects[i].read()
         ids=[t.m_GameObject.path_id]
@@ -55,30 +56,73 @@ def door_data(level,controllers,coords):
     def root_for(fields):
         go=level.objects[path_id(fields["m_GameObject"])].read()
         return go.m_Component[0].component.path_id
-    def active(i):
+    def activation(i):
+        enabled=True
+        era=0
         while i:
             t=level.objects[i].read()
-            if not level.objects[t.m_GameObject.path_id].read().m_IsActive:
-                return False
+            obj=t.m_GameObject.path_id
+            active=level.objects[obj].read().m_IsActive
+            if obj in era_objects:era=era_objects[obj]
+            elif not active:return False,0
+            enabled=enabled and active
             i=t.m_Father.path_id
-        return True
+        return enabled,era
+    def opener(root,key):
+        # DoorOpenerScript.Start reshapes the student trigger. Use the actual
+        # child transform, including the parent's orientation and scale.
+        for child in coords.children[root]:
+            t=level.objects[child].read()
+            obj=level.objects[t.m_GameObject.path_id].read()
+            if not obj.m_IsActive:continue
+            parts=[level.objects[r.component.path_id] for r in obj.m_Component]
+            for part in parts:
+                if part.type.name!="MonoBehaviour":continue
+                script=script_for(part)
+                if not script or script.m_ClassName!="DoorOpenerScript":continue
+                state=part.read_typetree(nodes=schema_for(script))
+                if not state["m_Enabled"] or path_id(state["Door"])!=key:continue
+                collider=next(p.read() for p in parts if p.type.name=="BoxCollider")
+                if not collider.m_Enabled or not collider.m_IsTrigger:continue
+                local=matrix(t)
+                x,y,z=xyz(collider.m_Size)
+                if y>=.5:
+                    local[1,3]=.15
+                    y,z=.3,y
+                box=np.diag([x,y,z,1.])
+                box[:3,3]=xyz(collider.m_Center)
+                return flat(coords.transform(root)@local@box)
+        return None
     for key,entry in controllers.items():
         f=entry["fields"]
         if entry["type"]!="DoorScript" or f["DisableSelf"]:continue
         root=root_for(f)
-        if not active(root):continue
+        enabled,era=activation(root)
+        if not enabled and era not in (1,2):continue
         coords.point(root)
         panels=[]
-        for ref in f["Doors"]:
+        for index,ref in enumerate(f["Doors"]):
             i=path_id(ref)
             if not i:continue
             coords.point(i)
             t=level.objects[i].read()
             parent=coords.transform(t.m_Father.path_id)
-            panels.append(dict(ids=parts(i),pivot=flat(coords.transform(i)),parent=flat(parent),position=xyz(t.m_LocalPosition)))
+            travel=abs(f["Swing"] if f["Swinging"] else f["OpenPositions"][index]-f["ClosedPositions"][index])
+            panels.append(dict(ids=parts(i),pivot=flat(coords.transform(i)),parent=flat(parent),position=xyz(t.m_LocalPosition),travel=travel))
         if not panels:continue
-        doors.append(dict(key=int(key),root=root,at=coords.points[root][:4],panels=panels,name=f["RoomName"],
-                          locked=bool(f["Locked"]),opened=bool(f["Open"]),swing=bool(f["Swinging"])))
+        at=coords.points[root][:4]
+        if not enabled:
+            # StudentManager switches entire club-room hierarchies. Pair
+            # colocated doorways without renumbering saved panel state.
+            alternatives[tuple(at[:3])]=dict(era=era,panels=panels,name=f["RoomName"],
+                opener=opener(root,int(key)),inactive=not f["m_Enabled"])
+            continue
+        doors.append(dict(key=int(key),root=root,at=at,panels=panels,name=f["RoomName"],
+                          opener=opener(root,int(key)),locked=bool(f["Locked"]),opened=bool(f["Open"]),swing=bool(f["Swinging"])))
+    for door in doors:
+        other=alternatives.get(tuple(door["at"][:3]))
+        if other and len(other["panels"])==len(door["panels"]):
+            door["alternative"]=other
     return doors
 
 
@@ -108,6 +152,27 @@ def athletics(root,files,source,proto):
         wanted.remove(name)
         if not wanted:break
     return motions
+
+
+def weapon_case(level,script,grid,script_for,schema_for):
+    """Keep the key and hinged panel separate when streaming the office."""
+    coords=Coordinates(level)
+    def fields(obj):
+        return obj.read_typetree(nodes=schema_for(script_for(obj)),check_read=True)
+    source=fields(script)
+    def prompt(name):
+        p=fields(level.objects[path_id(source[name])])
+        obj=level.objects[path_id(p["m_GameObject"])]
+        tid=obj.read().m_Component[0].component.path_id
+        coords.point(tid)
+        return dict(id=obj.path_id,at=coords.points[tid][:3],distance=p["MinimumDistance"],
+                    labels=p["Text"],offset=p["OffsetY"],hidden=p["HideButton"])
+    key=prompt("KeyPrompt")
+    tid=path_id(source["Door"])
+    door=level.objects[tid].read().m_GameObject.path_id
+    grid["weaponCase"]=dict(key=key,latch=prompt("CasePrompt"),door=door,
+                            pivot=flat(coords.transform(tid)),rotation=source["Rotation"])
+    grid.setdefault("eventObjects",[]).extend([key["id"],door])
 
 
 def bindings(root,level,controllers,script_for,schema_for):
@@ -222,6 +287,8 @@ def bindings(root,level,controllers,script_for,schema_for):
     from school_snacks import catalog
     vending=catalog(root,level,controllers,coords,files,script_for,schema_for)
     event_data["deskLabels"]=desk_labels(level,manager,coords,script_for,schema_for)
+    from school_notes import marker,offer_tracks
+    event_data["notes"]=marker(level,controllers,manager,script_for,schema_for)
     templates=[]
     for label in ("StudentChan","StudentKun"):
         ref=manager[label]
@@ -245,6 +312,7 @@ def bindings(root,level,controllers,script_for,schema_for):
         proto["blood"]=prototype(root,files,source,proto,script_for,schema_for)
         if not templates:
             proto["blood"]["prints"]=footprints(level,controllers,source,script_for,schema_for)
+            proto["helpAnimations"]=offer_tracks(root,level,controllers,files)
         proto["athletics"]=athletics(root,files,source,proto)
         proto["lunchItems"]=lunch_items(source,proto,script_for,schema_for)
         gestures=event_data["gestures"]+[proto["StudentScript"][field] for field in ("EatChipsAnim","DrinkFountainAnim","Nod2Anim","GossipAnim")]
@@ -301,7 +369,7 @@ def bindings(root,level,controllers,script_for,schema_for):
         tid=go.m_Component[0].component.path_id
         coords.point(tid)
         anchors[entry["type"]]=tid
-    doors=door_data(level,controllers,coords)
+    doors=door_data(level,controllers,coords,script_for,schema_for,era_objects)
     player=next(v["fields"] for v in controllers.values() if v["type"]=="YandereScript")
     def prop_parts(i):
         t=level.objects[i].read()

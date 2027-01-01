@@ -59,15 +59,22 @@ sealed partial class Player
         });
     }
 
-    // The camera view supplies the nearest unobstructed, forward-facing head.
-    // Only the game's face collider is exposed to the shutter's photo ray.
+    // The nearest authored volume is Face for a positive ID and NotFace
+    // for a negative one. The latter occludes other students behind it.
     int PhotoRay(Slot hit,int mask){
         hit["collider"]=null;
-        if(mask!=65537||photoSubject<=0||photoSubject>97||manager.ArrayOf("Students")[photoSubject] is not Slot person)return 0;
-        var face=hit.Child("collider").Child("gameObject");
-        face["name"]="Face";
+        if(mask!=65537||photoSubject==0||photoSubject is <-97 or >97)return 0;
+        if(manager.ArrayOf("Students")[Math.Abs(photoSubject)] is not Slot person)return 0;
+        var collider=hit.Child("collider");
+        var face=collider.Child("gameObject");
+        face["name"]=photoSubject<0?"NotFace":"Face";
         face["tag"]="Untagged";
-        face.Child("transform").Child("root")["gameObject"]=person.Child("gameObject");
+        // Both hit.collider.transform and hit.collider.gameObject.transform
+        // must reach the same student through Transform.root.
+        var transform=face.Child("transform");
+        collider["transform"]=transform;
+        transform["gameObject"]=face;
+        transform["parent"]=person.Child("transform");
         person.Child("gameObject")["StudentScript"]=person;
         return 1;
     }
@@ -114,8 +121,8 @@ sealed partial class Player
                     root["Aiming"]=0;visor["Show"]=visor.Child("Panel")["enabled"]=0;
                     break;
                 case "Snap":
-                    photoSubject=subject;
-                    shutter["TargetStudent"]=subject;
+                    photoSubject=subject is >=-97 and <=97?subject:0;
+                    shutter["TargetStudent"]=Math.Max(photoSubject,0);
                     Run("ShutterScript","Snap",shutter);
                     break;
                 case "Review":
@@ -141,7 +148,7 @@ sealed partial class Player
         if(photoSlot>0)Run("PhotoGalleryScript","SavePhotosTaken",gallery);
         return JsonSerializer.Serialize(new{
             available=true,recognized,club=clubCamera,augmented=root.Int("AR")!=0,selfie=root.Int("Selfie")!=0,guide=root.Child("SelfieGuide").Int("active")!=0,
-            subject=photoSubject,snapping=shutter.Int("Snapping")!=0,frame=shutter.Int("Frame"),
+            subject=Math.Max(photoSubject,0),snapping=shutter.Int("Snapping")!=0,frame=shutter.Int("Frame"),
             review=shutter.Child("PhotoIcons").Int("active")!=0,full=shutter.Int("DisplayError")!=0,
             caption=shutter.Child("PhotoDescLabel").Read("text"),page=phone.Int("Show")!=0?PhonePage():"",
             slot=photoSlot,flags=photoSlot>0?PhotoFields.Select(field=>I(gallery.ArrayOf(field)[photoSlot])):null,

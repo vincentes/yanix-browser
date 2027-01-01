@@ -108,6 +108,8 @@ const composite=depthShader+`
   uniform vec2 vision;
   uniform bool friday;
   uniform vec4 optics;  // focus, CoC coefficient, vignette, bloom
+  uniform vec2 campusLens; // maximum CoC in source pixels, vignette smoothness
+  uniform vec4 campusTint; // tint, edge intensity
   uniform vec4 grade;   // exposure, saturation, contrast, school atmosphere
   uniform float videoTint;
   uniform bool lagoon;
@@ -122,7 +124,9 @@ const composite=depthShader+`
     if(lensOptions.x>0.){
       // The spectral effect is radial and zero at the optical centre.
       vec2 p=v*2.-1.;
-      vec2 shift=p*dot(p,p)*lensOptions.x*.25;
+      // Sample each band at the centre of its third in the default
+      // three-colour ChromaticAberrationComponent spectrum.
+      vec2 shift=p*dot(p,p)*lensOptions.x/6.;
       rgb.r=texture2D(image,v+shift).r;
       rgb.b=texture2D(image,v-shift).b;
     }
@@ -146,8 +150,13 @@ const composite=depthShader+`
         rgb/=weight;
       }
     }
-    float radius=min(5.,max(0.,abs(1.-optics.x/z)*optics.y-.45));
-    if(radius>.25){
+    // The school camera builds its bokeh at half resolution. Small disks
+    // below the footprint of that filter leave the full-size image intact.
+    float disk=abs(1.-optics.x/z)*optics.y;
+    float radius=campusLens.x>0.?min(campusLens.x,disk)*.5:min(5.,max(0.,disk-.45));
+    float amount=campusLens.x>0.?smoothstep(1.5,3.,radius):1.;
+    if(radius>.25&&amount>0.){
+      vec3 sharp=rgb;
       vec2 offset=vec2(.96593,.25882);
       mat2 rotate=mat2(-.73737,.67549,-.67549,-.73737);
       float weight=1.;
@@ -159,7 +168,7 @@ const composite=depthShader+`
         weight+=w;
         offset=rotate*offset;
       }
-      rgb/=weight;
+      rgb=mix(sharp,rgb/weight,amount);
     }
     if(ao.x>0.&&z<26.){
       vec2 sampleAO=texture2D(shade,v).rg;
@@ -200,7 +209,12 @@ const composite=depthShader+`
       vec3 adjusted=blueLagoon(c);
       rgb=sRGBTransferEOTF(vec4(clamp(mix(c,adjusted,vision.x),0.,1.),1.)).rgb;
     }
-    if(optics.z>0.)rgb*=1.-mix(optics.z,max(optics.z,.5),vision.x)*edge*edge;
+    if(campusTint.w>0.){
+      vec2 offset=(v-.5)*campusTint.w;
+      float lightness=pow(max(0.,1.-dot(offset,offset)),campusLens.y);
+      float cover=1.-lightness;
+      rgb*=mix(vec3(1.),campusTint.rgb,cover*cover);
+    }else if(optics.z>0.)rgb*=1.-mix(optics.z,max(optics.z,.5),vision.x)*edge*edge;
     if(vision.y>0.){
       vec4 color=texture2D(visionBlur,v);
       float outside=1.-texture2D(visionMask,v).a;
@@ -224,13 +238,14 @@ const composite=depthShader+`
 function material(fragmentShader,uniforms){
   return new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,depthTest:false,depthWrite:false})
 }
-export function worldOptics(renderer,world,camera,prefs,profile,{school,home,town,night}){
+export function worldOptics(renderer,world,camera,prefs,profile,{school,home,town,night,handheld}){
+  const sampleCount=()=>handheld||prefs.DisablePostAliasing?0:Math.min(4,renderer.capabilities.maxSamples)
   const size=new T.Vector2()
   const hdr=renderer.extensions.has('EXT_color_buffer_float')
   const type=hdr?T.HalfFloatType:T.UnsignedByteType
   const picture=new T.WebGLRenderTarget(1,1,{
     type,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),
-    samples:prefs.DisablePostAliasing?0:Math.min(4,renderer.capabilities.maxSamples),
+    samples:sampleCount(),
   })
   const blur=Array.from({length:4},()=>new T.WebGLRenderTarget(1,1,{type,depthBuffer:false}))
   const filterPass=material(filter,{image:{value:null},stepUV:{value:new T.Vector2()},limit:{value:new T.Vector3()}})
@@ -242,6 +257,7 @@ export function worldOptics(renderer,world,camera,prefs,profile,{school,home,tow
     videoTint:{value:-1},lagoon:{value:false},lensOptions:{value:new T.Vector4()},previousClip:{value:new T.Matrix4()},
     vision:{value:new T.Vector2()},visionMask:{value:null},visionBlur:{value:null},
     pixel:{value:new T.Vector2()},cameraClip:{value:new T.Vector2()},fovScale:{value:new T.Vector2()},
+    campusLens:{value:new T.Vector2()},campusTint:{value:new T.Vector4()},
     optics:{value:new T.Vector4()},grade:{value:new T.Vector4()},ao:{value:new T.Vector2()}
   }
   const combine=material(composite,uniforms)
@@ -291,7 +307,7 @@ export function worldOptics(renderer,world,camera,prefs,profile,{school,home,tow
     renderer.getDrawingBufferSize(size)
     if(!size.x||!size.y)return
     const width=size.x,height=size.y
-    const samples=prefs.DisablePostAliasing?0:Math.min(4,renderer.capabilities.maxSamples)
+    const samples=sampleCount()
     if(picture.samples!==samples){picture.dispose();picture.samples=samples}
     picture.setSize(width,height)
     const saved=renderer.getRenderTarget()
@@ -309,6 +325,8 @@ export function worldOptics(renderer,world,camera,prefs,profile,{school,home,tow
       renderer.info.autoReset=false
       const intensity=prefs.DisableBloom||!bloom?0:bloom.intensity
       if(intensity){
+        // ClockScript reduces the knee below 50% atmosphere.
+        const knee=school&&!friday&&mood<.5?.5:bloom.softKnee
         mesh.material=filterPass
         const u=filterPass.uniforms
         // Two downsampled Gaussian levels give both the tight highlight
@@ -320,7 +338,7 @@ export function worldOptics(renderer,world,camera,prefs,profile,{school,home,tow
           u.image.value=k?blur[k-1].texture:picture.texture
           const radius=bloom.radius*.24
           u.stepUV.value.set(k%2?0:radius/out.width,k%2?radius/out.height:0)
-          u.limit.value.set(k?0:bloom.threshold,Math.max(.001,bloom.threshold*bloom.softKnee),0)
+          u.limit.value.set(k?0:bloom.threshold,Math.max(.001,bloom.threshold*knee),0)
           renderer.setRenderTarget(out)
           renderer.render(layer,screen)
         }
@@ -358,17 +376,28 @@ export function worldOptics(renderer,world,camera,prefs,profile,{school,home,tow
       const field=!friday&&lens&&(home||prefs.DepthOfField)
       let coc=0
       if(field){
-        // StreetManagerScript fixes focus at 2 m and scales the installed
-        // f/5.6 aperture by the rendering width.
+        // StreetManagerScript and CameraEffectsScript both scale aperture
+        // by the render width. ZoomScript supplies the school's focus.
         if(town)focus=lens.focusDistance
-        const f=lens.focalLength*.001
-        const aperture=town?lens.aperture*width/1280:lens.aperture
+        const f=lens.useCameraFov ? .012/Math.tan(camera.fov*Math.PI/360) : lens.focalLength*.001
+        const aperture=town||school?lens.aperture*width/1280:lens.aperture
         const m=Math.max(.1,focus-f)
         coc=height*(f*f)/(2*.024*aperture*m)
         if(home)coc*=.43
       }
       const edge=prefs.DisableVignette?0:friday?1:(vignette?.intensity??0)*(home&&night?.95:.48)
       u.optics.value.set(focus,coc,edge,intensity)
+      // DepthOfFieldComponent derives the maximum disk from kernel size.
+      u.campusLens.value.set(live&&field?Math.min(.05*height,6+4*lens.kernelSize):0,
+        (vignette?.smoothness??.2)*5)
+      if(live&&edge&&vignette.color){
+        // CameraEffectsScript.UpdateVignette scales the pink colour with
+        // sanity. Vision fades that colour to black without tinting the HUD.
+        const clarity=T.MathUtils.clamp((camera.userData.sanity??100)*.01,0,1)
+        const color=vignette.color,tint=Math.min(clarity,1-(vision?.fade??0))
+        const strength=vignette.intensity-.25*(1-clarity)
+        u.campusTint.value.set(color.r*tint,color.g*tint,color.b*tint,strength*3)
+      }else u.campusTint.value.set(0,0,0,0)
       const video=friday?null:camera.userData.video?.frame(width,height)
       u.videoTint.value=video?.tint??-1
       u.lagoon.value=video?.lagoon??false

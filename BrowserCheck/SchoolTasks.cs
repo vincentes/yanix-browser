@@ -40,6 +40,7 @@ sealed partial class Player
             var point=meta.GetProperty("at");
             long tid=meta.GetProperty("tid").GetInt64();
             var transform=Node(0,tid);
+            s["enabled"]=s.Int("m_Enabled");
             s["transform"]=transform;
             s["gameObject"]=s.Read("m_GameObject");
             transform["position"]=Vec(point[0].GetSingle(),point[1].GetSingle(),point[2].GetSingle());
@@ -60,6 +61,9 @@ sealed partial class Player
         }
     }
     int WorkButton(Prop p){
+        // The 1989 tutorial disables the cloth and machine scripts in
+        // Start. An inventory request alone cannot reactivate either one.
+        if(p.Script.Int("enabled")==0)return -1;
         bool Needed(int type)=>I(inventory.ArrayOf("ItemsRequested")[type])>I(inventory.ArrayOf("ItemsCollected")[type]);
         return p.Type switch{
             "ClothScript" when p.Script.Int("PinkSockTask")!=0&&inventory.Int("PinkCloth")==0&&inventory.Int("PinkSocks")==0=>1,

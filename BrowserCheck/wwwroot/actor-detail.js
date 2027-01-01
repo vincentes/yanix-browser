@@ -1,9 +1,9 @@
 // Keep the roster's base mips for immediate display. An atlas can be shared by
 // several characters and by different UV transforms for eyes, face and hair.
-const limit=6,parallel=2
-
 export function actorDetails(source,get,signal){
   if(!source.data.details||!get||signal?.aborted)return
+  const handheld=matchMedia('(pointer: coarse)').matches
+  const limit=handheld?2:6,parallel=handheld?1:2
   // Some hair atlases double as full-size clothing/accessory maps.
   const registry=Object.fromEntries(Object.entries(source.data.details).filter(([i])=>{
     const base=source.images[i]

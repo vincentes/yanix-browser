@@ -1,4 +1,5 @@
 import {installController} from './controller.js'
+import {installTouch} from './touch.js'
 import {installSound,menuSound,soundGraph,voiceOptions} from './sound.js'
 import {installDialogue,scheduleDialogue,localVoices} from './dialogue.js'
 import {closePanel,presentPanel,preloadPanels,loadingPanel} from './ngui.js'
@@ -656,6 +657,7 @@ function renderScene() {
 export async function launch(token) {
   installSound(get)
   installController()
+  installTouch()
   resource = get
   installDialogue(get,()=>call('Dialogue'),soundGraph,async fill=>{
     const response=await fetch('/runtime/spoken',{
@@ -754,7 +756,7 @@ export async function launch(token) {
     }
     toggle.onclick=()=>menu(tools.hidden)
     document.addEventListener('click',e=>{
-      if(toggle.contains(e.target)||e.target.closest?.('#mixer,#volume,#sound,#minimap'))return
+      if(toggle.contains(e.target)||e.target.closest?.('#mixer,#volume,#sound,#minimap,#touchToggle'))return
       menu(false)
     })
   }

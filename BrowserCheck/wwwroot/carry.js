@@ -3,6 +3,8 @@ import {effect} from './sound.js'
 import * as T from './vendor/three.module.min.js'
 import {action,element} from './menus.js'
 import {equipment,propMesh} from './equipment.js'
+import {dropRanges,pickupReach} from './school-item-physics.js'
+import {weaponCase} from './school-weapon-case.js'
 import {storageArt} from './school-storage.js'
 import {vendingArt} from './school-snacks.js'
 import {wearArt} from './school-wear.js'
@@ -17,11 +19,12 @@ function inventory(snapshot){
     weight:snapshot.weight??{active:false,held:false,lifting:false}}
 }
 
-export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,clearGuide,bar,keys,signal,witnesses,hour}){
+export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,clearGuide,bar,keys,signal,witnesses,hour,geometry}){
   let bag=inventory(call('Carry','List',0)),actor
   let work,elapsed=0
   const models=new Map()
   let terrain,storage,stored,vending,gear,gloves,mask,box,gloveHold,weight,sign
+  let display,legacyLid
   let panels=0,heldSlot=0
   const padEdges=new Set()
   function panelState(value,repaint=false){
@@ -30,12 +33,16 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
     panels=mask
   }
   function tickMenu(dt,allowInput){
+    display?.tick(dt)
     storage?.tick(dt)
     vending?.tick(dt)
     gear?.tick(dt)
     weight?.tick(dt)
     sign?.tick(dt)
-    for(const model of models.values())model.advance(dt)
+    for(const model of models.values()){
+      const impact=model.advance(dt)
+      if(impact)effect('drop',impact)
+    }
     const pad=connectedPad()
     if(pad){
       // Digital left, right, up, down and A, B, X, Y are the prompt order.
@@ -62,7 +69,7 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
     const right=allowInput&&bag.slots[2]&&(keys.has('Digit3')||pad?.buttons[15]?.pressed)
     const slot=left&&(!right||heldSlot!==2)?1:right?2:0
     if(slot||heldSlot){
-      const next=call('WeaponHold',slot,dt)
+      const next=input('Hold',slot,dt)
       if(next)apply(next,'Drop',slot)
       heldSlot=slot
     }
@@ -71,6 +78,11 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
   const hotkey=action(bar,'Find an item',()=>open(1))
   function bind(root,joints){
     terrain=root
+    const scene=geometry?.()
+    const cabinet=settings.grid?.weaponCase
+    if(cabinet&&bag.weaponCase)display=weaponCase(cabinet,joints,scene,bag.weaponCase)
+    // Older local manifests have a panel but no key or latch controller.
+    else legacyLid=scene?.boxes.find(b=>b.name==='KatanaCaseDoor')
     for(const item of [...bag.storage,...bag.wear,bag.weight,bag.sign]){
       if(!settings.props[item.id])continue
       const hide={attach(mesh){mesh.visible=false}}
@@ -78,7 +90,7 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
     }
     for(const item of bag.props){
       const meta=settings.props[item.id]
-      if(meta)models.set(item.id,propMesh(meta,item,joints,root))
+      if(meta)models.set(item.id,propMesh(meta,item,joints,root,scene?.boxes))
     }
   }
   let ground=[],returning=[],cast
@@ -91,7 +103,7 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
       if(rig)hand=rig.bones[student.proto.bones.findIndex(b=>b[1].endsWith('/RightHand'))]
     }
     const model=models.get(item.id)
-    model?.update(item,hand,pose)
+    model?.update(item,hand,pose,geometry?.())
     if(stored?.has(item.id))storage.conceal(stored.get(item.id),model?.group)
   }
   function occupants(){
@@ -105,13 +117,8 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
       for(const state of tools){
         const item=bag.props.find(q=>q.id===state.id)
         if(!item)continue
-        const holder=item.holder
         Object.assign(item,state)
         syncTool(item)
-        if(holder&&!item.holder&&item.active){
-          const impact=models.get(item.id)?.impact
-          if(impact)effect('drop',impact)
-        }
       }
       occupants()
     }else{
@@ -121,6 +128,7 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
   }
   function sync(){
     canvas.dataset.held=bag.slots[bag.equipped]??bag.purchases.find(row=>row.carried)?.name??bag.wear.find(row=>row.held)?.name??(bag.weight.held?bag.weight.name:bag.sign.held?bag.sign.name:'')
+    display?.sync(bag.weaponCase)
     vending?.sync(bag.purchases)
     gear?.sync(bag)
     weight?.sync(bag.weight)
@@ -140,10 +148,19 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
     occupants()
     for(const item of bag.props)syncTool(item)
   }
+  function input(cmd,id,value=0){
+    const scene=geometry?.()
+    if(scene&&actor&&bag.props[0]?.distance!=null){
+      return call('CarryInput',cmd,id,value,dropRanges(scene,actor.root))
+    }
+    if(cmd==='Hold')return call('WeaponHold',id,value)
+    if(cmd==='Store')return call('SchoolStorage',id,value)
+    return call('Carry',cmd,id)
+  }
   function change(cmd,id=0){
     if(bag.sign.held&&cmd==='Menu')apply(call('PoolSignMenu',id,sign?.point()??[],mask?witnesses():[]),cmd)
     else if(mask&&cmd==='Menu')apply(call('WearableAction',0,id,witnesses()),cmd)
-    else apply(call('Carry',cmd,id),cmd)
+    else apply(input(cmd,id),cmd)
   }
   function wear(item,index){
     clearGuide()
@@ -163,8 +180,6 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
     if(cmd==='Slot'&&!bag.message)notify(bag.slots[bag.equipped]||'Empty hands',1100)
     if(bag.message&&!bag.notified)notify(bag.message,1600)
     sync()
-    const impact=old&&models.get(old.id)?.impact
-    if(impact)effect('drop',impact)
   }
   function facility(p){
     if(p.type==='YandereShowerScript'&&bag.stained)return [p.name,0]
@@ -213,7 +228,7 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
   }
   function stow(index,id=0){
     clearGuide()
-    apply(call('SchoolStorage',id,index),'Store')
+    apply(input('Store',id,index),'Store')
   }
   function weightEvent(state){
     if(weight?.event(state))change('List')
@@ -224,12 +239,23 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
   }
   function nearest(pos,look){
     let best,score=2.8
+    const scene=geometry?.()
+    const options=display?.nearby(pos,scene)
+    if(options){
+      const [first,...alternates]=options.map(({id,button,at,label})=>({
+        ...prompt(button),at,label,caption:label,action(){
+          clearGuide()
+          change('Case',id)
+          if(id===0&&!bag.weaponCase.steal)effect('pickup',{name:label})
+          if(id!==0&&bag.weaponCase.open)effect('open',{at})
+        }
+      }))
+      return {...first,alternates}
+    }
     for(const item of bag.props){
-      if(!item.active)continue
-      const [x,y,z]=item.at,dx=x-pos.x,dz=z-pos.z
-      if(y-pos.y>2.14||pos.y-y>.85)continue
+      if(!item.active||models.get(item.id)?.falling||!pickupReach(scene,pos,item,settings.props[item.id]?.ids,legacyLid))continue
+      const [x,,z]=item.at,dx=x-pos.x,dz=z-pos.z
       const dist=Math.hypot(dx,dz)
-      if(dist>1.7)continue
       const aim=(Math.sin(look)*dx+Math.cos(look)*dz)/(dist||1)
       const d=dist+.46*(1-aim)
       if(d<score){score=d;best=item}
@@ -350,7 +376,9 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
       }
     }else{
       const grid=element(panel,'div','propFinder')
+      const key=bag.weaponCase?.steal&&settings.grid?.weaponCase?.key
       const items=(page===1?[...[...bag.props,bag.weight,bag.sign].filter(p=>p.active),
+        ...(key?[{...key,name:key.labels[0].trim()}]:[]),
         ...[...bag.storage,...bag.wear].filter(p=>p.active&&!p.worn&&!p.carrying&&p.buttons.some(Boolean))]:[...bag.work,...bag.facilities]).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))
       for(const item of items){
         const row=action(grid,'',()=>{

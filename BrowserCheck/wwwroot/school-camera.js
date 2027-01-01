@@ -1,32 +1,15 @@
 import {effect} from './sound.js'
 // ShutterScript owns the shutter animation, classification, slot allocation
 // and review. Use the visible student's face to answer its physics query.
-import * as T from './vendor/three.module.min.js'
+import {photoRay} from './school-photo-ray.js'
 import {cameraArcade} from './school-augmented.js'
 import {schoolPhone} from './school-phone.js'
 import {photograph} from './photos.js'
 import {action,element} from './menus.js'
 
-function face(camera,crowd,pos,blocked){
-  const point=new T.Vector3()
-  let score=Infinity,subject=0
-  for(const p of crowd.people){
-    if(!p.rig?.root.visible||p.finished)continue
-    const x=pos.x-p.x,z=pos.z-p.z,d=Math.hypot(x,z)
-    if(d<.7||d>13||Math.abs(p.y-pos.y)>1.15)continue
-    if((Math.sin(p.angle)*x+Math.cos(p.angle)*z)/d<.32)continue
-    point.set(p.x,p.y+(p.info.male?1.59:1.5),-p.z).project(camera)
-    if(Math.abs(point.z)>=1)continue
-    const radius=Math.hypot(point.x*camera.aspect,point.y)
-    if(radius>Math.min(.35,.092+.22/d)||radius+.005*d>=score||blocked(-x,-z,d))continue
-    score=radius+.005*d
-    subject=p.info.id
-  }
-  return subject
-}
-
-export function schoolCamera({call,camera,canvas,get,level,signal,classic,photos,notify,view,sheet,transition,error,prepare,refreshSettings}){
+export function schoolCamera({call,camera,geometry,canvas,get,level,signal,classic,photos,notify,view,sheet,transition,error,prepare,refreshSettings}){
   let state,shot,frame,busy=false,pose=0
+  const subject=photoRay(camera,geometry)
   const overlay=cameraArcade({get,call,level,camera,canvas,error,signal})
   const step=(input,id=0)=>call('SchoolCamera',input,id)
   function aim(){
@@ -96,11 +79,11 @@ export function schoolCamera({call,camera,canvas,get,level,signal,classic,photos
   }
   function snap(){
     if(!state||sheet.open)return
-    const {crowd,pos,blocked,render}=prepare(true)
+    const {crowd,render}=prepare(true)
     render()
     shot=photograph(canvas)
     effect('shutter')
-    state=step('Snap',state.selfie?0:face(camera,crowd,pos,blocked))
+    state=step('Snap',state.selfie?0:subject(crowd))
     review()
   }
   function key(code){
@@ -118,5 +101,5 @@ export function schoolCamera({call,camera,canvas,get,level,signal,classic,photos
     }else if(code.startsWith('Arrow'))return false
     return true
   }
-  return {open,close,snap,key,subject:(crowd,pos,blocked)=>face(camera,crowd,pos,blocked),draw:overlay.draw,get active(){return !!state},get selfie(){return state?.selfie},get pose(){return 'f02_selfie_0'+pose},get zoom(){return state?.club&&!classic}}
+  return {open,close,snap,key,subject:crowd=>Math.max(0,subject(crowd)),draw:overlay.draw,get active(){return !!state},get selfie(){return state?.selfie},get pose(){return 'f02_selfie_0'+pose},get zoom(){return state?.club&&!classic}}
 }

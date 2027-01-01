@@ -9,6 +9,7 @@ from asset_io import asset_file
 
 # Roots under the UI camera's main, subtitle, social and timeless panels.
 ROOTS={
+    154163:'Note',
     209414:'Vision',118353:'VisionTag',
     151785:'Counselor',166479:'Counselor',188225:'Counselor',130866:'Counselor',
     109593:'Hud',134158:'Workbench',121341:'RivalBag',142579:'Trail',

@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js'
 import {packet,release} from './packet.js'
 import {aim,model,place} from './school-props.js'
 import {particleSystems} from './arcade-particles.js'
+import {releasePoint,traceThrow} from './school-item-physics.js'
 
 function benchArt({source,actor,renderer,level,signal}){
   const {data}=source
@@ -93,26 +94,17 @@ function benchArt({source,actor,renderer,level,signal}){
     trail.visible=!!impact?.aim
     if(trail.visible){
       const angle=view.look??view.actor.root.rotation.y
-      const [x,y,z]=hand()
       const dx=Math.sin(angle),dz=Math.cos(angle)
-      let px=x,py=y,pz=z,v=0
+      const start=releasePoint(view,hand(),impact.radius)
+      const velocity=[dx*impact.speed,0,dz*impact.speed]
       const w=data.width*.5
-      for(let n=0;n<=100;n++){
-        let end=py<=view.pos.y
-        if(n){
-          v-=9.81*impact.gravity*.02
-          const length=Math.hypot(impact.speed,v)
-          const limit=length*.02
-          const d=view.sweep?.({x:px,y:py,z:pz},angle+Math.PI,-Math.atan2(v,impact.speed),limit)??limit
-          end=d<limit
-          px+=dx*impact.speed*d/length;pz+=dz*impact.speed*d/length
-          py+=v*d/length
-          if(py<view.pos.y){py=view.pos.y;end=true}
-        }
-        vertices.setXYZ(2*n,px+w*dz,py,pz-w*dx)
-        vertices.setXYZ(2*n+1,px-w*dz,py,pz+w*dx)
-        if(end||n===100){geometry.setDrawRange(0,n*6);break}
-      }
+      let count
+      traceThrow(view,start,velocity,impact.gravity,impact.radius,100,(n,x,y,z)=>{
+        vertices.setXYZ(2*n,x+w*dz,y,z-w*dx)
+        vertices.setXYZ(2*n+1,x-w*dz,y,z+w*dx)
+        count=n
+      })
+      geometry.setDrawRange(0,count*6)
       vertices.needsUpdate=true
     }
   }
@@ -170,21 +162,35 @@ export function schoolWorkbench({view,call,keys,signal,canvas,get,error,level,re
     wheel-=Math.sign(e.deltaY)*.1
     e.preventDefault();e.stopImmediatePropagation()
   },{signal,capture:true,passive:false})
+  function button(name){
+    if(!state?.carrying||state.smoke)return false
+    if(name==='aim')aiming=true
+    if(name==='fire'&&aiming)fire=true
+    if(name==='release')aiming=false
+    if(aiming)canvas.dataset.throwing='aim'
+    else delete canvas.dataset.throwing
+    return true
+  }
   function key(code){
     return state?.carrying&&(state.smoke&&code==='KeyE'||aiming&&(code==='KeyE'||code==='KeyQ'))||
       active&&(code==='KeyE'||code==='KeyR')
   }
   function update(button,dt){
-    const {pos,actor,sweep,look,camera}=view()
+    const scene=view()
+    const {pos,actor,look,camera}=scene
     const yaw=aiming?(look??actor.root.rotation.y):actor.root.rotation.y
     const hits=[]
-    if(sweep)for(const shot of state?.impact?.shots||[]){
-      const [x,y,z]=shot.pose,[vx,vy,vz]=shot.v
-      const d=sweep({x,y,z},Math.atan2(-vx,-vz),-Math.atan2(vy,Math.hypot(vx,vz)),3)
-      if(d<3)hits.push(shot.id,d)
+    const impact=state?.impact
+    // SchoolWorkbench clamps dt to .1s. Include a spare step to cover
+    // a partial tick left in the accumulator.
+    for(const shot of impact?.shots||[]){
+      const t=traceThrow(scene,shot.pose,shot.v,shot.gravity,shot.radius,6)
+      hits.push(shot.id,t)
     }
+    const hand=art?.hand()||[pos.x,pos.y+1,pos.z]
+    const start=impact?.aim?releasePoint(scene,hand,impact.radius):hand
     const origin=camera.position
-    state=call('SchoolWorkbench',button,dt,[pos.x,pos.y,pos.z,yaw,...(art?.hand()||[]),origin.x,origin.y,-origin.z],hits)
+    state=call('SchoolWorkbench',button,dt,[pos.x,pos.y,pos.z,yaw,...start,origin.x,origin.y,-origin.z],hits)
     return state
   }
   let advanced=false
@@ -205,7 +211,7 @@ export function schoolWorkbench({view,call,keys,signal,canvas,get,error,level,re
     wheel=0;fire=false
     update(button,dt)
     advanced=true
-    if(!state?.carrying&&start){view().bag.refresh();aiming=false}
+    if(!state?.carrying&&start){view().bag.refresh();aiming=false;delete canvas.dataset.throwing}
     if(!state?.impact?.active)return
     const {pos,actor,look}=view()
     return {busy:true,position:[pos.x,pos.y,pos.z],yaw:look??actor.root.rotation.y,clip:state.impact.clip,time:state.impact.age}
@@ -254,6 +260,8 @@ export function schoolWorkbench({view,call,keys,signal,canvas,get,error,level,re
       renderer.render(level,camera)
       art.product(state,camera.aspect)
     }else{
+      // Inventory-only recipes also change nearby interactions (e.g. lockpicks).
+      view().bag.refresh()
       actor.group.visible=restore.visible
       camera.near=restore.near;camera.fov=restore.fov;camera.updateProjectionMatrix()
       restore=null
@@ -267,5 +275,5 @@ export function schoolWorkbench({view,call,keys,signal,canvas,get,error,level,re
     actor.group.visible=true
     aim(camera,{camera:shot,fov:camera.fov,near:camera.near})
   }
-  return {key,attach,inspect,gameAction,tick,throwCamera,ready:()=>active||state?.smoke||state?.impact?.active,carrying:()=>state?.carrying}
+  return {button,key,attach,inspect,gameAction,tick,throwCamera,ready:()=>active||state?.smoke||state?.impact?.active,carrying:()=>state?.carrying}
 }

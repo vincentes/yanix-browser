@@ -7,7 +7,10 @@ const letters={Space:' ',ControlLeft:'Control',ShiftLeft:'Shift'}
 const zero=[0,0,0,0]
 let owner=null,analog=zero,installed=false,usingPad=false
 export function padMode(){return usingPad}
-export function padAxes(){return analog}
+let touchMotion=null
+export function padAxes(){return touchMotion??analog}
+export function touchStick(x,y){touchMotion=x||y?[x,y,0,0]:null}
+export function inputMode(){return owner?.()??'menu'}
 export function padOwner(mode,signal){
   owner=mode
   signal.addEventListener('abort',()=>{if(owner===mode){owner=null;analog=zero}},{once:true})
@@ -24,10 +27,16 @@ function device(pad){
   document.documentElement.dataset.device=pad?'gamepad':'keyboard'
   window.dispatchEvent(new Event('controlschemechange'))
 }
-function send(code,down,repeat=false){
+export function touchKey(code,down,cancelled=false){
+  send(code,down,false,true,cancelled)
+}
+function send(code,down,repeat=false,touch=false,cancelled=false){
   const key=letters[code]??(code.startsWith('Key')?code.slice(3).toLowerCase():code)
   const ev=new KeyboardEvent(down?'keydown':'keyup',{key,code,repeat,bubbles:true,cancelable:true})
-  Object.defineProperty(ev,'fromPad',{value:true})
+  if(touch){
+    Object.defineProperty(ev,'fromTouch',{value:true})
+    if(cancelled)Object.defineProperty(ev,'cancelled',{value:true})
+  }else Object.defineProperty(ev,'fromPad',{value:true})
   document.body.dispatchEvent(ev)
 }
 function axis(v){return Math.abs(v)>.25?Math.min(1,Math.max(-1,v)):0}
@@ -103,7 +112,7 @@ export function installController(){
     const field=document.activeElement
     const skip=document.hidden||!document.hasFocus()||field?.matches('input:not([type=range]),textarea,select,[contenteditable=true]')
     const pad=skip?null:connectedPad()
-    input.update(pad,skip?'disabled':owner?.()??'menu',now)
+    input.update(pad,skip?'disabled':inputMode(),now)
     if(!pad&&usingPad)device(false)
     requestAnimationFrame(poll)
   }

@@ -255,6 +255,12 @@ sealed partial class Player
             case "Object.Instantiate" when script=="YandereScript"&&a is Slot pair&&pair.Int("NewStudentShoes")!=0:return SpawnShoePair();
             case "Object.Instantiate" when script=="YandereScript"&&sportEffect!=null&&a==sportEffect:
                 return SpawnDisplay((Slot)a!,b as Slot,c as Slot);
+            case "Object.Instantiate" when inSchoolEvent&&calling==null&&a is Slot page&&b is Slot paperAt&&
+                (page==selectedLocker.Read("Note")||page==selectedLocker.Read("Ball")):
+                return SpawnPaper(page,paperAt);
+            case "Rigidbody.AddRelativeForce" when self?.Int("paper")==1&&a is Slot push:
+                self["velocity"]=Sum(self.Child("velocity"),ScaleVec(push,.02f));
+                return null;
             case "Rigidbody.AddRelativeForce" when inSchoolEvent&&rivalDay!=null&&a is Slot force:
                 self!["force"]=Sum(self.Child("force"),force);
                 self["falling"]=1;
@@ -312,6 +318,8 @@ sealed partial class Player
             case "Rigidbody.AddForce":
                 if(self!=null&&a is Slot pushForce)self["force"]=Sum(self.Child("force"),pushForce);
                 return null;
+            case "WeaponScript.Drop" when scene=="SchoolScene"&&self!=null&&InHand(self):
+                ReleaseTool(self);return null;
             // DropSmallPickup has already projected the object onto a clear point.
             case "PickUpScript.CheckForClipping" when scene=="SchoolScene"&&(self?.Int("Tinfoil")==1||self?.Int("Salty")==1||self?.Int("wearable")>0||self?.Int("cleanup")==1||self==Heavy||self==PoolNotice):return 0;
             case "YandereScript.CheckForWall" when scene=="SchoolScene"&&root.Read("PickUp") is Slot small&&(small.Int("Tinfoil")==1||small.Int("Salty")==1||small.Int("wearable")>0||small.Int("cleanup")==1||small==Heavy||small==PoolNotice):
@@ -575,7 +583,7 @@ sealed partial class Player
                 if(self?.Int("roomsBound")==1)
                     Run("ClockScript",id=="ClockScript.ActivateTrespassZones"?"ActivateTrespassZones":"DeactivateTrespassZones",self);
                 return null;
-            case "YandereScript.EmptyHands" when scene=="SchoolScene"&&(liftingInput||root.Read("PickUp")==Heavy||root.Read("PickUp")==PoolNotice):
+            case "YandereScript.EmptyHands" when scene=="SchoolScene"&&(handlingInput||HeldStudent!=null||liftingInput||root.Read("PickUp")==Heavy||root.Read("PickUp")==PoolNotice):
                 Run("YandereScript","EmptyHands",root);return null;
             case "YandereScript.EmptyHands" when scene=="SchoolScene"&&(OfferingSnack||washingLoad||disposalAction):
                 if(root.Read("PickUp") is Slot heldItem)Run("PickUpScript","Drop",heldItem);

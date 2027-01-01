@@ -51,7 +51,8 @@ def flat(m):
     return m.round(5).flatten().tolist()
 
 
-def geometry(mesh, *, skin=False):
+def geometry(mesh, *, skin=False, tree=False):
+    ambient = None
     # Read the interleaved vertex streams directly for static batches.
     v = mesh.m_VertexData
     count = v.m_VertexCount
@@ -105,6 +106,8 @@ def geometry(mesh, *, skin=False):
             return a
 
         vertices = np.column_stack((attr(0, 3), attr(1, 3), attr(4, 2))).astype("<f4")
+        if tree and len(ch)>3 and ch[3].dimension & 15 == 4:
+            ambient = attr(3, 4)[:, 3]
         if skin:
             width = ch[12].dimension & 15 if len(ch)>=14 else 0
             # Rigidly weighted accessories omit the weight stream. Their
@@ -139,6 +142,10 @@ def geometry(mesh, *, skin=False):
         vertices = np.column_stack(
             (channel(h.m_Vertices, 3), channel(h.m_Normals, 3), channel(h.m_UV0, 2))
         ).astype("<f4")
+        if tree and h.m_Colors is not None and len(h.m_Colors)==count:
+            rgba = channel(h.m_Colors, 4)
+            if rgba.shape[1]==4:
+                ambient = rgba[:, 3]
         if skin:
             weights, joints = h.m_BoneWeights, h.m_BoneIndices
         groups = []
@@ -168,6 +175,12 @@ def geometry(mesh, *, skin=False):
                 or not np.isfinite(weights).all() or joints.max() >= len(mesh.m_BindPose)):
             raise ValueError("Invalid skin weights or joint references")
         return vertices, indices, groups, weights, joints
+    if tree:
+        # Tree Creator uses the vertex alpha channel for ambient shading.
+        # Meshes without authored colours receive the full ambient light.
+        if ambient is None:
+            ambient = np.ones(count, "f")
+        vertices = np.column_stack((vertices,ambient)).astype("<f4",copy=False)
     return vertices, indices, groups
 
 
@@ -526,10 +539,18 @@ class World:
             loc[:3, 3] = xyz(o.m_Center)
             loc[:3, :3] *= xyz(o.m_Size)
             b = m @ loc
-            self.out["boxes"].append([g[k][0], flat(b), bool(o.m_IsTrigger), g[k][2],k])
+            layer=g[k][2]
+            # In both gardens the two inclined walkable faces on each bridge
+            # are Default-layer boxes. The nav scan otherwise sees only the
+            # flat terrain under the deck and a wall at either end.
+            if grid and layer==0 and not o.m_IsTrigger:
+                parent=tr[actors[k]].m_Father.path_id
+                if parent in tr and g[tr[parent].m_GameObject.path_id][0].startswith("bridge_wood_") and abs(b[1,0])+abs(b[1,2])>.01:
+                    layer=8
+            self.out["boxes"].append([g[k][0], flat(b), bool(o.m_IsTrigger), layer,k])
             if classic is not None:self.out["boxes"][-1].append(self.variants.get(k,0))
             if grid and not o.m_IsTrigger:
-                for scan in grids(k):scan.box(g[k][0],g[k][2],b)
+                for scan in grids(k):scan.box(g[k][0],layer,b)
         if grid:
             for kind,o in colliders:
                 k=o.m_GameObject.path_id

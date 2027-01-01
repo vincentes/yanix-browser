@@ -97,18 +97,18 @@ sealed partial class Player
             if(AimingBundle)ResetAim();
             Call("PickUpScript","Drop",Distraction!);
             if(HasBundle)return;
-            var target=pos+new Vector3(MathF.Sin(yaw),0,MathF.Cos(yaw))*.6f;
+            var target=player.release?.Front<.66666f?pos:player.DropLanding(pos,new Vector3(MathF.Sin(yaw),0,MathF.Cos(yaw))*.6f);
             var t=Bundle!.Child("transform");
-            t["position"]=Point(target+Vector3.UnitY);t["rotation"]=Rotation(yaw);FromCampus(t);
+            t["position"]=Point(target);t["rotation"]=Rotation(yaw);FromCampus(t);
             Bundle.Child("PromptScript")["enabled"]=1;
-            SettleBundle();
+            SettleBundle(target);
         }
 
-        void SettleBundle(){
+        void SettleBundle(Vector3? landing=null){
             if(Bundle is not Slot go||HasBundle)return;
             var t=go.Child("transform");
-            var at=At(t);
-            at=player.nav!.Ground(at);
+            var at=landing??At(t);
+            if(!landing.HasValue)at.Y=player.nav!.FloorBelow(at)??at.Y;
             var c=go.Child("Collider");
             at.Y+=(c.Read("m_Size") is Slot size?size.Num("y")*.5f:c.Num("m_Radius"))-c.Child("m_Center").Num("y");
             t["position"]=Point(at);FromCampus(t);
@@ -125,6 +125,9 @@ sealed partial class Player
             var prompt=BenchPrompt;
             var at=At(workbench.Child("transform"));
             if(open){
+                // The workbench receives individual menu presses. Two taps
+                // on adjacent render frames have a release between them.
+                if(buttons.Length>0&&held.Count>0)Input("");
                 Input(buttons);
                 foreach(var direction in new[]{"Up","Down"})
                     workbench.Child("InputManager")["Tapped"+direction]=I(held.Contains(direction)&&!previous.Contains(direction));

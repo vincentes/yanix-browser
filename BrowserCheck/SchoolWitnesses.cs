@@ -27,11 +27,14 @@ sealed partial class Player
         body.Child("Prompt")["transform"]=marker;
         game["transform"]=marker;
         marker["gameObject"]=game;
-        marker["position"]=Vec(resident.Position.X,resident.Position.Y+.3f,resident.Position.Z);
+        // Reloading a carried or moving body reuses the sampled hip marker.
+        if(body.Int("handlingBound")==0||marker.Read("position")==null)
+            marker["position"]=Vec(resident.Position.X,resident.Position.Y+.3f,resident.Position.Z);
         marker.Child("parent").Child("parent").Child("parent")["RagdollScript"]=body;
         student.Child("Hips")["position"]=marker["position"];
         fallenStudents.Add(resident);
         StartBlood(resident);
+        BindFallen(resident);
     }
     // RagdollScript contributes once on entry to the two metre radius. The
     // vision code uses this count when an observer finds a suspicious player
@@ -41,6 +44,7 @@ sealed partial class Player
         int saved=fuel;
         try{
             foreach(var resident in fallenStudents){
+                if(!VisibleBody(resident.Script.Child("Ragdoll")))continue;
                 fuel=30000;
                 ContactBlock("RagdollScript","Update",resident.Script.Child("Ragdoll"),0x124d,0x12e0);
             }
@@ -48,10 +52,10 @@ sealed partial class Player
     }
     bool CanSeeEvidence(Resident p,Resident subject){
         if(p==subject||p.Finished||p.Script.Int("Blind")!=0||p.Script.Int("TemporarilyBlind")!=0)return false;
-        if(blockedEyes.Contains(subject.Id*256+p.Id))return false;
-        var to=subject.Position-p.Position;
+        if(!VisibleBody(subject.Script.Child("Ragdoll"))||blockedEyes.Contains(subject.Id*256+p.Id))return false;
+        var to=At(subject.Script.Child("Hips"))-p.Position;
         var forward=EyeForward(p,out var height);
-        to.Y+=.3f-height;
+        to.Y-=height;
         float sight=p.Script.Num("VisionDistance");
         return to.LengthSquared()<=sight*sight&&Vector3.Dot(to,forward)>=0;
     }

@@ -1,8 +1,11 @@
 // Match the clock's visible cap height and right edge. The scene camera
 // compresses x only in narrow windows, so use its two projection scales.
-export function hudFrame(width,height){
-  const sy=height*Math.sqrt(3)/2000
-  const sx=Math.min(sy,width*9/16*Math.sqrt(3)/2000)
+export function hudFrame(width,height,touch=false){
+  // The clock and meters anchor to the edges, so in portrait they can
+  // keep the same physical size as when the device is turned sideways.
+  const tall=touch&&width<height
+  const sy=(tall?width:height)*Math.sqrt(3)/2000
+  const sx=tall?sy:Math.min(sy,width*9/16*Math.sqrt(3)/2000)
   const x=width/2/sx-74,y=height/2/sy-53
   return {sx,sy,left:-x,right:x,top:y,bottom:-y,marginX:74*sx,marginY:53*sy,
     mapWidth:300*sx,mapBottom:182*sy}
@@ -52,34 +55,55 @@ export function positionHud(row,v,w,frame,chase,location){
   }
 }
 
-function warning(ctx,x,y,size,mission){
+// Icons share the clock's outline and two-tone fill. A positive discovery
+// should not carry the same warning sign as a staff-only room.
+const signs={
+  warning:['M0 -16L17 14H-17Z','M-2 -7H2V4H-2ZM-2 6H2V10H-2Z'],
+  bell:['M-3 -12Q0 -19 3 -12Q11 -9 11 0Q11 5 15 8V10H-15V8Q-11 5 -11 0Q-11 -9 -3 -12ZM-4 11Q0 20 4 11Z'],
+  book:['M0 -9Q8 -14 16 -12V11Q7 9 0 14Q-7 9 -16 11V-12Q-8 -14 0 -9Z','M-1.3 -9H1.3V10H-1.3Z'],
+  heart:['M0 15C-3 12 -16 4 -16 -5C-16 -14 -6 -18 0 -10C6 -18 16 -14 16 -5C16 4 3 12 0 15Z'],
+  check:['M-16 0L-11 -5L-4 2L12 -14L17 -9L-4 13Z'],
+  exit:['M-16 -3H3L-3 -10L2 -15L17 0L2 15L-3 10L3 3H-16Z'],
+}
+function noticeSign(kind){
+  switch(kind){
+    case 'ClassNow':case 'ClassSoon':case 'Late':return 'bell'
+    case 'Friendship':return 'heart'
+    case 'Topic':case 'Info':case 'Opinion':case 'Persona':return 'book'
+    case 'Complete':case 'Evidence':return 'check'
+    case 'Exfiltrate':return 'exit'
+    default:return 'warning'
+  }
+}
+const paths=new Map()
+function noticeIcon(ctx,x,y,size,white,kind){
+  const name=noticeSign(kind)
+  if(!paths.has(name))paths.set(name,signs[name].map(d=>new Path2D(d)))
+  const [shape,detail]=paths.get(name)
   ctx.save()
   ctx.translate(x,y)
   ctx.scale(size/34,size/34)
   const gradient=ctx.createLinearGradient(0,-17,0,17)
   gradient.addColorStop(0,'#fff8fc')
-  gradient.addColorStop(1,mission?'#ffffff':'#ff92cc')
+  gradient.addColorStop(1,white?'#ffffff':'#ff92cc')
   ctx.lineJoin='round'
   ctx.strokeStyle='#301b32'
   ctx.lineWidth=5
-  ctx.beginPath()
-  ctx.moveTo(0,-16);ctx.lineTo(17,14);ctx.lineTo(-17,14);ctx.closePath()
-  ctx.stroke()
+  ctx.stroke(shape)
   ctx.fillStyle=gradient
-  ctx.fill()
+  ctx.fill(shape)
   ctx.strokeStyle=gradient
-  ctx.lineWidth=2;ctx.stroke()
-  ctx.shadowColor='transparent'
-  ctx.fillStyle='#45213b'
-  ctx.beginPath()
-  ctx.roundRect(-2.3,-7.5,4.6,11.5,2.3)
-  ctx.fill()
-  ctx.beginPath();ctx.arc(0,8.3,2.4,0,Math.PI*2);ctx.fill()
+  ctx.lineWidth=2;ctx.stroke(shape)
+  if(detail){
+    ctx.shadowColor='transparent'
+    ctx.fillStyle='#45213b'
+    ctx.fill(detail)
+  }
   ctx.restore()
 }
 
-function typeset(ctx,text,width,font){
-  let size=48,lines
+function typeset(ctx,text,width,font,retro){
+  let size=retro?37:48,lines
   do{
     ctx.font=size+'px '+font
     lines=[]
@@ -100,7 +124,7 @@ function typeset(ctx,text,width,font){
 
 // The controller owns the text, stack order, motion and lifetime. Give the
 // glyphs their own edge so they remain readable over sky, trees or a dark room.
-export function paintNotices(canvas,notices,frame,face,chase,mission){
+export function paintNotices(canvas,notices,frame,face,chase,mission,retro){
   if(!notices.length)return
   const ctx=canvas.getContext('2d')
   const dpr=canvas.width/innerWidth
@@ -112,7 +136,7 @@ export function paintNotices(canvas,notices,frame,face,chase,mission){
   ctx.setTransform(unit*dpr,0,0,unit*dpr,center*dpr,frame.marginY*dpr)
   ctx.textAlign='left';ctx.textBaseline='alphabetic'
   ctx.lineJoin='round'
-  ctx.letterSpacing='.65px'
+  ctx.letterSpacing=retro?'0px':'.65px'
   ctx.shadowColor='#190f23a0'
   ctx.shadowBlur=4*unit*dpr
   ctx.shadowOffsetY=2.5*unit*dpr
@@ -122,7 +146,7 @@ export function paintNotices(canvas,notices,frame,face,chase,mission){
     const raw=(notice.text||'').replace(/\[(?:[0-9a-f]{6}|-)\]/gi,'').trim()
     if(!raw||notice.alpha<=0)continue
     const text=raw.length<=38?raw.toUpperCase():raw
-    const {size,lines,length}=typeset(ctx,text,limit,face)
+    const {size,lines,length}=typeset(ctx,text,limit,face,retro)
     // Spawn point and row spacing from NotificationManagerScript.
     const slot=(.55375-notice.y)/.049
     const top=Math.max(next,slot*53)
@@ -131,14 +155,14 @@ export function paintNotices(canvas,notices,frame,face,chase,mission){
     const icon=ascent*.92
     const left=-(length+icon+13)/2
     ctx.globalAlpha=Math.min(1,Math.max(0,notice.alpha))
-    warning(ctx,left+icon*.5,top+ascent*.52,icon,mission)
+    noticeIcon(ctx,left+icon*.5,top+ascent*.52,icon,mission||retro,notice.kind)
     const x=left+icon+13
     for(let j=0;j<lines.length;j++){
       const y=top+j*size+ascent
       const fill=ctx.createLinearGradient(0,y-ascent,0,y)
       fill.addColorStop(0,'#fff')
-      fill.addColorStop(1,mission?'#fff':'#ffe0f5')
-      ctx.lineWidth=3.8;ctx.strokeStyle='#301b32e6'
+      fill.addColorStop(1,mission||retro?'#fff':'#ffe0f5')
+      ctx.lineWidth=retro?5:3.8;ctx.strokeStyle=retro?'#080608':'#301b32e6'
       ctx.strokeText(lines[j],x,y,limit)
       ctx.fillStyle=fill
       ctx.fillText(lines[j],x,y,limit)

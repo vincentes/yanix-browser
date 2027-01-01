@@ -43,12 +43,18 @@ WORLD = """
             mixer.dialogue.connect(probe)
             const data=new Float32Array(probe.fftSize)
             this.heard=new Set()
+            this.compliment=[]
             this.motion=new Set()
             this.reactions=new Set()
             const timer=setInterval(()=>{
               probe.getFloatTimeDomainData(data)
               if(!data.some(n=>Math.abs(n)>.005))return
-              const id=window.spokenCue?.speaker
+              const cue=window.spokenCue
+              if(cue?.fill?.lead&&speaker){
+                const who=speechMotion(0)>.015?0:speechMotion(speaker.info.id)>.015?speaker.info.id:null
+                if(who!==null&&this.compliment.at(-1)!==who)this.compliment.push(who)
+              }
+              const id=cue?.speaker
               if(id==null||speechMotion(id)<.015)return
               this.heard.add(id)
               if(!speaker&&id>0&&window.spokenCue.fill?.cue?.endsWith('Reaction'))
@@ -139,6 +145,31 @@ def check(page, url):
         getComputedStyle(c).pointerEvents==='none'&&
         new Set(new Uint32Array(c.getContext('2d').getImageData(0,0,c.width,c.height).data.buffer)).size>100
     }""")
+    # Paint a notice with the same font and scale as the active clock. Read
+    # the transparent HUD layer directly so the scene cannot skew the edges.
+    page.wait_for_function("()=>document.querySelector('canvas.campusHud')?.panel?.entries.some(e=>e.node.id===134290)")
+    assert mini.evaluate("""async m=>{
+      const {hudFrame,paintNotices}=await import('./school-hud.js')
+      const frame=hudFrame(innerWidth,innerHeight)
+      const panel=document.querySelector('canvas.campusHud').panel
+      const font=panel.bank.fonts.get(panel.entries.find(e=>e.node.id===134290).widget.font)
+      const c=document.createElement('canvas')
+      c.width=innerWidth
+      c.height=Math.ceil(innerHeight*.2)
+      paintNotices(c,[{kind:'Intrude',text:'Intruding',y:.55375,alpha:1}],frame,font,0,false,false)
+      const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+      let left=c.width,right=0,top=c.height
+      for(let i=3;i<pixels.length;i+=4){
+        if(pixels[i]<160)continue
+        const x=(i>>2)%c.width
+        left=Math.min(x,left);right=Math.max(x,right)
+        top=Math.min(top,Math.floor((i>>2)/c.width))
+      }
+      return !!font&&Math.abs(m.getBoundingClientRect().left-frame.marginX)<1&&
+        left>c.width*.34&&left<c.width*.48&&Math.abs(left+right-c.width)<6&&
+        Math.abs(top-frame.marginY)<5
+    }"""),"Top notice or minimap left the clock's margins"
+    print('PASS  Top indicator and minimap use the clock margins',flush=True)
     page.locator('#tools').click()
     page.locator('#minimap').click()
     mini.wait_for(state='hidden')
@@ -217,7 +248,14 @@ def check(page, url):
         page.keyboard.up('w')
     active("Social")
     page.wait_for_timeout(2400)
-    press('ArrowDown','e')
+    press('ArrowDown','ArrowDown','e')
+    until("!!document.querySelector('[data-mode=Compliment]')")
+    press('ArrowRight','e')
+    until("!!document.querySelector('[data-mode=Social]')")
+    if page.evaluate("""document.querySelector('select[aria-label="Student voices"]')?.value==='all'"""):
+        until("schoolCheck.compliment[0]===0&&schoolCheck.compliment[1]===schoolCheck.speaker",16000)
+        print("PASS  The chosen compliment plays before the student's reply",flush=True)
+    press('ArrowUp','e')
     active("Topics")
     press('e')
     if page.evaluate("document.querySelector('select[aria-label=\\\"Student voices\\\"]')?.value==='all'"):

@@ -24,11 +24,16 @@ node hosting/pack.mjs "$work/export" "$work/site"
 node hosting/build.mjs "$work/published/wwwroot" "$work/site"
 node hosting/verify.mjs "$work/export" "$work/site"
 .venv/bin/python hosting/test_storage.py
+node hosting/test_runtime.mjs
 ```
 
 Use a new working directory for each release. An interrupted export can resume in its existing directory if the inputs are unchanged. The packer groups small resources and splits larger ones into chunks up to 4 MiB. File names are SHA-256 digests, so unchanged chunks can be reused. The verifier reconstructs each resource and compares it with the exported data.
 
 For a local preview, run `python3 -m http.server 8090 --bind 127.0.0.1 --directory "$work/site/.vercel/output/static"`. Run `.venv/bin/python hosting/smoke.py http://127.0.0.1:8090/ --school` in a second terminal from the repository root. Run `.venv/bin/python hosting/test_startup.py http://127.0.0.1:8090/` to test two open tabs, storage permissions, missing WebGL and recovery from interrupted downloads.
+
+## Touch checks
+
+With the preview running, use `.venv/bin/python hosting/test_touch.py http://127.0.0.1:8090/` for the Chrome walkthrough. It uses touch input from the title through school and checks simultaneous movement, camera controls, menu transitions and rotation. For a WebKit check of the title and home, install the Playwright WebKit browser and add `--webkit`. These tests use isolated mobile browser profiles. Physical devices may have tighter memory limits.
 
 ## Publish to Vercel
 

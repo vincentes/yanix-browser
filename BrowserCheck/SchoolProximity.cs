@@ -145,6 +145,13 @@ sealed partial class Player
         bool council=actor.Int("Club")==12||actor.Int("Shovey")!=0;
         if(!active&&(ReactionBusy(p)||HearingBusy(p)&&(!council||actor.Int("TurnOffRadio")!=0)))return false;
         if(!active&&!aiming&&distance>=.5f&&!council)return false;
+        // UpdateMisc can start a shove by distance alone. Two controllers on
+        // opposite sides of a partition cannot touch. Finish any animation
+        // already in progress, even if a sliding panel crosses the sightline.
+        if(!active&&blockedEyes.Contains(p.Id)){
+            actor.Child("Prompt")["InSight"]=0;
+            return false;
+        }
         var oldSpeaker=dialogueSubtitle.Read("Speaker");
         var oldText=dialogueSubtitle.Child("Label").Read("text");
         var oldTimer=dialogueSubtitle.Num("Timer");
@@ -176,7 +183,7 @@ sealed partial class Player
                 var h=root.Read("h");var v=root.Read("v");
                 root["h"]=0f;root["v"]=playerSpeed>0?1f:0f;
                 root["Running"]=I(playerRunning);
-                root.Child("Stance")["Current"]=playerStance;
+                root.Child("Stance")["current"]=playerStance;
                 // TickReaction already advanced IgnoreTimer once, even for distant students.
                 try{ContactBlock("StudentScript","UpdateMisc",actor,0x0028,0x0847);}
                 finally{if(root.Int("Shoved")==0){root["h"]=h;root["v"]=v;}}
@@ -213,11 +220,15 @@ sealed partial class Player
         float playerRadius=root.Child("MyController").Num("radius");
         float actorRadius=p.Script.Child("MyController").Num("radius");
         if(actorRadius<=0||playerRadius<=0)return false;
+        var waypoint=p.Path[p.Next];
+        float rise=path.Y;
         path.Y=toPlayer.Y=0;
         float length=path.Length();
         if(length<=.001f)return false;
         var forward=path/length;
         var right=new Vector3(forward.Z,0,-forward.X);
+        var slope=forward;
+        slope.Y=rise/length;
         float ahead=Vector3.Dot(forward,toPlayer),side=Vector3.Dot(right,toPlayer);
         float gap=playerRadius+actorRadius+.05f;
         if(ahead<=0||ahead>length+gap||MathF.Abs(side)>=gap)return false;
@@ -227,17 +238,24 @@ sealed partial class Player
         if(Vector3.DistanceSquared(path,toPlayer)>gap*gap){
             if(side>0)right=-right;
             for(int i=0;i<2;i++,right=-right){
-                var target=p.Position+toPlayer+right*(gap+.13f);
-                if(!nav!.CanWalk(p.Position,target)||!nav.CanWalk(target,target+forward*.45f))continue;
-                var direction=target-p.Position;
+                var direction=toPlayer+right*(gap+.13f);
+                var target=p.Position+direction;
+                target.Y+=ahead*slope.Y;
+                if(!nav!.CanWalk(p.Position,target,exact:true)||!nav.CanWalk(target,target+slope*.45f,exact:true))continue;
                 // A player who just moved into our path may already be close.
                 // Limit the inward step to the remaining capsule clearance.
                 float distance=toPlayer.Length();
                 var toward=toPlayer/distance;
                 var step=Vector3.Normalize(direction)*MathF.Min(budget,direction.Length());
                 step-=toward*Math.Max(0,Vector3.Dot(step,toward)-Math.Max(0,distance-gap));
-                if(!nav.CanWalk(p.Position,p.Position+step))continue;
-                p.Position+=step;
+                // Keep the grade of the active route when stepping around
+                // someone on stairs. A sidestep must leave a clear line to
+                // the next corner, even if the player moves away at once.
+                step.Y=Vector3.Dot(step,forward)*slope.Y;
+                if(step.LengthSquared()>budget*budget)step*=budget/step.Length();
+                var moved=p.Position+step;
+                if(!nav.CanWalk(p.Position,moved,exact:true)||!nav.CanWalk(moved,waypoint,exact:true))continue;
+                p.Position=moved;
                 p.Yaw=Turn(p.Yaw,MathF.Atan2(direction.X,direction.Z),dt);
                 return true;
             }
@@ -245,9 +263,11 @@ sealed partial class Player
 
         // A blocked destination stays pending. This also leaves the resident
         // facing the player for the game's personal-space checks.
-        float advance=MathF.Min(budget,Math.Max(0,ahead-MathF.Sqrt(gap*gap-side*side)));
+        float unobstructed=Math.Max(0,ahead-MathF.Sqrt(gap*gap-side*side));
+        if(unobstructed>=length)return false;
+        float advance=Math.Min(budget/slope.Length(),unobstructed);
         p.Yaw=Turn(p.Yaw,MathF.Atan2(forward.X,forward.Z),dt);
-        if(advance>.001f)p.Position+=forward*advance;
+        if(advance>.001f)p.Position+=slope*advance;
         else p.Pose=0;
         return true;
     }
@@ -263,7 +283,7 @@ sealed partial class Player
             if(p.Paused||p.Finished||MathF.Abs(p.Position.Y-at.Y)>1.4f)continue;
             float x=at.X-p.Position.X,z=at.Z-p.Position.Z;
             float d2=x*x+z*z;
-            if(d2>.8f*.8f)continue;
+            if(d2>.8f*.8f||blockedEyes.Contains(p.Id))continue;
             var actor=p.Script;
             if(actor.Int("enabled")==0||actor.Int("Dying")!=0||actor.Child("gameObject").Int("active")==0)continue;
             float other=actor.Child("MyController").Num("radius");

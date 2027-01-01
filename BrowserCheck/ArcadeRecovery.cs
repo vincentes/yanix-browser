@@ -11,6 +11,8 @@ sealed partial class Player
         RestorePool();
         RestoreSleuths();
         RestoreDesk();
+        PrepareNotes();
+        if(PendingHelp() is Slot pending&&pending.Int("HelpReady")==0)PrepareHelp(pending);
         PrepareLostPhone(true);
         PrepareWater(true);
         PrepareRivalDay(true);

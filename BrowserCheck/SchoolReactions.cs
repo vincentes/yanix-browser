@@ -110,7 +110,8 @@ sealed partial class Player
     }
     bool SeesPlayer(Resident p){
         var s=p.Script;
-        if(p.Finished||s.Int("Blind")!=0||s.Int("TemporarilyBlind")!=0||blockedEyes.Contains(p.Id))return false;
+        if(p.Finished||blockedEyes.Contains(p.Id)||s.Int("Blind")!=0||s.Int("TemporarilyBlind")!=0||
+            root.Int("Invisible")!=0||s.Int("DeathType")!=0||s.Child("gameObject").Int("active")==0)return false;
         var to=playerPosition-p.Position;
         var forward=EyeForward(p,out var height);
         to.Y+=(playerStance==0?1.52f:playerStance==1?1.02f:.43f)-height;
@@ -219,7 +220,7 @@ sealed partial class Player
         float speed=path.Num("speed");
         if(!float.IsFinite(speed)||speed<=0)return;
         if(Vector3.DistanceSquared(p.Position,point)<.04f)return;
-        if(s.Read("ReactionGoal")!=goal||p.Path.Count==0||(p.SteerTimer-=dt)<=0&&Vector3.DistanceSquared(point,p.Path[^1])>.36f){
+        if(s.Read("ReactionGoal")!=goal||p.Path.Count==0||(p.SteerTimer-=dt)<=0&&RouteGoalMoved(p,point,.36f)){
             s["ReactionGoal"]=goal;
             p.Path=nav!.Route(p.Position,point);p.Next=0;p.SteerTimer=.35f;
         }
@@ -278,12 +279,22 @@ sealed partial class Player
         var ignoring=s.Num("IgnoreTimer");
         if(ignoring>0)s["IgnoreTimer"]=Math.Max(0f,ignoring-dt);
         if(s.Num("InstantNoticeTimer")>0)s["InstantNoticeTimer"]=Math.Max(0f,s.Num("InstantNoticeTimer")-dt);
+        // LateUpdate releases the brief blindness caused by a rear approach.
+        // It runs even if UpdateVision has no suspicious action to process.
+        float blind=s.Num("TempBlindTimer");
+        if(blind>0){
+            s["TempBlindTimer"]=Math.Max(0,blind-dt);
+            if(blind<=dt)s["TemporarilyBlind"]=0;
+        }
         // A reporting student stops the teacher's path and rotates the
         // teacher to face them until the native exchange is finished.
         bool listening=s.Int("ListeningToReport")!=0;
         if(listening)p.Yaw=Angle(p.Transform);
         var active=listening||s.Int("Alarmed")!=0||s.Int("WitnessedMurder")!=0||s.Int("Fleeing")!=0||s.Int("Guarding")!=0||Examining(s);
-        if(!active&&p.Id!=groundObserver&&s.Num("Alarm")<=0&&s.Num("WitnessCooldownTimer")<=0&&s.Num("AmnesiaTimer")<=0&&
+        // A sound can set YandereVisible without raising Alarm. Give
+        // UpdateVision one last frame to clear it after the stimulus ends.
+        if(!active&&p.Id!=groundObserver&&s.Int("YandereVisible")==0&&s.Num("Alarm")<=0&&
+            s.Num("WitnessCooldownTimer")<=0&&s.Num("AmnesiaTimer")<=0&&
             (!visualStimulus||distance>s.Num("VisionDistance")+s.Num("VisionBonus"))&&
             (fallenStudents.Count==0||!fallenStudents.Any(body=>CanSeeEvidence(p,body))))return false;
         var old=(delta,fuel,scale,reacting);

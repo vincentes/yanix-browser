@@ -72,7 +72,9 @@ sealed partial class Player
             _=>current
         };
         if(input.StartsWith("Select")&&int.TryParse(input[6..],out var point)&&point>=0&&point<=n)pick=point;
-        if(input=="B")input="A";
+        // On the installed wheel the locker reminder occupies B while
+        // its window is visible. Goodbye is still the bottom sector.
+        if(input=="B"&&wheel.Child("LockerWindow").Int("active")==0)input="A";
         if(input=="A"&&(pick is 3 or 5&&WheelPrefix()==""||pick==4&&WheelPrefix()=="Favor")){
             StartDirectory();
             if(started.Add("StudentInfoMenuScript"))Run("StudentInfoMenuScript","Start",directory);
@@ -101,11 +103,14 @@ sealed partial class Player
             social["Selected"]=6;
             command="A";
         }
-        if(mode=="Social"&&command=="A")EndUnrecordedSpeech();
+        int lastVoice=CurrentSpeech;
         var active=topic?topics:social;
         Control(active,command);
         Run(topic?"TopicInterfaceScript":"SocialScript","Update",active);
         key="";
+        // An unavailable option leaves the speaker and the open page intact.
+        if(mode=="Social"&&command=="A"&&lastVoice==CurrentSpeech&&DialogueMode()!="Social")
+            EndUnrecordedSpeech();
     }
     void ReplyFrame(string button){
         var person=partner!;
@@ -128,6 +133,9 @@ sealed partial class Player
         if(root.Read("TargetStudent")==person&&person.Int("Interaction")==DialogueConstant("StudentInteractionType","ClubKick"))
             ReplyFrame("A");
         if(wheel.Int("Show")!=0||root.Read("TargetStudent")==person)Run("DialogueWheelScript","End",wheel);
+        // End clears the label on a manual interruption. Stop its audio
+        // too, but let an impatient student's parting warning play out.
+        if(dialogueSubtitle.Child("Label").Read("text") is not string {Length:>0})Silence("subtitle");
         root["CanMove"]=1;
         root.Child("ShoulderCamera")["Repositioning"]=0;
         root["Interaction"]=0;
@@ -139,6 +147,7 @@ sealed partial class Player
         if(scene!="SchoolScene")throw new InvalidOperationException(scene);
         fuel=1500000;delta=.1f;horizontal=vertical=0;key="";notification=null;
         int before=socialWrites,serial=nextLine;
+        string? compliment=null;
         if(input=="Cancel"&&partner!=null){
             Silence("subtitle");
             return FinishDialogue();
@@ -156,6 +165,13 @@ sealed partial class Player
         }else{
             if(partner==null||partner.Int("StudentID")!=id)throw new InvalidOperationException("Conversation target changed.");
             string mode=DialogueMode();
+            if(mode=="Compliment"&&input=="A"){
+                // SocialScript resets Selected as it returns to the main list.
+                // Only the confirmed compliment is a spoken player statement.
+                var lines=SchoolData.GetProperty("choices").GetProperty("ComplimentButton");
+                int index=social.Int("Selected")-1;
+                if((uint)index<lines.GetArrayLength())compliment=lines[index].GetString();
+            }
             switch(mode){
                 case "Social" when input=="ResumeSocial":
                     conversation=null;conversationPartner=null;
@@ -174,7 +190,7 @@ sealed partial class Player
                 case "Task":Control(taskWindow,input);Run("TaskWindowScript","Update",taskWindow);break;
                 case "Complete":AdvanceTaskBanner(input);break;
                 case "Reply":
-                    if(input=="B"){EndUnrecordedSpeech();return FinishDialogue();}
+                    if(input=="B")return FinishDialogue();
                     ReplyFrame(input);
                     break;
             }
@@ -200,8 +216,15 @@ sealed partial class Player
         // UILabel. Only a new, visible answer is speech. Scrolling through
         // topics, descriptions and choices must remain silent.
         if(page is "Social" or "Study" or "Compliment" && (before!=socialWrites||input=="ResumeSocial") &&
-           serial==nextLine && social.Child("DialogueLabel").Read("text") is string answer)
-            SayText(person,answer,"normal");
+           social.Child("DialogueLabel").Read("text") is string answer){
+            if(serial==nextLine)SayText(person,answer,"normal",compliment);
+            else if(Pronounceable(compliment)&&speechChannels.TryGetValue("subtitle",out var reaction)&&
+                    reaction.Serial>serial&&reaction.Fill is {cue:"Persona"} reply&&reply.person==id){
+                // A matched persona can generate the reply before the final
+                // social caption is set. Keep one utterance for both turns.
+                reaction.Fill=reply with {text=answer,lead=compliment,before=compliment};
+            }
+        }
         string prefix=WheelPrefix();
         key="";
         return JsonSerializer.Serialize(new{

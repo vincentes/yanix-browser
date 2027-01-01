@@ -67,6 +67,7 @@ class Campus(World):
         self.pictures=[]
         self.sources=[]
         self.shape_weights={}
+        self.tree_meshes=set()
         self.geometry_cache=Cache(256)
         self.maps=Cache(128)
         self.cells=defaultdict(list)
@@ -123,6 +124,8 @@ class Campus(World):
                     mat=materials[min(len(materials)-1,part-first)] if materials else None
                     mid=self.material(mat)
                     row=self.out["materials"][mid]
+                    if len(row)>4 and 'tree' in row[4]:
+                        self.tree_meshes.add(key)
                     name=row[4].get("name","").lower() if len(row)>4 else ""
                     # Record the floor contact of static furniture before
                     # material batching removes its individual bounds.
@@ -154,12 +157,24 @@ class Campus(World):
         if noise >= 0:
             self.mip_limits[noise] = 512
         self.channel_mips=set()
+        entrance_maps={}
         for row in self.out['materials']:
             if len(row)<5:continue
             maps=row[4].get('maps',{})
             self.channel_mips.update(i for i in (row[4].get("normal",-1),*maps.values()) if i>=0)
             if row[0]<0:continue
             name=row[4].get('name','').lower()
+            # Fence diamonds, the gilt school crest and fine hedge cutouts
+            # need their authored sampler as well as their original atlas.
+            if name in {'tilingtrellis','new gate texture','gate',
+                    'hedge_leaves_02_d+a','hedge_leaves_d+a','hedge_d','longwalkwaypetals','walkway'}:
+                index=row[0]
+                if index not in entrance_maps:
+                    tex=self.resolve(*self.pictures[index]).read()
+                    sampler=tex.m_TextureSettings
+                    entrance_maps[index]=[tex.m_MipCount>1,sampler.m_FilterMode,sampler.m_Aniso]
+                row[4]['sampling']=entrance_maps[index]
+                self.mip_limits[index]=1024
             if 'tree' in row[4]:
                 # These few shared maps occupy most of the skyline. Keeping
                 # their full mip also prevents premultiplying packed normals.
@@ -239,7 +254,7 @@ class Campus(World):
         if geo is None:
             weights=self.shape_weights.get(key)
             model=self.sources[key].read() if weights else static_mesh(self.sources[key])
-            v,i,r=geometry(model)
+            v,i,r=geometry(model,tree=key in self.tree_meshes)
             # Bone-free skinned scenery still uses authored blend shapes. The
             # gym's three curtain channels, for example, default to fully open.
             if weights:
@@ -265,10 +280,17 @@ class Campus(World):
         dynamic={}
         def emit(vertices,indices):
             a=len(body)
-            body.extend(vertices.astype("<f4",copy=False).tobytes())
+            body.extend(vertices[:,:8].astype("<f4",copy=False).tobytes())
             b=len(body)
             body.extend(indices.astype("<u4",copy=False).tobytes())
             meshes.append([[a,b-a],[b,len(body)-b],[[0,len(indices)]]])
+            if vertices.shape[1]==9:
+                # Store occlusion separately so ordinary batches retain
+                # their original stride. Zero means no occlusion.
+                shade=np.rint(np.clip(1-vertices[:,8],0,1)*255).astype("u1")
+                meshes[-1].append([len(body),len(shade)])
+                body.extend(shade.tobytes())
+                body.extend(bytes((-len(body))%4))
             return len(meshes)-1
         for key,part,mat,transform,go in groups:
             era=self.variants.get(go,0)
@@ -278,6 +300,10 @@ class Campus(World):
                 continue
             try:
                 vertices,indices,ranges=self.read_geometry(key)
+                if key in self.tree_meshes:
+                    material=self.out["materials"][mat]
+                    if len(material)<5 or 'tree' not in material[4]:
+                        vertices=vertices[:,:8]
                 start,count=ranges[part]
                 if not count:continue
                 tri=indices[start:start+count]

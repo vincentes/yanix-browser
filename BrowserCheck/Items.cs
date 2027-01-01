@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.Json;
 using Microsoft.JSInterop;
 
@@ -35,7 +36,7 @@ sealed partial class Player {
                     label=s.Child("Prompt").ArrayOf("Text")[s.Int("ButtonID")]?.ToString()?.Trim()??label;
                     break;
                 case "CraftableItemScript":
-                    if(s.Int("ID") is not (1 or 2 or 7 or 9 or 19 or 20))continue;
+                    if(s.Int("ID") is not (1 or 2 or 5 or 7 or 8 or 9 or 19 or 20))continue;
                     label=s.Child("Prompt").ArrayOf("Text")[0]?.ToString()?.Trim()??label;
                     break;
                 case "PoisonBottleScript": break;
@@ -110,14 +111,14 @@ sealed partial class Player {
         bool reachBag=root.Num("ReachBagWeight")>0;
         root["ReachBagWeight"]=0f;
         return JsonSerializer.Serialize(new{
-            sign=PoolSignView(),weight=WeightView(),wear=WearViews(),degloving=root.Int("Degloving")!=0,sleeves=root.Child("GloveAttacher").Child("newRenderer").Child("shapes").Num("0")>0,
+            weaponCase=WeaponCaseView(),sign=PoolSignView(),weight=WeightView(),wear=WearViews(),degloving=root.Int("Degloving")!=0,sleeves=root.Child("GloveAttacher").Child("newRenderer").Child("shapes").Num("0")>0,
             storage=StorageViews(),reachBag,purchases=PurchaseViews(),snack=OfferingSnack,
             message,notified=message!=null&&message==notification,panels=WeaponPanels(),grip=Grip(),reach,equipped=root.Int("Equipped"),money=inventory.Num("Money"),
             sanity=root.Num("sanity"),reputation=rep.Num("Reputation")+rep.Num("PendingRep"),stained=root.Num("bloodiness")>0,
             facilities=FacilityViews(),work=WorkViews(),snacks=PurchaseCount(),drinks=I(inventory.ArrayOf("ItemsCollected").ElementAtOrDefault(5)),dirty=Equipped?.Int("Bloody")==1,evidence=Equipped?.Int("MurderWeapon")==1,
             slots=slots.Select(slot=>(slot as Slot)?.Read("Name")),
             supplies=Consumables.ToDictionary(k=>k,k=>inventory.Int(k+"Poisons")),
-            props=props.Values.Select(p=>new{id=p.Key,tid=p.Tid,name=p.Name,prompt=WeaponPrompt(p),button=GrabButton(p),at=PropXYZ(p.Script),active=OnFloor(p),ground=p.Type=="WeaponScript"&&Detectable(p),holder=ToolHolder(p.Script),slot=Array.IndexOf(slots,p.Script),type=p.Type,turn=p.Script.Int("Type")==3})
+            props=props.Values.Select(p=>new{id=p.Key,tid=p.Tid,name=p.Name,prompt=WeaponPrompt(p),button=GrabButton(p),distance=p.Script.Child("Prompt").Num("MinimumDistance"),at=PropXYZ(p.Script),active=OnFloor(p),ground=p.Type=="WeaponScript"&&Detectable(p),holder=ToolHolder(p.Script),slot=Array.IndexOf(slots,p.Script),type=p.Type,turn=p.Script.Int("Type")==3})
         });
     }
     public string WeaponHold(int slot,float elapsed){
@@ -131,28 +132,80 @@ sealed partial class Player {
         var previous=(key,delta,fuel);
         try{
             key="";delta=Math.Clamp(elapsed,0,.1f);fuel=1200000;
-            PlaceDroppedItem(weapon);
             Run("YandereScript","DropWeapon",root,slot);
             if(InHand(weapon))return "null";
-            PlaceDroppedItem(weapon);
-            weapon.Child("gameObject")["active"]=1;
             return Pack();
         }finally{(key,delta,fuel)=previous;}
     }
-    void PlaceDroppedItem(Slot weapon){
-        var pose=root.Child("transform");
-        var point=Sum(pose.Child("position"),ScaleVec(Facing(Angle(pose)),.75f));
-        weapon.Child("transform")["position"]=Sum(point,Vec(0,.08f,0));
+    // Live panel clearance belongs to a single input. Scripted NPC drops
+    // and later actions must not inherit a previous closed-door measurement.
+    (float Front,float Back,float Left)? release;
+    public string CarryInput(string command,int id,float value,float[] ranges){
+        if(ranges.Length!=3||ranges.Any(d=>!float.IsFinite(d)||d<0||d>1)||!float.IsFinite(value))
+            throw new ArgumentException("Invalid release geometry");
+        var previous=release;
+        try{
+            release=(ranges[0],ranges[1],ranges[2]);
+            return command switch{
+                "Hold"=>WeaponHold(id,value),
+                "Store"=>SchoolStorage(id,(int)value),
+                _=>Carry(command,id)
+            };
+        }finally{release=previous;}
+    }
+    // The nav scan has multiple stacked surfaces. Test each part of the
+    // release path on the same walkable layer instead of jumping through a
+    // wall or falling through a landing to whichever cell is closest.
+    Vector3 DropLanding(Vector3 start,Vector3 move){
+        if(nav==null)return start+move;
+        var ground=start;
+        int count=(int)MathF.Ceiling(move.Length()/.1f);
+        for(int i=1;i<=count;i++){
+            var sample=start+move*((float)i/count);
+            sample.Y=ground.Y+.35f;
+            if(nav.FloorBelow(sample) is not float floor||ground.Y-floor>.35f)break;
+            sample.Y=floor;
+            if(!nav.CanWalk(ground,sample))break;
+            ground=sample;
+        }
+        return ground;
+    }
+    void ReleaseTool(Slot weapon){
+        var body=root.Child("transform");
+        var origin=At(body);
+        var tr=weapon.Child("transform");
+        bool moving=weapon.Int("DoNotRelocate")==0&&
+            (root.Int("PersonaID")==4||root.Num("h")!=0||root.Num("v")!=0);
+        float reach=Math.Min(.75f,release?.Front??1);
+        var floor=moving?origin:DropLanding(origin,Pos(Facing(Angle(body)))*reach);
+        var point=Values(floor+Vector3.UnitY*.08f);
+        // Supply a real world position for the original distance checks.
+        // Drop can deliberately return to a rack, reparent or use a dump
+        // point. Only settle an object left under gravity.
+        if(weapon.Int("Undroppable")==0)tr["position"]=point;
+        Run("WeaponScript","Drop",weapon);
+        if(weapon.Int("Dumped")!=0||weapon.Int("Disposed")!=0||weapon.Int("Undroppable")!=0||
+           tr.Read("parent")!=null||weapon.Child("MyRigidbody").Int("isKinematic")!=0)return;
+        tr["position"]=point;
+        // Run WeaponScript.Update's original out-of-bounds correction and
+        // notification for the workshop, hillside and pool. Its destinations
+        // are airborne. Resolve the new local support before exposing them.
+        ContactBlock("WeaponScript","Update",weapon,0x05a8,0x08a7);
+        if(tr.Read("position")!=point&&nav!=null){
+            var moved=At(tr);
+            if(nav.FloorBelow(moved) is float support){
+                moved.Y=support+.08f;
+                tr["position"]=Values(moved);
+            }
+        }
     }
     public string Carry(string cmd,int id){
         if(scene!="SchoolScene")throw new InvalidOperationException(scene);
         fuel=1200000;key="";delta=1f/30;notification=null;
-        var before=root.ArrayOf("Weapon").OfType<Slot>().ToArray();
         string? message=null;
-        if(cmd is "Drop" or "Take" or "Slot" or "Menu")
-            foreach(var held in before)PlaceDroppedItem(held);
         switch(cmd){
             case "List":break;
+            case "Case":UseWeaponCase(id);break;
             case "Menu" when id is >=1 and <=14:
                 var book=root.Read("Bookbag") as Slot;
                 var container=root.Read("Container") as Slot;
@@ -186,20 +239,17 @@ sealed partial class Player {
                 break;
             case "Drop":
                 if(Equipped is Slot w&&w.Int("Undroppable")==0){
-                    Run("WeaponScript","Drop",w);
+                    ReleaseTool(w);
                     Run("YandereScript","Unequip",root);
                 }
                 break;
             default:throw new ArgumentException("Unknown inventory action");
         }
-        foreach(var previous in before.Where(w=>!InHand(w)&&w.Int("Disposed")==0)){
-            PlaceDroppedItem(previous);
-            previous.Child("gameObject")["active"]=1;
-        }
         return Pack(message??notification);
     }
 }
 public static partial class BrowserPlayer{
+    [JSInvokable]public static string CarryInput(string command,int id,float value,float[] ranges)=>live!.CarryInput(command,id,value,ranges);
     [JSInvokable]public static string WeaponHold(int slot,float elapsed)=>live!.WeaponHold(slot,elapsed);
     [JSInvokable]public static string Carry(string command,int id)=>live!.Carry(command,id);
 }

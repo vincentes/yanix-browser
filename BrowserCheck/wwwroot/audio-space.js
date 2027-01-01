@@ -79,8 +79,10 @@ export function acousticSpace(boxes=[],scene='SchoolScene',doors=[]){
   for(const box of boxes){
     const b=obstacle(box)
     if(!b)continue
-    const x0=Math.floor((box.x-box.r)/cell),x1=Math.floor((box.x+box.r)/cell)
-    const z0=Math.floor((box.z-box.r)/cell),z1=Math.floor((box.z+box.r)/cell)
+    // A panel can swing or slide beyond its initial cell after indexing.
+    const reach=box.acousticDoor?box.r*3:box.r
+    const x0=Math.floor((box.x-reach)/cell),x1=Math.floor((box.x+reach)/cell)
+    const z0=Math.floor((box.z-reach)/cell),z1=Math.floor((box.z+reach)/cell)
     const record={box,b,stamp:0}
     for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){
       const k=key(x,z)

@@ -135,6 +135,9 @@ sealed partial class Player
             return state.Num("length")/state.Num("speed");
         }
 
+        Vector3? LooseKey=>handle.Child("transform").Read("parent")==null&&handle.Int("enabled")!=0?
+            Matrix(handle.Child("transform")).Translation:null;
+
         void KeyUpdate()
         {
             // The nav grid grounds the destination and the student separately.
@@ -142,7 +145,28 @@ sealed partial class Player
             var moving=!holder.Arrived||holder.Paused||holder.Finished||owner.Int("Following")!=0||
                 owner.Int("Distracted")!=0||owner.Int("Distracting")!=0;
             owner["DistanceToDestination"]=moving?float.PositiveInfinity:0f;
-            if(handle.Int("enabled")!=0)Call("PickpocketScript","Update",handle);
+            if(handle.Int("enabled")==0)return;
+            var tr=handle.Child("transform");
+            if((holder.Finished||owner.Int("Tranquil")!=0)&&tr.Read("parent") is Slot hook){
+                // The source drops this prompt when its owner falls. Preserve
+                // the world transform through the actual SetParent(null).
+                FromCampus(holder.Transform);
+                CampusTransform(hook,holder.Transform,Vec(0,0,0),Quat(Quaternion.Identity));
+                var go=handlePrompt.Child("gameObject");
+                go["transform"]=tr;go["active"]=1;
+                handle["gameObject"]=tr["gameObject"]=go;
+                go.Child("BoxCollider");go.Child("Rigidbody");
+            }
+            Call("PickpocketScript","Update",handle);
+            if(LooseKey is Vector3 at){
+                var floor=player.nav!.Ground(holder.Position).Y;
+                if(at.Y>floor+.045f){
+                    float speed=handle.Num("dropSpeed")+9.81f*player.delta;
+                    handle["dropSpeed"]=speed;
+                    at.Y=MathF.Max(floor+.045f,at.Y-speed*player.delta);
+                    tr["localPosition"]=Point(at);
+                }
+            }
         }
 
         void React()
@@ -175,6 +199,10 @@ sealed partial class Player
 
         bool InReach(Vector3 pos)
         {
+            if(LooseKey is Vector3 point){
+                float radius=handlePrompt.Num("MinimumDistance");
+                return root.Int("CanMove")!=0&&handlePrompt.Int("enabled")!=0&&Vector3.DistanceSquared(point,pos)<=radius*radius;
+            }
             if(handle.Int("enabled")==0||handlePrompt.Int("enabled")==0||reacting||holder.Paused||holder.Finished||
                owner.Int("KeyStolen")!=0||owner.Int("Routine")==0||root.Int("CanMove")==0||
                root.Int("Armed")!=0||root.Int("Aiming")!=0||root.Int("Chased")!=0||root.Int("Chasers")>0||
@@ -247,6 +275,7 @@ sealed partial class Player
             string role=reacting?pose.Read("clip") as string??"":holder.Current.Patrol.Length>0&&holder.Arrived&&!holder.Paused?patrol:"";
             return JsonSerializer.Serialize(new{
                 active=Stealing,available=InReach(pos),visible,held=holdMeter.Num("fillAmount"),
+                dropped=LooseKey is Vector3 at?Coordinates(at):null,
                 panel=visible&&handle.Child("PickpocketPanel").Int("enabled")!=0,
                 bar=handle.Child("TimeBar").Num("fillAmount"),key=owner.Int("KeyStolen")!=0,
                 label=((Slot)handlePrompt.ArrayOf("Label")[3]!).Read("text")?.ToString()?.Trim(),

@@ -45,6 +45,21 @@ for (const [name, meta] of Object.entries(catalog)) {
   if (name === '/runtime/scene') {
     const scene = JSON.parse(body)
     assert(!scene.cloudVoices && !scene.localVoices && !scene.recordings && !scene.effects)
+    // Catch an old export paired with a new player before it reaches school.
+    assert(scene.school.grid.weaponCase.key)
+    assert(scene.school.doors.some(door => door.opener))
+    assert.equal(scene.school.templates.length, 2)
+    for (const student of scene.school.templates) {
+      assert.equal(student.handling.skeleton.parts.length, 11)
+    }
+  }
+  if (name === '/runtime/students' || name === '/runtime/classic') {
+    const { students } = header(body)
+    assert.equal(students.length, 2, name)
+    for (const student of students) {
+      assert.equal(student.photoBoxes.face.length, 16, name)
+      assert.equal(student.photoBoxes.back.length, 16, name)
+    }
   }
   if (name === '/runtime/stage/HomeScene') {
     const { cast } = header(body)

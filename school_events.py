@@ -14,6 +14,7 @@ def events(root,level,controllers,coords):
     gestures=set()
     durations={}
     orbits={}
+    offers={}
     prompts={}
     rival_bag={}
     pool={}
@@ -68,7 +69,7 @@ def events(root,level,controllers,coords):
                     coords.point(index)
                 # Clock and subtitle durations also apply to unvoiced events.
                 if not ref.get("m_FileID"):continue
-                if name not in ("EventClip","InterruptedClip") and not (kind=="SisterScriptsScript" and name=="Clips") and not (kind.startswith(("Osana","RivalMorning","RivalAfterClass")) and name.endswith("SpeechClip")):continue
+                if not (kind=="OfferHelpScript" and name in ("ShortSilence","EventClipWeek2","AltClip")) and name not in ("EventClip","InterruptedClip") and not (kind=="SisterScriptsScript" and name=="Clips") and not (kind.startswith(("Osana","RivalMorning","RivalAfterClass")) and name.endswith("SpeechClip")):continue
                 file=ref["m_FileID"]
                 if file not in files:files[file]=asset_file(root/Path(level.externals[file-1].path).name)
                 duration=files[file].objects[ref["m_PathID"]].read().m_Length
@@ -76,6 +77,12 @@ def events(root,level,controllers,coords):
         names=fields.get("EventAnim",[])
         prefix="f02_" if kind in ("OsanaTuesdayLunchEventScript","OsanaWednesdayLunchEventScript","OsanaPoolEventScript") else ""
         gestures.update(prefix+text for text in ([names] if isinstance(names,str) else names) if text)
+        if kind=="OfferHelpScript":
+            gestures.add("f02_nervousLeftRight_00")
+            source=next(p.component.path_id for p in go.m_Component
+                        if level.objects[p.component.path_id].type.name=="AudioSource")
+            spec=level.objects[source].read_typetree()
+            offers[key]=dict(source=source,near=spec["MinDistance"],far=spec["MaxDistance"])
         if kind=="OsanaMorningFriendEventScript":
             for key in ("LongAnimA","LongAnimB","InterruptedAnim","AltEventAnim"):
                 clips=fields.get(key,[])
@@ -105,7 +112,7 @@ def events(root,level,controllers,coords):
         if clip.peek_name()!=name:raise ValueError("Unsupported school animation")
         player[name]=clip_duration(clip)
     return dict(transforms=records,ambient=ambient,durations=durations,gestures=sorted(gestures),orbits=orbits,prompts=prompts,
-                rivalBag=rival_bag,player=player,pool=pool)
+                rivalBag=rival_bag,player=player,pool=pool,offers=offers)
 
 
 def lunch_items(source,proto,script_for,schema_for):
@@ -172,11 +179,11 @@ def motions(root,files,source,proto,gestures):
         "ShockAnim","BullyReactAnim","ScreamAnim","StopAnim","GuardAnim","PonderAnim",
         "DistractAnim","ScaredIdleAnim","AggressiveAnim","ThreatenedAnim",
         "CallAnim","PickUpAnim","InspectAnim","InspectBloodAnim","LandLineAnim","ParanoidAnim",
-        "SleuthIdleAnim","SleuthWalkAnim","SleuthScanAnim","SleuthReportAnim",
+        "SleuthIdleAnim","SleuthWalkAnim","SleuthScanAnim","SleuthReportAnim","TossNoteAnim","KeepNoteAnim",
         "ParanoidWalkAnim","SocialReportAnim","SocialTerrorAnim","EvilAnim","EvilWitnessAnim",
         "CowardAnim","DefendAnim","PinDownAnim","ReadyToFightAnim","SprayAnim",
         "StruggleAnim","StruggleWonAnim","StruggleLostAnim","CounterAnim") if actor.get(field))
-    wanted.update(("onComputer_00","f02_onComputer_00","thinking_00","f02_thinking_00","impatientWait_00",
+    wanted.update(("onComputer_00","f02_onComputer_00","thinking_00","f02_thinking_00","impatientWait_00","f02_impatientWait_00",
                    "f02_pondering_00","idleConfident_00","walkConfident_00","idleChill_01","walkChill_01",
                    "idleChill_00","walkChill_00","f02_idleGraceful_00","f02_walkGraceful_00",
                    "f02_idleScholarly_00","f02_walkScholarly_00"))

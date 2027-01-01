@@ -45,7 +45,14 @@ sealed partial class Player {
             foreach(string field in new[]{"CustomText","PersonaName","TopicName"})
                 if(source.Read(field) is string value)notices[field]=value;
         }
+        int before=notifications.Count;
         Run("NotificationManagerScript","DisplayNotification",notices,kind);
+        if(notifications.Count>before){
+            // Keep the original category through animation and save/load.
+            // Localized captions and custom messages need no string matching.
+            notifications[^1]["noticeKind"]=module.GetType("NotificationType").Fields
+                .FirstOrDefault(f=>f.HasConstant&&I(f.Constant)==kind)?.Name;
+        }
         notification=notifications.LastOrDefault()?.Child("Label").Read("text") as string;
         return null;
     }

@@ -1,3 +1,4 @@
+import {schoolNotes} from './school-notes.js'
 import {observation} from './school-observation.js'
 import {rivalBagMenu} from './schoolbag.js'
 import {saleDecor} from './school-sale.js'
@@ -5,6 +6,7 @@ import {saleDecor} from './school-sale.js'
 // Keep the original desk objects attached to their streamed campus cells.
 // Static wrapping meshes also carry their own instance IDs in the event area.
 export function schoolEvents({settings,call,view,refresh,witnesses,...options}){
+  const notes=schoolNotes({call,refresh,...options})
   const spy=observation({call,...options})
   const bag=rivalBagMenu({settings,call,witnesses,refresh,view,...options})
   const props=new Map()
@@ -14,6 +16,8 @@ export function schoolEvents({settings,call,view,refresh,witnesses,...options}){
     const look=spy.nearest(pos)
     if(look)return look
     if(spy.active)return
+    const locker=notes.nearest(pos)
+    if(locker)return locker
     if(desk?.spot){
       const [x,y,z]=desk.spot
       if(Math.hypot(x-pos.x,y-pos.y,z-pos.z)<=desk.distance)return {
@@ -68,10 +72,12 @@ export function schoolEvents({settings,call,view,refresh,witnesses,...options}){
   function tick(dt,crowd){
     if((remaining-=dt)>0)return
     const event=call('SchoolEvents')
+    notes.update(event.locker,event.help)
+    crowd.displayLocker(event.locker)
     desk=event.desk
     pool=event.pool
     options.weightEvent?.(pool?.weight??null)
-    remaining=event.cast.length||desk?.action ? 0 : .3
+    remaining=event.help||event.cast.length||desk?.action||event.locker?.mark ? 0 : .3
     for(const state of event.props)props.get(state.id)?.(state)
     const key=event.props.filter(p=>p.active&&p.enabled).map(p=>p.id).join('/')
     if(key!==availability){availability=key;refresh()}
@@ -93,7 +99,7 @@ export function schoolEvents({settings,call,view,refresh,witnesses,...options}){
     crowd.displayPool(pool)
     crowd.displayDesk(event.graffiti)
   }
-  return {bind,tick,spy,nearest,get active(){return spy.active||!!pool?.action||!!book?.action||!!desk?.action},
-    gameAction(dt){return spy.tick(dt)??pool?.action??book?.action??desk?.action},
+  return {bind,tick,spy,nearest,get active(){return !!notes.action||spy.active||!!pool?.action||!!book?.action||!!desk?.action},
+    gameAction(dt){return notes.motion()??spy.tick(dt)??pool?.action??book?.action??desk?.action},
     refresh(crowd){remaining=0;tick(0,crowd)}}
 }

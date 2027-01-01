@@ -64,7 +64,8 @@ sealed partial class Player
         // CharacterController is a vertical capsule. Use the endpoints of
         // its centre segment, including the short crouch and crawl capsules.
         var (height,center)=playerStance switch{
-            1=>(.9f,.55f),2=>(.5f,.33333f),_=>(bodyHeight,bodyCenter)
+            1=>(.9f,.55f),2=>(.5f,.33333f),
+            _ when root.Child("MyController").Num("height")==1.55f=>(1.55f,.875f),_=>(bodyHeight,bodyCenter)
         };
         float half=Math.Max(0,height*.5f-bodyRadius);
         var bottom=playerPosition+Vector3.UnitY*(center-half);

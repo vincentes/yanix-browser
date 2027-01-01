@@ -152,12 +152,7 @@ sealed partial class Player
         }
         var target=At(spot);
         if(Vector3.DistanceSquared(target,p.Position)>.04f){
-            SteerFavor(p,target,dt,.2f);
-            if(p.Next>=p.Path.Count&&Vector3.DistanceSquared(target,p.Position)<1.21f){
-                var d=target-p.Position;
-                if(d.LengthSquared()>.0001f)p.Position+=Vector3.Normalize(d)*Math.Min(d.Length(),p.Speed*dt);
-                p.Pose=1;
-            }
+            SteerFavor(p,target,dt,.2f,p.Speed);
             return true;
         }
         p.Arrived=true;

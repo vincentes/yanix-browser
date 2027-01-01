@@ -6,7 +6,7 @@ using Mono.Cecil.Cil;
 sealed partial class Player
 {
     float vertical, horizontal, yaw, dx, dz;
-    Instruction? endOfLocomotion;
+    Instruction? endOfLocomotion, endOfAimMovement;
     readonly Slot camera = new();
     static Slot Vec(float x, float y, float z) => new Slot { { "x", x }, { "y", y }, { "z", z } };
     static Slot ScaleVec(Slot p, float m) => Vec(p.Num("x") * m, p.Num("y") * m, p.Num("z") * m);
@@ -48,6 +48,7 @@ sealed partial class Player
         PrepareItems();
         PrepareEncounters();
         PrepareFacilities();
+        PrepareHandling();
         if(manager.Int("MissionMode")!=0)PrepareMission();
         PrepareClubs();
         StartSchoolScreens();
@@ -58,10 +59,34 @@ sealed partial class Player
         var mouse = code.First(i => i.Operand is MethodReference r && r.Name == "GetMouseButton");
         var guard = code.TakeWhile(i => i != mouse).Last(i => i.Operand is FieldReference f && f.Name == "NearSenpai");
         endOfLocomotion = guard.Previous;
+        endOfAimMovement = code.First(i => i.OpCode.Code == Code.Ldstr && i.Operand as string == "Mouse X");
+        ApplySchoolStance(0);
         if (endOfLocomotion.OpCode.Code != Code.Ldarg_0) throw new InvalidDataException("Locomotion guard not found");
         skipped.Add("YandereScript.Start / non-movement logic");
     }
-    public string Move(float x, float y, float z, float look, float h, float v, bool sprint, float elapsed)
+    // The capsule in the serialized scene is slightly taller than the one
+    // Uncrouch creates. Keep both the initial and restored dimensions.
+    void ApplySchoolStance(int next)
+    {
+        var state = root.Child("Stance");
+        var body = root.Child("MyController");
+        next = Math.Clamp(next, 0, 2);
+        playerStance = next;
+        if (state.Int("current") != next) Run("Stance", "set_Current", state, next);
+        if (!body.ContainsKey("posture"))
+        {
+            body.TryAdd("radius", bodyRadius);
+            body["height"] = bodyHeight;
+            body["center"] = Vec(0, bodyCenter, 0);
+            body["posture"] = 0;
+        }
+        if (body.Int("posture") == next) return;
+        Run("YandereScript", next == 1 ? "Crouch" : next == 2 ? "Crawl" : "Uncrouch", root);
+        body["posture"] = next;
+    }
+
+    public string Move(float x, float y, float z, float look, float h, float v, bool sprint, float elapsed,
+                       int posture = -1, bool aiming = false)
     {
         bool street=scene=="StreetScene";
         if (!street&&scene != "HomeScene" && scene != "SchoolScene") throw new InvalidOperationException(scene);
@@ -71,10 +96,39 @@ sealed partial class Player
         transform["position"] = Vec(x, y, z);
         if (!transform.ContainsKey("rotation")) transform["rotation"] = Rotation(look);
         yaw = look; dx = dz = 0; horizontal = h; vertical = v; key = sprint ? "LB" : "";
-        delta = Math.Clamp(elapsed, 0, .05f); fuel = 100000;
-        Run(street?"StalkerYandereScript":home ? "HomeYandereScript" : "YandereScript", home ? "Update" : "UpdateMovement", actor);
+        // Match the school clock and crowd during slow frames. Integrate turns
+        // in short intervals so one late render does not snap the actor around.
+        var interval = Math.Clamp(elapsed, 0, .1f);
+        int count = interval > .05f ? 2 : 1;
+        delta = interval / count; fuel = 100000;
+        bool atSchool = !(home || street);
+        if (atSchool && posture >= 0)
+        {
+            ApplySchoolStance(posture);
+            // The browser already resolves the toggle preference into a held input.
+            actor["ToggleRun"] = 0;
+            actor["Aiming"] = I(aiming);
+            if (aiming) transform["rotation"] = Rotation(look);
+        }
+        var previousStop = stopAt;
+        try
+        {
+            if (atSchool) stopAt = endOfAimMovement;
+            for (int i = 0; i < count; ++i)
+                Run(street?"StalkerYandereScript":home ? "HomeYandereScript" : "YandereScript", home ? "Update" : "UpdateMovement", actor);
+        }
+        finally { stopAt = previousStop; }
+        if (atSchool && posture >= 0)
+        {
+            // The controller raises a crawling runner to a crouch.
+            playerStance = actor.Child("Stance").Int("current");
+            actor.Child("MyController")["posture"] = playerStance;
+        }
         var animation = actor.Child(street?"MyAnimation":"CharacterAnimation");
-        return JsonSerializer.Serialize(new object?[] { dx, dz, transform.Child("rotation").Num("yaw"), animation.Read("clip"), animation.Num("blend") });
+        var angle = transform.Child("rotation").Num("yaw");
+        if (atSchool && posture >= 0)
+            return JsonSerializer.Serialize(new object?[] { dx, dz, angle, animation.Read("clip"), animation.Num("blend"), playerStance });
+        return JsonSerializer.Serialize(new object?[] { dx, dz, angle, animation.Read("clip"), animation.Num("blend") });
     }
     public string Clock(int frames)
     {
@@ -92,7 +146,7 @@ sealed partial class Player
         fuel=100000;
         float atmosphere=Truth(Run("SchoolGlobals","get_SchoolAtmosphereSet",null))
             ? Math.Clamp(Convert.ToSingle(Run("SchoolGlobals","get_SchoolAtmosphere",null)),0f,1f):1f;
-        return JsonSerializer.Serialize(new[] { c.Read("TimeText"), c.Child("DayLabel").Read("text"), c.Child("PeriodLabel").Read("text"), c.Num("PresentTime"),c.Num("HourTime"),challenge?MissionReport():null,dayEnded,NoticeState(),atmosphere,c.Int("bellCue") });
+        return JsonSerializer.Serialize(new[] { c.Read("TimeText"), c.Child("DayLabel").Read("text"), c.Child("PeriodLabel").Read("text"), c.Num("PresentTime"),c.Num("HourTime"),challenge?MissionReport():null,dayEnded,NoticeState(),atmosphere,c.Int("bellCue"),root.Num("sanity") });
     }
     public string Depart()
     {
@@ -117,6 +171,8 @@ sealed partial class Player
 public static partial class BrowserPlayer
 {
     [JSInvokable] public static string Move(float x, float y, float z, float look, float h, float v, bool sprint, float elapsed) => live!.Move(x, y, z, look, h, v, sprint, elapsed);
+    [JSInvokable] public static string SchoolMove(float x, float y, float z, float look, float h, float v, bool sprint, float elapsed, int posture, bool aiming)
+        => live!.Move(x, y, z, look, h, v, sprint, elapsed, posture, aiming);
     [JSInvokable] public static string Clock(int frames) => live!.Clock(frames);
     [JSInvokable] public static string MissionChoice(string cmd)=>live!.MissionButton(cmd);
     [JSInvokable] public static string Depart() => live!.Depart();

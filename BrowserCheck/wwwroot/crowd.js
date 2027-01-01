@@ -13,6 +13,7 @@ import {audibleMotion} from './foot-contact.js'
 import {particleSystems} from './arcade-particles.js'
 import {effect} from './sound.js'
 import {poolTrip} from './school-pool.js'
+import {paperModels} from './school-notes.js'
 import {deskWriting} from './school-desk.js'
 
 const motions=['stretch_00','stretch_01','stretch_02','poolDive_00','poolSwim_00','poolExit_00','Water']
@@ -169,6 +170,7 @@ export async function cast(bytes,roster,call,uniforms,models,get,signal){
   const flash=witnessFlashes(source,group)
   const speech=speechLines(source,group)
   const pool=poolTrip(source,group)
+  const paper=paperModels(source,group)
   const desk=deskWriting(source,group)
   const shoes=lockerModels(source)
   const displayBag=placedBag(source,group)
@@ -206,6 +208,7 @@ export async function cast(bytes,roster,call,uniforms,models,get,signal){
   }
   const people=roster.map(person)
   function reset(roster){
+    paper?.reset()
     const existing=new Map(people.map(p=>[p.info.id,p]))
     people.length=0
     for(const info of roster){
@@ -303,14 +306,17 @@ export async function cast(bytes,roster,call,uniforms,models,get,signal){
         p.elapsed=0
       }
     }
+    paper?.update(dt)
     flash?.(people,dt)
     speech(people)
     details?.update(dt,people,pos,look)
     return shown
   }
+  function displayLocker(state){paper?.sync(state,people)}
   function displayPool(state){pool?.update(state,{people,show},currentQuality)}
-  return {people,group,update,quality,attachWeekday,displayBook,displayPool,displayDesk:desk.update,displayBag,show,reset,get sale(){return sale},dispose(){
+  return {people,group,update,quality,attachWeekday,displayBook,displayPool,displayLocker,displayDesk:desk.update,displayBag,show,reset,get sale(){return sale},dispose(){
     sale?.dispose()
+    paper?.reset()
     desk.dispose()
     pool?.dispose()
     if(book){group.remove(book.root);book.dispose()}

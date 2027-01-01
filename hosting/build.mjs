@@ -27,7 +27,7 @@ for (const name of files.filter(name => /\.(js|wasm|dat)$/.test(name))) {
 }
 copyFileSync(join(framework, loader), join(folder, '_framework/dotnet.js'))
 for (const name of ['player.css', 'conversation.css', 'skin.css', 'school-screen.css',
-                    'school-cabinets.css', 'blossom.svg', 'favicon.svg', 'favicon.ico']) {
+                    'school-cabinets.css', 'touch.css', 'blossom.svg', 'favicon.svg', 'favicon.ico']) {
   copyFileSync(join(web, name), join(folder, name))
 }
 copyFileSync(join(web, 'vendor/three-LICENSE.txt'), join(folder, 'three-LICENSE.txt'))

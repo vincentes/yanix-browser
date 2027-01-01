@@ -15,6 +15,24 @@ sealed partial class Player
         return SchoolBucket(buttons,dt,x,y,z,yaw);
     }
 
+    // Unity tests the two box colliders, including the shoe's yaw and the
+    // animation-driven tilt of the mop. Use all 15 separating axes in mop space.
+    static bool HeadTouchesPrint(Vector3 offset,Vector3 head,Slot tr,Quaternion inverse){
+        var foot=Pos(tr.Child("dimensions"))*.5f;
+        var yaw=tr.Child("eulerAngles").Num("y")*MathF.PI/180;
+        var rotation=inverse*Quaternion.CreateFromAxisAngle(Vector3.UnitY,yaw);
+        var x=Vector3.Transform(Vector3.UnitX*foot.X,rotation);
+        var y=Vector3.Transform(Vector3.UnitY*foot.Y,rotation);
+        var z=Vector3.Transform(Vector3.UnitZ*foot.Z,rotation);
+        var bounds=head+Vector3.Abs(x)+Vector3.Abs(y)+Vector3.Abs(z);
+        if(Vector3.Clamp(offset,-bounds,bounds)!=offset)return false;
+        bool Gap(Vector3 axis)=>MathF.Abs(Vector3.Dot(offset,axis))>Vector3.Dot(head,Vector3.Abs(axis))+
+            MathF.Abs(Vector3.Dot(x,axis))+MathF.Abs(Vector3.Dot(y,axis))+MathF.Abs(Vector3.Dot(z,axis))+1e-6f;
+        bool Separated(Vector3 side)=>Gap(side)||Gap(Vector3.Cross(side,Vector3.UnitX))||
+            Gap(Vector3.Cross(side,Vector3.UnitY))||Gap(Vector3.Cross(side,Vector3.UnitZ));
+        return !Separated(x)&&!Separated(y)&&!Separated(z);
+    }
+
     void SweepContacts(Slot mop,float[] head,float elapsed){
         if(Pools.Length==0||elapsed<=0)return;
         var center=new Vector3(head[0],head[1],head[2]);
@@ -31,15 +49,7 @@ sealed partial class Player
                 var hit=tr.Child("Collider");
                 var offset=Vector3.Transform(At(tr)-center,inverse);
                 if(tr.Int("foot")!=0){
-                    // Project the two horizontal axes of the existing shoe
-                    // trigger into mop space, keeping the correct footprint yaw.
-                    var foot=Pos(tr.Child("dimensions"))*.5f;
-                    var yaw=tr.Child("eulerAngles").Num("y")*MathF.PI/180;
-                    var rotation=inverse*Quaternion.CreateFromAxisAngle(Vector3.UnitY,yaw);
-                    var bounds=half+Vector3.Abs(Vector3.Transform(Vector3.UnitX*foot.X,rotation))+
-                        Vector3.Abs(Vector3.Transform(Vector3.UnitY*foot.Y,rotation))+
-                        Vector3.Abs(Vector3.Transform(Vector3.UnitZ*foot.Z,rotation));
-                    if(Vector3.Clamp(offset,-bounds,bounds)!=offset)continue;
+                    if(!HeadTouchesPrint(offset,half,tr,inverse))continue;
                 }else{
                     var r=hit.Num("radius")*tr.Child("localScale").Num("x");
                     if(Vector3.DistanceSquared(Vector3.Clamp(offset,-half,half),offset)>r*r)continue;

@@ -208,6 +208,26 @@ def speech_lines(world,rig,student):
     return effects
 
 
+def photo_boxes(rig,student):
+    """Head-local ray transforms for the two ShutterScript hit volumes."""
+    import numpy as np
+    from world import matrix,flat
+    head=student["Head"]["m_PathID"]
+    def inverse(field):
+        box=rig.read(student[field]["m_PathID"])
+        node=rig.read(box.m_GameObject.path_id)
+        tid=node.m_Component[0].component.path_id
+        local=np.diag([*xyz(box.m_Size),1.])
+        local[:3,3]=xyz(box.m_Center)
+        while tid!=head:
+            if not tid:raise ValueError(field+" is outside the head hierarchy")
+            joint=rig.read(tid)
+            local=matrix(joint)@local
+            tid=joint.m_Father.path_id
+        return flat(np.linalg.inv(local))
+    return dict(face=inverse("FaceCollider"),back=inverse("NotFaceCollider"))
+
+
 def styles(w,template,roster,classic=False):
     student=template["StudentScript"]
     cosmetic=template["CosmeticScript"]
@@ -285,9 +305,11 @@ def styles(w,template,roster,classic=False):
     names={r:n for r,n in names.items() if n in rig.clips}
     assert 'idle' in names and 'walk' in names
     speech=speech_lines(w,rig,student)
+    note_hand=rig.joint(student["LeftHand"]["m_PathID"])
     common_count=len(rig.bones)
     from school_shoes import shoes
     footwear=shoes(w,rig,template,classic)
+    footwear["noteHand"]=note_hand
     stockings=socks(rig,template)
     from student_accessories import accessories as ornaments
     extras=ornaments(rig,template,roster,classic)
@@ -334,7 +356,7 @@ def styles(w,template,roster,classic=False):
             senpai[style]=dict(hair=hair,atlas=rig.renderers[hair]['materials'][0][0])
         w.mip_limit=common_mip
     from actor_dynamics import dynamics
-    return dict(**rig.describe(),speech=speech,dynamics=dynamics(rig),bodies=bodies,fabrics=fabrics,stockings=stockings,extras=extras,base=common_count,names=names,variants=variants,props=accessories,lunch=lunch,spine=spine,seatedBones=seated,shoes=footwear,senpai=senpai)
+    return dict(**rig.describe(),photoBoxes=photo_boxes(rig,student),speech=speech,dynamics=dynamics(rig),bodies=bodies,fabrics=fabrics,stockings=stockings,extras=extras,base=common_count,names=names,variants=variants,props=accessories,lunch=lunch,spine=spine,seatedBones=seated,shoes=footwear,senpai=senpai)
 
 
 def witness_flash(world,template,field):
@@ -398,6 +420,9 @@ def build(path,metadata,era):
     templates=metadata['templates']
     w=World(path,12,source=templates[0]["source"],mip_limit=512)
     w.out["students"]=[styles(w,p,metadata[era],era=='classic') for p in templates]
+    if metadata["events"].get("notes"):
+        from school_notes import paper
+        w.out["notes"]=paper(w,metadata["events"]["notes"])
     if metadata["events"].get("pool"):
         w.out["pool"]=pool_assets(w,metadata,era=="classic")
     if era!="classic":

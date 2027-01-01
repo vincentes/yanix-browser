@@ -344,7 +344,8 @@ sealed partial class Player
             foreach(var sb in suitorBoosts.Values)
                 if(sb.Script.Int("Boosting")!=0)Run("SuitorBoostScript","Update",sb.Script);
             foreach(var nl in noteLockers.Values)
-                if(nl.Script.Int("NoteLeft")!=0||nl.Script.Int("CheckingNote")!=0)Run("NoteLockerScript","Update",nl.Script);
+                if((manager.Int("LockerReady")==0||nl.Script!=selectedLocker)&&
+                    (nl.Script.Int("NoteLeft")!=0||nl.Script.Int("CheckingNote")!=0))Run("NoteLockerScript","Update",nl.Script);
             if(safeScript!=null&&safeScript.Int("Open")!=0&&safeScript.Int("enabled")!=0)
                 Run("SafeScript","Update",safeScript);
             if(datingMinigame!=null&&datingMinigame.Int("Matchmaking")!=0)

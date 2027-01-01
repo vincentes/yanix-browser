@@ -21,7 +21,7 @@ sealed partial class Player
         public required Assignment[] Plan;
         public int Id,Phase,Next,Waypoint,Pose,Leader;
         public float Yaw,Speed,Wait,SteerTimer;
-        public Vector3 Position;
+        public Vector3 Position,FrameStart;
         public bool Arrived,Paused,Finished;
         public List<Vector3> Path=[];
         public Assignment Current=>Plan[Phase];
@@ -115,12 +115,27 @@ sealed partial class Player
         PrepareRivalDay(false);
         PrepareSleuths();
         PrepareDesk();
+        PrepareNotes();
         foreach(var actor in pupils){
             int id=actor.Int("StudentID");
             var transform=actor.Child("transform");
+            var spawn=nav.Ground(At(transform));
+            // A few authored spawns straddle the edge of a locker, office
+            // wall or the entry path. Start on the nearest clear tile on
+            // this floor instead of walking out through the obstruction.
+            if(!nav.CanWalk(spawn,spawn)){
+                int anchor=nav.Nearest(spawn);
+                if(anchor>=0){
+                    var point=nav.Point(anchor);
+                    if(Vector3.DistanceSquared(point,spawn)<1f&&MathF.Abs(point.Y-spawn.Y)<.35f){
+                        spawn=point;
+                        transform["position"]=Values(spawn);
+                    }
+                }
+            }
             var resident=new Resident {
                 Script=actor,Transform=transform,Id=id,Speed=actor.Num("WalkSpeed"),
-                Position=nav.Ground(At(transform)),Yaw=Angle(transform),Plan=Schedule(actor),
+                Position=spawn,Yaw=Angle(transform),Plan=Schedule(actor),
                 Leader=(actor.Read("FollowTarget") as Slot)?.Int("StudentID")??0
             };
             people[id]=resident;
@@ -179,12 +194,25 @@ sealed partial class Player
     {
         // Spray sets Fleeing as well. Finish the contact animation and its
         // equipment/effect cues before handing control back to the witness.
+        // Time skips can advance several seconds at once. Only the student
+        // collecting a note or travelling to a meeting needs short steps.
+        if(dt>.201f&&selectedLocker.Read("Student")==p.Script&&
+           (selectedLocker.Int("NoteLeft")!=0||lockerFinder.Read("TargetedStudent")==p.Script)){
+            while(dt>.0001f){
+                var step=Math.Min(dt,.2f);
+                TickLockerFinder(step);TickResident(p,step,hour);dt-=step;
+            }
+            return;
+        }
         if(p.Script.Int("DeskMotion")!=0)p.Script["DeskMotion"]=0;
         if(p.Script.Int("SleuthMotion")!=0)p.Script["SleuthMotion"]=0;
+        if(p.Script.Int("CheckingNote")!=0&&TickReading(p,dt))return;
         if(p.Script.Int("Spraying")!=0){TickContact(p,dt,hour);return;}
         if(TickReaction(p,dt)||TickCloudReaction(p,dt)||TickContact(p,dt,hour))return;
         if(p.Paused||p.Finished){p.Pose=0;return;}
         if(p.Script.Num("IgnoreFoodTimer")>0)p.Script["IgnoreFoodTimer"]=p.Script.Num("IgnoreFoodTimer")-dt;
+        if(HoldHelp(p,dt))return;
+        if(selectedLocker.Read("Student")==p.Script&&(TickReading(p,dt)||TickAppointment(p,dt)))return;
         if(TickWater(p,dt)||TickFavor(p,dt)||TickSnack(p,dt)||FridayConversation(p)||TickEventResident(p,dt)||TickPhoneSearch(p,dt))return;
         if(p.Script.Int("ChangingShoes")!=0&&TickLocker(p,dt))return;
         if(TickHearing(p,dt,hour)||TickCustomer(p,dt))return;
@@ -230,32 +258,36 @@ sealed partial class Player
         WalkPath(p,dt,speed);
         if(p.Pose==1){DeskWalk(p,dt);SleuthWalk(p,dt);}
     }
-    void WalkPath(Resident p,float dt,float speed)
+    // Return the time left at the last node for a scripted approach.
+    float WalkPath(Resident p,float dt,float speed)
     {
+        if(speed<=0)return 0;
         float distance=dt*speed;
         while(distance>0&&p.Next<p.Path.Count){
             var waypoint=p.Path[p.Next];
             var delta=waypoint-p.Position;
             float length=delta.Length();
-            if(length<.26f && p.Next+1<p.Path.Count) { p.Next++;continue; }
             if(observing&&Vector3.DistanceSquared(p.Position,playerPosition)<1.6f){
                 if(p.Next+1<p.Path.Count&&Vector3.DistanceSquared(waypoint,playerPosition)<.35f&&
-                    nav!.CanWalk(p.Position,p.Path[p.Next+1])){p.Next++;continue;}
-                if(SteerAroundPlayer(p,delta,distance,dt))break;
+                    nav!.CanWalk(p.Position,p.Path[p.Next+1],exact:true)){p.Next++;continue;}
+                if(SteerAroundPlayer(p,delta,distance,dt))return 0;
             }
             if(length>.02f)p.Yaw=Turn(p.Yaw,MathF.Atan2(delta.X,delta.Z),dt);
-            if(length<=distance||length<.11f){
+            // Spend the distance to the corner, even on a short final
+            // step. Skipping it cuts through walls and stair landings.
+            if(length<=distance){
                 distance-=length;
                 p.Position=waypoint;
                 p.Next++;
             } else {
                 p.Position+=delta*(distance/length);
-                break;
+                return 0;
             }
         }
+        return distance/speed;
     }
     // Deflect laterally without pushing an agent back past its next corner.
-    static void Avoid(Resident p,Vector3 push)
+    void Avoid(Resident p,Vector3 push)
     {
         if(p.Paused||p.Arrived||p.Next>=p.Path.Count||p.Script.Int("Guarding")!=0||p.Script.Int("ListeningToReport")!=0)return;
         Vector3 d=p.Path[p.Next]-p.Position;
@@ -264,7 +296,19 @@ sealed partial class Player
         float dot=Vector3.Dot(d,push);
         if(dot<0)push-=d*(dot/length);
         float limit=Math.Min(.8f,MathF.Sqrt(length)*1.4f);
-        p.Position+=push*limit;
+        // Separation can steer a walking student, but must not add speed,
+        // push them through a wall or leave a blocked route to the corner.
+        var step=p.Position-p.FrameStart;
+        step.Y=0;
+        var move=step+push*limit;
+        move.Y=0;
+        float budget=step.LengthSquared(),travel=move.LengthSquared();
+        if(budget<1e-8f||travel<1e-8f)return;
+        if(travel>budget)move*=MathF.Sqrt(budget/travel);
+        var at=p.FrameStart+move;
+        at.Y=p.Position.Y;
+        if(nav!.CanWalk(p.Position,at,exact:true)&&nav.CanWalk(at,p.Path[p.Next],exact:true))
+            p.Position=at;
     }
     void Separate(float dt)
     {
@@ -304,13 +348,17 @@ sealed partial class Player
         if(root.Int("Noticed")==0&&manager.Int("GameOverIminent")==0&&!OverheadShot){
             AdvanceHearing(dt);
             TickPoolSign(dt);
+            TickLockerFinder(dt);
             TickSchoolEvents(dt);
             TickFridayCake(dt);
             TickRivalDay(dt);
             TickBakeSale(dt);
         }else if(root.Int("Noticed")!=0)TickAmbient(dt);
         BeginObservation(dt);
-        foreach(var p in order)TickResident(p,dt,hour);
+        foreach(var p in order){
+            p.FrameStart=p.Position;
+            TickResident(p,dt,hour);
+        }
         AdvanceAugmented(dt);
         AdvancePocket(dt);
         AdvanceRoofAlarm(dt);

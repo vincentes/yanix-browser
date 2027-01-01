@@ -35,11 +35,11 @@ sealed partial class Player
         if(name==null)return;
         // A workbench repurposes the equipment samples for crafting. Actual
         // pickups are already driven by the hand/slot change in the renderer.
-        if(name.StartsWith("Equip",StringComparison.Ordinal)&&source?.Read("effectPoint")==null)return;
+        if(name.StartsWith("Equip",StringComparison.Ordinal)&&source?.Read("effectPoint")==null&&handlingSoundPoint==null)return;
         float gain=1,pitch=1;
         Slot? point;
         if(method=="PlayClipAtPoint"){
-            point=b as Slot;
+            point=handlingSoundPoint??b as Slot;
             // The held bucket is attached to a rendered hand. Its script
             // transform is local to that bone. Use the sink in world space.
             if(name is "BucketFill" or "BucketEmpty"&&water!=null&&arcade==water&&water.WaterTap!=null)
@@ -47,6 +47,7 @@ sealed partial class Player
             if(c!=null)gain=Convert.ToSingle(c);
         }else{
             point=source?.Read("effectPoint") as Slot;
+            if(name=="DigSound")point=root.Child("transform").Child("position");
             if(name=="PourBleach"&&water!=null&&arcade==water&&water.WaterTap!=null)point=water.WaterTap;
             if(point==null&&script=="YandereScript"&&name.StartsWith("RustlingCloth",StringComparison.Ordinal)
                 &&root.Child("transform").Read("position") is Slot at)point=Sum(at,Vec(0,1,0));

@@ -20,11 +20,15 @@ sealed partial class Player
             .ToDictionary(f=>I(f.Constant),f=>f.Name);
         string kind=persona?"Persona":speechKinds.GetValueOrDefault(type,"");
         if(kind is "" or "InfoNotice" or "Dying")return;
+        if(kind=="Custom"&&RecordedNote(track,serial))return;
         // Custom, TaskInquiry and SendToLocker are shared by both sides.
         // UpdateTalking owns player statements. The track can still have
         // the previous student's transform when the speaker changes.
+        // The student's busy, class and lunch refusals also end in
+        // "Apology". Keep these and StopFollowing on the student's voice.
+        bool studentApology=kind is "EventApology" or "ClassApology" or "SadApology" or "StopFollowApology";
         bool player=playerSpeaking||kind=="Greeting"||kind.StartsWith("Player",StringComparison.Ordinal)||
-            kind.EndsWith("Apology",StringComparison.Ordinal)&&kind!="StopFollowApology";
+            kind.EndsWith("Apology",StringComparison.Ordinal)&&!studentApology;
         var who=track.Read("Speaker") as Slot;
         if(who==null||who.Int("StudentID")==0){
             int n=track.Int("StudentID");
