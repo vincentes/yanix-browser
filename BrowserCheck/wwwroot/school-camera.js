@@ -16,6 +16,17 @@ export function schoolCamera({call,camera,geometry,canvas,get,level,signal,class
     overlay.show(state.augmented&&!state.selfie)
     view.aim({classic,selfie:state.selfie,guide:state.guide})
     canvas.dataset.camera=state.selfie?'selfie':'aim'
+    const toggles=[]
+    if(!classic){
+      toggles.push(['KeyE',state.selfie?'Flip':'Selfie'])
+      if(state.selfie)toggles.push(['KeyQ','Guide',state.guide],['KeyZ','Pose'])
+      else{
+        toggles.push(['ShiftLeft','AR',state.augmented])
+        if(state.augmented)toggles.push(['KeyF','Fire'])
+      }
+      if(state.club)toggles.push(['Tab','Zoom in'],['TouchZoomOut','Zoom out'])
+    }
+    canvas.dataset.cameraTools=JSON.stringify(toggles)
   }
   function open(){
     if(state)return false
@@ -35,6 +46,7 @@ export function schoolCamera({call,camera,geometry,canvas,get,level,signal,class
     overlay.show(false)
     view.aim(null)
     delete canvas.dataset.camera
+    delete canvas.dataset.cameraTools
     prepare(false)
   }
   function tick(){
@@ -72,10 +84,14 @@ export function schoolCamera({call,camera,geometry,canvas,get,level,signal,class
       return
     }
     canvas.dataset.camera='review'
-    element(pane,'h2',null,state.caption)
+    const caption=element(pane,'h2',null,state.caption)
+    const options=[]
     for(const [i,key] of ['A','B','X'].entries()){
-      if(state.prompt[i])action(pane,state.prompt[i],()=>advance(key))
+      if(!state.prompt[i]||key==='X'&&!state.recognized)continue
+      action(pane,state.prompt[i],()=>advance(key))
+      options.push([['KeyE','KeyQ','KeyF'][i],state.prompt[i]])
     }
+    if(options.length)caption.dataset.touchBar=JSON.stringify(options.reverse())
   }
   function snap(){
     if(!state||sheet.open)return

@@ -1,3 +1,5 @@
+@import url('./school-phone-touch.css');
+
 #view[data-scene=SchoolScene] :is(.campusHud,.campusPanel){
   position:fixed;inset:0;width:100vw;height:100dvh;z-index:2;
 }

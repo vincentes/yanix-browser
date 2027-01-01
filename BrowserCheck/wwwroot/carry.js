@@ -77,6 +77,7 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
     if(panels&&dt>0)panelState(call('WeaponFrame',dt))
   }
   const hotkey=action(bar,'Find an item',()=>open(1))
+  hotkey.dataset.quick='Find'
   function bind(root,joints){
     terrain=root
     const scene=geometry?.()

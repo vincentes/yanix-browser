@@ -1,3 +1,4 @@
+import {departureMenu} from './touch-menus.js'
 import {effect,menuSound} from './sound.js'
 // The game owns trigger availability, menu contents and routing. We only supply
 // player proximity, the projected camera and input from the browser.
@@ -45,6 +46,7 @@ export function bedroom({host,model,definition,renderer,get,call,transition,sign
   canvas.className='roomPanel gamePanel'
   canvas.dataset.scene=scene
   const display=television(model,classic)
+  const departure=departureMenu({host,canvas,send,signal})
   let record,state,clock=0,settling=0,waiting=false
   const bindings=Object.fromEntries([...new Set(Object.values(actions))].map(key=>[key,()=>send(key)]))
   const pictures=new Map()
@@ -102,6 +104,7 @@ export function bedroom({host,model,definition,renderer,get,call,transition,sign
     display(null)
     record=state=null
     canvas.remove()
+    departure.clear()
     host.classList.remove('atWindow')
     changed()
   }
@@ -110,6 +113,7 @@ export function bedroom({host,model,definition,renderer,get,call,transition,sign
     const nodes=definition.nodes.filter(n=>n.tag===tag)
     const s={...state,scene,era:Number(classic)}
     const rows=call('PanelFor',tag)
+    departure.paint(state,nodes,rows)
     if(s.page){
       const adjust=phoneAdjust(s)
       rows.forEach((v,i)=>{

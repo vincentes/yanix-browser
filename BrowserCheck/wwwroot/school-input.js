@@ -34,7 +34,7 @@ export function schoolZoom(){
 }
 
 export function cameraFov(fov,dt,keys,pad){
-  const zoomIn=Number(keys.has('Tab'))-Number(keys.has('ShiftLeft'))
+  const zoomIn=Number(keys.has('Tab'))-Number(keys.has('ShiftLeft')||keys.has('TouchZoomOut'))
   const up=Number(!!pad?.buttons[12]?.pressed)-Number(!!pad?.buttons[13]?.pressed)
   return Math.max(30,Math.min(60,fov-zoomIn*dt*100-up))
 }

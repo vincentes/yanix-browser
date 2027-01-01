@@ -1,5 +1,6 @@
 // Renderer for the recovered NGUI components. Layout, visibility and text
 // are taken from the same component references that the CIL controller sees.
+import {touchReplacesFooter} from './touch-menus.js'
 import {padMode} from './controller.js'
 import {theme,art} from './skin.js'
 import {liveStoryPanel,attachStoryPanel} from './story-panel.js'
@@ -343,6 +344,8 @@ function draw(record){
   const ctx=canvas.getContext('2d')
   const project=projection(s,width,height,record.hudFrame)
   const title=scene==='NewTitleScene'
+  const directFooter=document.documentElement.classList.contains('simpleTouch')&&
+    document.getElementById('view')?.dataset.touchBar&&scene===s.scene
   const hits=record.hits=[]
   const controls=[],interactive=Object.keys(bindings??{}).length>0
   if(scene==='CalendarScene'){
@@ -353,6 +356,7 @@ function draw(record){
   }
   if(scene==='ResolutionScene'){ctx.fillStyle='#ffc0ff';ctx.fillRect(0,0,canvas.width,canvas.height)}
   for(const {node,widget} of entries){
+    if(directFooter&&touchReplacesFooter(scene,node))continue
     const w={...widget}
     const transform=project(node)
     if(!transform)continue
@@ -409,6 +413,7 @@ function draw(record){
   }
   collectControls(record,controls,keys)
   if(title&&s.phase===4&&controls.some(item=>item.node.name.startsWith('ConfirmBlock')))return
+  if(directFooter&&scene==='WalkToSchoolScene')return
   if(title||scene==='MissionModeScene'||scene==='WalkToSchoolScene'||scene==='CustomModeScene'||scene==='HomeScene'&&s.prompts?.some(Boolean))drawPrompts(record,ctx,dpr)
 }
 function drawPrompts({s,bindings,hits},ctx,dpr){

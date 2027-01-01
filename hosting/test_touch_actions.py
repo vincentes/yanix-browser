@@ -31,6 +31,13 @@ def check(browser):
     main.wait_for()
     main.tap()
     assert page.evaluate("calls") == ["Talk"]
+    # The previous label may still be painted when the nearest target changes.
+    page.evaluate("""window.addEventListener('pointerdown',()=>select('Open door', 5),
+                    {capture:true, once:true})""")
+    main.tap()
+    assert page.evaluate("calls") == ["Talk"]
+    page.evaluate("select('Talk')")
+    page.wait_for_function("document.querySelector('.touchMain').textContent==='Talk'")
 
     def center(el):
         box = el.bounding_box()
@@ -41,6 +48,8 @@ def check(browser):
     page.evaluate("select('Talk',2)")
     page.mouse.up()
     assert page.evaluate("calls") == ["Talk"]
+    # Let the new student become the displayed target before the next gesture.
+    page.evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
     page.mouse.down()
     page.locator(".touchShortcuts").wait_for()
     page.mouse.up()
@@ -117,6 +126,31 @@ def check(browser):
                 }).map(el=>el.dataset.code)
             }""")
             assert not covered, (w,h,left,covered)
+        # Test the largest set of mode-specific camera actions. The stick
+        # and shutter move to opposite sides without overlapping the toolbar.
+        page.evaluate("""()=>{
+            const canvas=document.createElement('canvas')
+            canvas.className='world'
+            canvas.dataset.camera='selfie'
+            canvas.dataset.cameraTools=JSON.stringify([['KeyE','Flip'],['KeyQ','Guide',false],
+              ['KeyZ','Pose'],['Tab','Zoom in'],['TouchZoomOut','Zoom out']])
+            document.getElementById('view').append(canvas)
+        }""")
+        page.locator('.touchCameraTools').wait_for()
+        for w,h in SIZES:
+            page.set_viewport_size({"width":w, "height":h})
+            targets = page.evaluate("""async ()=>{
+                await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
+                const deck=document.querySelector('.touchDeck')
+                return [...deck.querySelectorAll('[data-code]')].filter(b=>b.offsetWidth).map(b=>{
+                  const r=b.getBoundingClientRect()
+                  return [b.dataset.code,r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&
+                    b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))]
+                })
+            }""")
+            assert len(targets)==8 and all(ok for _,ok in targets), (w,h,left,targets)
+        page.evaluate("document.querySelector('canvas.world').remove()")
+        page.locator('.touchCameraTools').wait_for(state='detached')
     start()
     page.locator("[data-style]").tap()
     finish(True)

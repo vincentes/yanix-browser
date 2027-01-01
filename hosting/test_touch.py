@@ -7,6 +7,7 @@ Playwright exposes simultaneous touch points via Chrome's DevTools protocol.
 WebKit runs the title, view and phone tests using native taps.
 """
 import argparse
+import os
 from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
@@ -145,6 +146,7 @@ def check(page, base, webkit):
     mode("game")
     assert position() == before_wheel
     tap("Tools")
+    tap("ShowKeys")
     tap("Digit2")
     until("document.querySelector('.gearWheel[data-mode=preview]')?.dataset.selected==='2'")
     wheel.wait_for(state="hidden")
@@ -278,12 +280,17 @@ def check(page, base, webkit):
     world("camera==='aim'")
     page.keyboard.press("Tab")
     assert wheel.is_hidden(), "Camera zoom opened the equipment wheel"
+    assert button("KeyE").inner_text() == "Selfie"
     tap("KeyE")
     world("camera==='selfie'")
+    until("document.querySelector('.touchCameraTools [data-code=KeyQ]')?.textContent==='Guide'")
+    tap("KeyQ")
+    until("document.querySelector('.touchCameraTools [data-code=KeyQ]').getAttribute('aria-pressed')==='true'")
+    tap("KeyZ")
     tap("PadShoot")
     world("camera==='review'")
     mode("menu")
-    tap("KeyQ")
+    page.locator(".touchRail").get_by_role("button", name="Delete", exact=True).tap()
     mode("game")
     until("!document.querySelector('canvas.world').dataset.camera")
     print("PASS crouching, crawling, map, navigation, selfie and review", flush=True)
@@ -318,9 +325,10 @@ def check(page, base, webkit):
     drag(0, a, b - 48)
     down(1, *center("Enter"))
     up(1)
-    mode("menu")
+    close_phone = page.locator(".phoneTouch .phoneBack")
+    close_phone.wait_for()
     up(0)
-    tap("KeyQ")
+    close_phone.tap()
     mode("game")
     assert button("TouchRun").get_attribute("aria-pressed") == "false"
     stopped()
@@ -348,7 +356,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with sync_playwright() as pw:
         if args.webkit:
-            browser = pw.webkit.launch()
+            browser = pw.webkit.launch(executable_path=os.environ.get("WEBKIT_PATH"))
         else:
             browser = pw.chromium.launch(channel="chrome", args=["--enable-unsafe-swiftshader"])
         try:

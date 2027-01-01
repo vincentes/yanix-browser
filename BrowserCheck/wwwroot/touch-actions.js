@@ -11,7 +11,7 @@ export function bindTouchActions(view,read,invoke,signal){
 
 export function samePrompt(a,b){
   if(!a||!b||a.locked||b.locked||a.label!==b.label||a.caption!==b.caption||
-     a.id!==b.id||a.target!==b.target||a.social!==b.social||promptCode(a)!==promptCode(b))return false
+     a.id!==b.id||a.target!==b.target||a.social!==b.social||a.hold!==b.hold||promptCode(a)!==promptCode(b))return false
   if(a.social||!a.at&&!b.at)return true
   if(!a.at||!b.at)return false
   // Identical doors or pickups can share a label and a keyboard shortcut.
@@ -22,6 +22,8 @@ export function touchVerb(choice){
   const text=(choice.caption||choice.label||'').trim().replace(/\s+/g,' ')
   if(/^(?:pick ?up|take\b)/i.test(text))return 'Pick up'
   if(/^go to class|^attend class/i.test(text))return 'Class'
+  if(/^corkboard\b/i.test(text))return 'View'
+  if(/^computer\b/i.test(text))return 'Use'
   if(/^give snack/i.test(text))return 'Give'
   if(/^put away/i.test(text))return 'Put away'
   if(/^go home/i.test(text))return 'Go home'
@@ -39,7 +41,7 @@ export function requiresHold(choice){
 const gestures=[['KeyH','Greet'],['KeyU','Wave'],['KeyK','Compliment'],['KeyJ','Tease']]
 const rows=choice=>[choice,...choice.alternates??[]].filter(c=>!c.locked)
 export function touchActions({view,surface,main,list,button}){
-  let press,panel,shown,source
+  let press,panel,shown,source,displayed
   function read(){
     const owner=targets.get(view)
     const prompt=owner?.read()
@@ -98,17 +100,18 @@ export function touchActions({view,surface,main,list,button}){
     if(press&&!matches(state,press.choice)||panel&&!matches(state,panel))close()
     if(!state){
       if(!main.hidden)main.hidden=true
-      shown=null
+      displayed=shown=null
       return
     }
     const {first,prompt,owner}=state
     source=owner
+    displayed=first
     const more=!!(first.social||first.street||prompt.alternates?.some(c=>!c.locked&&c!==first))
     const key=promptCode(first)
-    const label=(first.caption||first.label)+'/'+first.label+'/'+key+'/'+more
+    const hold=requiresHold(first)
+    const label=(first.caption||first.label)+'/'+first.label+'/'+key+'/'+more+'/'+hold
     if(shown===label)return
     shown=label
-    const hold=requiresHold(first)
     main.hidden=false
     main.dataset.code=key
     main.classList.toggle('hold',hold)
@@ -121,6 +124,8 @@ export function touchActions({view,surface,main,list,button}){
     if(panel&&b===main)close()
     const state=read()
     if(!state||source!==state.owner)return
+    // A moving target can change after paint but before touch-down.
+    if(b===main&&!samePrompt(displayed,state.first))return close()
     const {choice=state.first,key}=b.action??{}
     if(!matches(state,choice))return close()
     const menu=b===main&&main.classList.contains('hasMore')

@@ -26,6 +26,9 @@ for(let sector=0;sector<8;sector++){
 console.log('PASS arcade stick center, cardinal directions and diagonals')
 assert.deepEqual(stickVector(1,-2,36),[0,0])
 assert.deepEqual(stickVector(0,-90,36),[0,1])
+assert.deepEqual(stickVector(-.67,-46.94,38.72,true),[0,1])
+assert.deepEqual(stickVector(46,.22,38.72,true),[1,0])
+assert(stickVector(26,-42,38,true)[0]>.5)
 const diagonal=stickVector(60, -60, 36)
 assert.equal(wheelDirection(...diagonal,6),2)
 assert.ok(Math.abs(Math.hypot(...diagonal)-1)<1e-6)
@@ -66,6 +69,7 @@ orbit.restore(1.25)
 assert.ok(Math.abs(orbit.step(.2,0).distance-1.25)<.001)
 assert.equal(cameraFov(50,.05,new Set(['Tab'])),45)
 assert.equal(cameraFov(57,.05,new Set(['ShiftLeft'])),60)
+assert.equal(cameraFov(47,.05,new Set(['TouchZoomOut'])),52)
 assert.equal(cameraFov(31,.05,new Set(),{buttons:{12:{pressed:true}}}),30)
 let stance=0,giggles=0,traces=0,menus=0,hits=0
 const input=schoolInput({
@@ -231,6 +235,8 @@ console.log('PASS school posture, vision, trail, moving targets, prompt timing, 
   assert.equal(touchVerb({label:'Pick up a broom'}),'Pick up')
   assert.equal(touchVerb({label:'Go to class'}),'Class')
   assert.equal(touchVerb({label:'Open  Door'}),'Open')
+  assert.equal(touchVerb({label:'Corkboard'}),'View')
+  assert(!samePrompt(p,{...p,hold:1}))
   assert(samePrompt(p,{...p,at:[1,0,3]}))
   assert(!samePrompt(p,{...p,target:9}))
   assert(!samePrompt(p,{...p,locked:true}))
@@ -242,4 +248,35 @@ console.log('PASS school posture, vision, trail, moving targets, prompt timing, 
   assert.equal(decodeLayout('{').simple,true)
   assert.deepEqual(decodeLayout('{"portrait":{"Run":[0.4,0.7],"Stick":[2,-1],"test":[]}}').portrait,{Run:[.4,.7]})
   console.log('PASS touch prompt continuity, hold guards and layout validation')
+}
+
+{
+  const {titleActions,departureOptions,touchReplacesFooter}=await script('touch-menus')
+  const bar=(...hints)=>({querySelectorAll:()=>hints.map(([action,textContent])=>({
+    dataset:{action},querySelector:()=>({textContent}),
+  }))})
+  const next=bar(['A','Select'],['B','Back'],['Up'],['Down'])
+  const title={scene:'NewTitleScene',phase:2,difficulty:true}
+  assert.deepEqual(JSON.parse(titleActions(title,next)),
+    [['KeyQ','Back'],['ArrowUp','Up'],['ArrowDown','Down'],['KeyE','Select']])
+  assert.equal(titleActions({...title,next:true},next),'')
+  assert.equal(titleActions({...title,phase:3},next),'')
+  const tutorial={scene:'EightiesCutsceneScene',confirmSkip:true}
+  assert.equal(titleActions({...tutorial,ready:false,confirmSkip:false},bar(['Y','Skip tutorial'])),'[]')
+  assert.deepEqual(JSON.parse(titleActions(tutorial,bar(['A','Confirm'],['B','Back']))),
+    [['KeyQ','Keep playing'],['KeyE','Skip tutorial']])
+  assert(touchReplacesFooter('SenpaiScene',{name:'Label',parent:{tag:'Gender',name:'Quick Start'}}))
+  assert(!touchReplacesFooter('SenpaiScene',{tag:'Finish',name:'Quick Start'}))
+  assert(!touchReplacesFooter('CalendarScene',{tag:'Calendar',name:'ResetWeekWindow'}))
+  const nodes=['Option1','Option2','Option3','Checkmark','DescLabel'].map(name=>({name,widgets:[{}]}))
+  const rows=['Scissors','Box Cutter','Cigarettes','','   A useful   tool '].map((text,i)=>({
+    active:true,p:[0,i===3?10:i*10],widgets:[{text,enabled:true,c:[1,1,1,i===2?.5:1]}],
+  }))
+  const bag=departureOptions(nodes,rows)
+  assert.equal(bag.packed.label,'Box Cutter')
+  assert.equal(bag.description,'A useful tool')
+  assert(bag.options[2].locked)
+  rows[3].widgets[0].enabled=false
+  assert.equal(departureOptions(nodes,rows).packed,undefined)
+  console.log('PASS mobile menu labels, tutorial prompts and packed item state')
 }

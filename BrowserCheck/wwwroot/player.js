@@ -1,5 +1,6 @@
 import {installController} from './controller.js'
 import {graphicsButton} from './adaptive-quality.js'
+import {showTouchBar} from './touch-menus.js'
 import {installTouch} from './touch.js'
 import {installSound,menuSound,soundGraph,voiceOptions} from './sound.js'
 import {installDialogue,scheduleDialogue,localVoices} from './dialogue.js'
@@ -151,6 +152,7 @@ const keyNames = {
 function hint(key, label, action = () => send(key)) {
   bindings[key] = action
   const b = button(bar, null, action)
+  b.dataset.action=key
   node('kbd', b, keyNames[key])
   if (label) node('span', b, label)
   else b.setAttribute('aria-label', key)
@@ -226,6 +228,7 @@ function render(){
   closePanel()
   if(mobile)releasePanels(s.scene)
   renderScene()
+  showTouchBar(view,s,bar)
   paintSkin({s,view,bar,files})
   if(!isStory(s)&&!s.arcade&&!s.side)showOriginal(s)
   if(s.scene==='SchoolScene'&&!s.arcade&&!s.next)loadingPanel(view,panels?.LoadingScene,call,resource)

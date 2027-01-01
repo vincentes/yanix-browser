@@ -1,0 +1,177 @@
+/* Compact, named actions replace the keyboard prompt strip on direct-touch pages. */
+.simpleTouch #player:has(#view[data-touch-bar]) footer,
+.simpleTouch #view .sheet[open]:has(.backpack) .touchDeck{display:none!important}
+.touchDeck .touchRail:empty{display:none}
+.touchDeck .touchRail{
+  position:absolute;inset:auto 0 0;display:flex;justify-content:center;align-items:center;
+  gap:clamp(4px,1.6vw,16px);padding:5px var(--right) max(5px,env(safe-area-inset-bottom)) var(--left);
+  background:linear-gradient(transparent 0%,#23121fd6 40%,#190e1bea 100%);pointer-events:auto;
+}
+.touchDeck .touchRail .touchKey{
+  position:relative;inset:auto;border-radius:7px;border:0;height:clamp(44px,7dvh,58px);
+  width:auto;min-width:44px;padding:0 clamp(9px,2vw,22px);
+  background:transparent;box-shadow:none;white-space:nowrap;text-shadow:0 1px 3px #1b0b1c;
+  font:400 clamp(21px,min(5.6vw,5.7dvh),29px)/1 menuFont,system-ui,sans-serif
+}
+.touchDeck .touchRail .touchKey:is([data-code=ArrowDown],[data-code=ArrowUp]){
+  width:44px;padding:0;background:#2b142f91
+}
+.touchDeck .touchRail .touchKey.submit{min-width:88px;background:#ffc5dc;color:#510f31;text-shadow:none;box-shadow:0 1px 4px #290e1f55}
+.touchDeck .touchRail:has(> :only-child){background:none;pointer-events:none}
+.touchDeck .touchRail > .touchKey:only-child{min-width:134px;pointer-events:auto}
+.touchDeck .touchRail .touchKey.isDown{background:#a01f59;color:white}
+.touchDeck.simple .touchSchoolBag{
+  width:min(322px,100vw - var(--left) - var(--right));padding:0;overflow:auto;overscroll-behavior:contain;
+  border:0;border-radius:12px;background:#ffeff7;box-shadow:0 6px 24px #220d1e55;
+}
+.touchDeck.simple .touchSchoolBag .touchItems{gap:0}
+.touchDeck.simple .touchSchoolBag .touchQuick{grid-template-columns:1fr 1fr}
+.touchDeck.simple .touchSchoolBag .touchKey{
+  width:100%;border:0;border-radius:0;min-height:44px;height:auto;padding:.45em .15em;
+  color:#47162e;background:transparent;text-shadow:none;box-shadow:inset 0 -1px #98476530;
+  font:400 clamp(19px,5.3dvh,23px)/1.05 menuFont,system-ui,sans-serif;
+}
+.touchDeck.simple .touchSchoolBag .touchQuick .touchKey{
+  min-height:clamp(46px,13dvh,62px);font-size:clamp(21px,5.8dvh,26px)
+}
+.touchDeck.simple .touchSchoolBag .touchQuick .touchKey:nth-child(-n+2),
+.touchDeck.simple .touchSchoolBag .touchKey[data-code=HideKeys]{background:#8c204c;color:#fff4f9}
+.touchDeck.simple .touchSchoolBag .touchQuick .touchKey:nth-child(odd){border-right:1px solid #af6f8c44}
+.touchDeck.simple .touchSchoolBag .touchQuick .touchKey[data-code=ShowKeys]::after{
+  content:"";position:absolute;right:8%;height:.33em;width:.33em;
+  border-top:2px solid;border-right:2px solid;transform:rotate(45deg)
+}
+.touchDeck.simple .touchSchoolBag .touchKey.isDown{background:#df6693;color:white}
+.touchDeck.simple .touchSchoolBag:not(.keys) .game:not(.touchQuick),
+.touchDeck.simple .touchSchoolBag.keys .touchQuick{display:none}
+.touchDeck.simple .touchSchoolBag.keys .game:last-of-type{background:#f5ddea}
+@media(orientation:portrait){
+  .touchDeck.simple .touchSchoolBag{top:calc(var(--top) + 2*var(--step) + 6px)}
+}
+.simpleTouch #player.nativeTitle #view[data-touch-bar] .eras{
+  bottom:max(calc(env(safe-area-inset-bottom) + 60px),19dvh)!important
+}
+#view .touchDeparture{display:none}
+.simpleTouch #player #view canvas.hasDeparture{opacity:0;pointer-events:none}
+.simpleTouch #player #view .touchDeparture{
+  --ink:#47162e;--rose:#8c204c;
+  display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:1fr;
+  position:fixed;z-index:7;inset:max(12px,env(safe-area-inset-top)) 0 calc(max(7dvh,44px) + max(5px,env(safe-area-inset-bottom)) + 18px);
+  margin:auto;width:min(87vw,315px);height:fit-content;
+  max-height:calc(100dvh - max(7dvh,44px) - max(5px,env(safe-area-inset-bottom)) - max(12px,env(safe-area-inset-top)) - 20px);
+  background:#fff4f9fa;color:var(--ink);overflow:hidden;box-shadow:0 6px 24px #220d1e55;
+  border-radius:12px;font:400 clamp(21px,5.7dvh,29px)/1.03 menuFont,system-ui,sans-serif;
+  text-shadow:none;pointer-events:auto;text-align:left
+}
+.simpleTouch #player #view .touchDeparture[data-tag=BringItem]{
+  width:min(80vw,620px);grid-template-columns:1fr 1.1fr
+}
+.simpleTouch #player #view .touchDeparture h2{
+  grid-column:1/-1;padding:.45em .7em;text-align:center;
+  font:inherit;letter-spacing:0;color:#fff4f9;background:var(--rose);margin:0
+}
+.touchDeparture .departureChoices{
+  position:relative;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;
+  scrollbar-width:thin;scrollbar-color:#b36e8c40 transparent
+}
+.simpleTouch #view .touchDeparture .departureChoices button{
+  display:flex;align-items:center;width:100%;min-height:44px;margin:0;
+  border:0;border-radius:0;padding:.28em 1em;box-shadow:none;text-shadow:none;
+  border-bottom:1px solid #ecd7e2;
+  font:inherit;color:var(--ink);background:transparent;text-align:left;touch-action:manipulation
+}
+.simpleTouch #view .departureChoices button[aria-current=true]{
+  background:#ffd5e7;box-shadow:inset 4px 0 0 var(--rose)
+}
+.simpleTouch #view .departureChoices button[aria-pressed=true]::after{
+  content:"";margin-left:auto;display:block;border:solid var(--rose);border-width:0 3px 3px 0;
+  width:6px;height:12px;transform:translateY(-1px) rotate(42deg)
+}
+.simpleTouch #view .departureChoices button:disabled{color:#755d68;background:#eee6ea;opacity:1}
+.simpleTouch #view .departureChoices button:active:enabled{background:#ffc0dd}
+.touchDeparture .departureNote{
+  display:flex;flex-direction:column;align-items:flex-start;overflow:auto;
+  border-left:1px solid #ebcedb;padding:.8em;gap:.55em;overscroll-behavior:contain
+}
+.touchDeparture .departureNote strong{font:inherit;color:var(--rose);font-size:1.15em}
+.touchDeparture .departureNote p{
+  color:inherit;font:500 clamp(14px,2.3dvh,18px)/1.35 system-ui,sans-serif;margin:0
+}
+.touchDeparture .departureNote span{color:var(--rose);margin-top:auto}
+@media(max-width:610px){
+  .touchDeck .touchRail{padding-left:max(5px,env(safe-area-inset-left));padding-right:max(5px,env(safe-area-inset-right));gap:4px}
+  .touchDeck .touchRail .touchKey{padding:0 8px;font-size:20px}
+  .touchDeck .touchRail.long{flex-wrap:wrap}
+  .touchDeck .touchRail.long .touchKey{padding:0 5px;font-size:18px}
+  .touchDeck .touchRail .touchKey.submit{min-width:68px}
+}
+@media(orientation:portrait){
+  .simpleTouch #player #view .touchDeparture[data-tag=BringItem]{
+    width:min(90vw,440px);grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto
+  }
+  .touchDeparture .departureNote{gap:6px;border:0;border-top:1px solid #e1bfd0;max-height:24dvh;padding:.45em .7em}
+  .touchDeparture .departureNote strong{display:none}
+}
+@media(max-height:375px){
+  .simpleTouch #player #view .touchDeparture[data-tag=Exit]{grid-template-columns:1fr;width:min(73vw,432px)}
+  .touchDeparture[data-tag=Exit] .departureChoices{display:grid;grid-template-columns:1fr 1fr}
+  .touchDeck .touchRail.long .touchKey{padding-inline:8px}
+}
+
+/* Give the original title labels full-height tap areas on narrow screens. */
+@media (max-height:480px),(orientation:portrait){
+  .simpleTouch #player.nativeTitle #view .stack.originalMenu{
+    inset:0 4vw 0 auto!important;position:fixed!important;width:min(45vw,310px)!important;
+    height:min(392px,calc(100dvh - 66px - env(safe-area-inset-bottom)))!important;
+    max-height:100%;margin:auto 0!important;bottom:calc(54px + env(safe-area-inset-bottom))!important;
+    transform:none!important;visibility:visible!important;
+    display:flex!important;flex-direction:column;justify-content:center;align-items:stretch;gap:0;
+    opacity:1;text-align:center;pointer-events:auto
+  }
+  .simpleTouch #player.nativeTitle #view .stack.originalMenu button{
+    position:relative!important;inset:auto!important;width:100%!important;height:auto!important;
+    min-height:0!important;flex:1;padding:0;overflow:visible;display:flex;justify-content:center;align-items:center;
+    font-size:clamp(22px,6.8dvh,32px);line-height:1.1;-webkit-text-stroke-width:2.5px;
+    text-shadow:0 2px 6px #4411316e
+  }
+  .simpleTouch #player.nativeTitle .originalMenu .heartCursor{display:none}
+  .simpleTouch #player.nativeTitle #view .originalMenu button[aria-pressed=true]::before{
+    content:"";width:.76em;height:.76em;vertical-align:baseline;display:inline-block;
+    margin-right:7px;background:url('favicon.svg') center/contain no-repeat
+  }
+}
+@media(orientation:portrait){
+  .simpleTouch #player.nativeTitle #view .stack.originalMenu{
+    top:auto!important;width:88vw!important;right:6vw!important;margin:0!important;
+    bottom:calc(68px + env(safe-area-inset-bottom))!important
+  }
+}
+
+/* Leave the viewfinder clear. Alternate photo modes live along the upper
+   edge. The shutter sits where the interaction thumb normally rests. */
+.touchDeck.takingPhoto :is(.touchFace,.touchPhone,.touchMap,.touchGear,.touchMore,
+  .touchTray,.touchRun,.touchCrouch,.touchVision){display:none}
+.touchDeck.takingPhoto .touchCameraTools{
+  position:absolute;left:calc(var(--left) + 49px);top:var(--top);right:var(--right);
+  display:flex;gap:5px;flex-wrap:wrap
+}
+.touchDeck.takingPhoto .touchCameraTools .touchKey{
+  position:relative;inset:auto;width:auto;min-width:44px;height:44px;padding:0 .72em;
+  border:1px solid #fff6;border-radius:9px;background:#25172bce;box-shadow:none;
+  font:600 14px/1 system-ui,sans-serif;text-shadow:none
+}
+.touchDeck.takingPhoto .touchCameraTools .touchKey:is(.isDown,[aria-pressed=true]){
+  background:#f8d7ea;color:#591335
+}
+.touchDeck.takingPhoto .touchShoot{
+  right:calc(var(--right) + var(--unit)*.38);bottom:calc(var(--foot) + var(--unit)*.32);
+  width:calc(var(--unit)*1.77);height:calc(var(--unit)*1.77);
+  border:3px solid white;box-shadow:0 2px 8px #180f24a1,inset 0 0 0 4px #431c32;
+  background:#fff1f8
+}
+.touchDeck.takingPhoto .touchShoot.isDown{background:#d889aa}
+.touchDeck.takingPhoto .touchShoot svg{display:none}
+.touchDeck.takingPhoto .touchAim.isDown{background:#25172bcc;box-shadow:none}
+@media(max-width:570px){
+  .touchDeck.takingPhoto .touchCameraTools .touchKey{padding:0 8px;font-size:13px}
+}

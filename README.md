@@ -8,13 +8,15 @@ Open the game in a browser with WebGL 2 enabled. On phones, landscape gives you 
 
 ### Touch controls
 
-- Tap the arrows to select an option, **E** to confirm or **Q** to go back. Hold a button for actions that show a progress ring.
+- Tap the year and menu option you want. Choose **Quick start** to skip character setup in 2026. On older screens with letter controls, tap the arrows to select an option, **E** to confirm or **Q** to go back.
+- In the bedroom, walk to the door and tap **Exit**, then **School**. Tap an item to see its details and use **Pack** or **Remove**. Tap **Go to school** when ready.
 - Drag the left stick to walk. Swipe on the scene to look around, even while walking. Pinch to zoom and tap the running figure to switch sprinting on or off.
-- At school, use the phone, map or backpack in the upper left. Tap the crouching figure to crouch or hold it to crawl. Tap the camera to aim, **E** to switch to a selfie, then the shutter to take a photo.
+- At school, tap **Phone** or **Notepad** to browse apps. Open **Inventory** for categories and the item guide. The backpack offers **Find an item**, **Pass time**, **Show trail**, **Walk to class**, **Change view** and **Shortcuts**. The walking button changes with your destination.
+- Tap the crouching figure to crouch or hold it to crawl. Tap the camera to aim. In 2026, tap **Selfie** to turn the camera around and **Pose** to switch poses. Tap the shutter, then **Save** or **Delete**.
 - Tap the wheel beside the backpack to switch weapons. Tap a weapon or the hand to select it, or tap the center to close.
 - On the school map, tap an icon to set a trail, drag to pan and pinch to zoom. Use the arrows to change floors. The minimap uses gold for clubs, blue for classrooms and labs, white for facilities and green for outdoor landmarks.
 - Tap **Talk**, **Open**, **Exit** or **Pick up** when the action appears. Hold a button with a line along its bottom edge for extra options. Hold **Talk** to greet, wave, compliment or tease. A button marked **Hold** requires a sustained press. Slide away to cancel.
-- In a conversation, tap the action you want. Choose **Socialize** and tap a sentence to say it. **Classic menu** opens the original interaction. The backpack also has a row of letter shortcuts for special actions.
+- In a conversation, tap the action you want. Choose **Socialize** and tap a sentence to say it. **Classic menu** opens the original interaction. For other actions, open the backpack and choose **Shortcuts**.
 - In town and stealth missions, walk with the stick and swipe to turn. Tap the pause button again to resume. In the bakery, tap the camera to aim. In the asylum, pick up pebbles to unlock the throw controls.
 - In arcade games, drag the stick diagonally to move in two directions at once. Use **Hit** and **Jump** in Yanvania. In Miyuki, hold **Fire** and tap **Slow** to toggle slower movement. In HNS, open the backpack to switch styles.
 
@@ -83,6 +85,8 @@ python3.12 -m venv .venv
 Run `for file in test_*.mjs; do node "$file" || exit 1; done` for standalone JavaScript checks. With a local installation, run `.venv/bin/python EngineTests/run.py` for both eras or pass a single scenario, such as `.venv/bin/python EngineTests/run.py hearing floor --classic`. For the full player with a temporary profile, run `.venv/bin/python test_school_physics.py` and `.venv/bin/python test_school_controls.py`.
 
 Run `.venv/bin/python hosting/test_touch_actions.py` to check direct actions, cancelled holds and editor changes in Chrome and WebKit. Set `WEBKIT_PATH` to use an existing WebKit executable. Run `.venv/bin/python hosting/test_touch_layout.py` to check control placement in Chrome across phone and tablet sizes without loading game data.
+
+Run `.venv/bin/python hosting/test_mobile_start.py http://127.0.0.1:8090/` against a running site to test a fresh save from the title through school. Add `--retro` for 1989 or `--webkit` to test in WebKit. Use `.venv/bin/python test_school_phone_touch.py http://127.0.0.1:8090/` for phone, map and inventory navigation.
 
 See [hosting and deployment](hosting/README.md) for a complete static release. To check an existing site with an empty Chrome profile, run `.venv/bin/python hosting/smoke.py https://yanix-browser.vercel.app/ --school`.
 

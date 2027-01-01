@@ -163,7 +163,8 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
   function paintPanel(){
     if(!modal||!art)return
     const ui=modal
-    const entries=widgets(ui.tags,ui.adjust,ui.expand)
+    const tags=simpleTouch()&&ui.tags==='Capture,Controls'&&ui.state?.prompt?.some(Boolean)?'Capture':ui.tags
+    const entries=widgets(tags,ui.adjust,ui.expand)
     if(!entries.length&&!ui.keepEmpty)return
     panel.classList.add('campusMenu')
     panel.dataset.panel=ui.tags
@@ -197,7 +198,12 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
         else if(!pointer?.(e,true)&&ui.advance)ui.input('A')
       }catch(ex){sheet.close();error(ex)}
     }
-    record(screen,entries)
+    // The handset uses the live sprites and labels. Repaint it after the
+    // same streamed images finish, including when a touch scheme changes.
+    const handset=ui.touchPanel&&simpleTouch()?()=>{
+      if(modal===ui)ui.touchPanel(panel.querySelector('.paper'),entries,art,bounds)
+    }:null
+    record(screen,entries,handset)
   }
   let closeup=false,chaseInset=0
   function cinematic(value,chase=false){
@@ -242,8 +248,8 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
       const {guide,classic}=viewfinder
       const entries=widgets('Viewfinder',(n,row)=>{
         if(n.name.endsWith('_LB'))row.active=false
-        if(n.name.endsWith('_A')||n.name.endsWith('_B'))row.active=!classic
-        if(n.name==='BG'&&classic)row.active=false
+        if(n.name.endsWith('_A')||n.name.endsWith('_B'))row.active=!classic&&!simple
+        if(n.name==='BG'&&(classic||simple))row.active=false
       },(nodes,rows)=>{
         if(guide){
           const item={name:'SelfieGuide',t:-1,active:1,parent:167800,p:[0,-530,0],s:[1,1,1],r:[0,0,0,1],

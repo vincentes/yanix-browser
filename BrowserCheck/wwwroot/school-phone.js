@@ -2,6 +2,7 @@
 // available and how each app handles its controls. Pointer input takes the
 // same path as pressing the corresponding buttons.
 import {action,element} from './menus.js'
+import {touchPhone} from './school-phone-touch.js'
 import {menuSound} from './sound.js'
 import {displayKey,watchWindow} from './browser-screen.js'
 
@@ -169,7 +170,7 @@ export function pauseHit({node},{state:s,input,select,student,choose}){
   }
 }
 
-export function schoolPhone({call,sheet,cabinets,signal,transition,finished,error,shortcut,refreshSettings,files,notify,photos,fromCamera}){
+export function schoolPhone({call,sheet,cabinets,signal,transition,finished,error,shortcut,refreshSettings,files,notify,photos,fromCamera,openMap,findItem}){
   let s,frame,unwatch,busy=false
   const step=key=>call('SchoolPhone',key)
   function skip(key){
@@ -192,6 +193,18 @@ export function schoolPhone({call,sheet,cabinets,signal,transition,finished,erro
   function select(id){
     chooseIcon(s.selected,id,step)
     change('A')
+  }
+  function category(from,to){
+    const direction=from<to?'Right':'Left'
+    for(let i=0;i<Math.abs(from-to);i++)step(direction)
+    change('Refresh')
+  }
+  function leave(next){
+    // Let the phone finish each native Back action before replacing it
+    // with a map or guide. No extra key events or stale pause state.
+    if(s.page==='Inventory')change('B')
+    if(s.page==='Phone'&&s.show)change('B')
+    if(!s.show&&!sheet.open)next()
   }
   function choose(index,horizontal=false,button){
     if(busy)return
@@ -266,8 +279,10 @@ export function schoolPhone({call,sheet,cabinets,signal,transition,finished,erro
       return
     }
     if(key==='Open'&&typeof shortcut==='number'&&s.page==='Phone'){select(shortcut);return}
+    const touchPanel=!fromCamera&&(s.page==='Phone'||s.page==='Inventory')?
+      touchPhone(s,{select,category,back:()=>change('B'),map:openMap&&(()=>leave(openMap)),find:findItem&&(()=>leave(findItem))}):null
     const paper=sheet.show('phone',change,{
-      tags:s.page==='Tutorial'?'Tutorial':'Pause,'+s.page+',Controls',state:s,hit:pauseHit,select,choose,student,adjust:phoneAdjust(s),
+      touchPanel,tags:s.page==='Tutorial'?'Tutorial':'Pause,'+s.page+',Controls',state:s,hit:pauseHit,select,choose,student,adjust:phoneAdjust(s),
       advance:s.page==='Tutorial',pointer:s.page==='Settings'?settingsPointer:null,
       expand:s.portraits?portraits(s):s.chart?chart(s.chart):null,
     })

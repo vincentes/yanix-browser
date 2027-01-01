@@ -1,3 +1,4 @@
+import {showTouchBar} from './touch-menus.js'
 import {holdStorySpeech,waitingForStorySpeech} from './dialogue.js'
 import {sendDurations} from './story-stage.js'
 import {updateStage,awaitingStage} from './stages.js'
@@ -119,7 +120,7 @@ export function story({s,view,bar,hint,showOriginal,button,node,call,get,guard,a
     view.dataset.chapter=s.chapter??''
     const sig=[s.controller,Array.isArray(s.lines)?s.lines.join():s.lines,s.phase,s.id,s.chapter,s.speech,s.line,s.speaker,s.ready,s.canSkip,s.confirmSkip,s.choice,s.phone,s.messages?.length,s.installing,s.rows?.length,s.logo,s.shadow,s.picture].join('|')
     const changed=pressed||sig!==signature
-    if(changed){signature=sig;paint()}
+    if(changed){signature=sig;paint();showTouchBar(view,s,bar)}
     if(changed||liveStoryPanel(s))showOriginal(s,scene==='WeekSelectScene'?weekKeys:undefined)
     waiting.hidden=!awaitingStage()
     paused()

@@ -73,8 +73,9 @@ sealed partial class Player
             schedule.Child("Header")["text"]=day+" Schedule";
         }
     }
+    static bool PhoneAppSupported(int id)=>id is 1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 11 or 12 or 13 or 14 or 15 or 17;
     void PhonePageFrame(string page,string input){
-        if(page=="Phone"&&input=="A"&&phone.Int("Selected") is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 11 or 12 or 13 or 14 or 15 or 17))return;
+        if(page=="Phone"&&input=="A"&&!PhoneAppSupported(phone.Int("Selected")))return;
         if(page=="Tutorial"&&input=="B"&&tutorial.Int("ForcingTutorial")!=0)input="A";
         PreparePhoneInput(page,input);
         if(page=="Phone"&&input=="A"&&phone.Int("Selected") is 6 or 17){
@@ -212,8 +213,11 @@ sealed partial class Player
             page,selected=phone.Int("Selected"),description=phone.Child("SelectionLabel").Read("text"),
             sideways=phone.Int("Sideways")!=0,skip=schoolClock.Int("TimeSkip")!=0,
             prompt=controls.ArrayOf("Label").OfType<Slot>().Select(l=>l.Read("text")),
+            iconNames=page=="Phone"?phone.ArrayOf("SelectionNames").Skip(1).Select(v=>v as string):null,
+            iconSupport=page=="Phone"?phone.ArrayOf("PhoneIcons").Skip(1).Select((_,i)=>PhoneAppSupported(i+1)):null,
             icons=page=="Phone"?phone.ArrayOf("PhoneIcons").Skip(1).OfType<Slot>().Select(v=>v.Child("transform").Int("panelId")):null,
             index=page switch{
+                "Inventory"=>items["InventoryMenuScript"].Int("Category"),
                 "Time"=>timetable.Int("Selected"),"Schedule"=>items["ScheduleScript"].Int("Index"),
                 "Favor"=>favor.Int("ID"),"SchemeCategories"=>schemeCategories.Int("ID"),
                 "Schemes"=>schemes.Int("ID"),"Services"=>phone.Child("ServiceMenu").Int("Selected"),

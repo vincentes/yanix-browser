@@ -4,11 +4,19 @@ import {inputMode,touchKey,touchStick} from './controller.js'
 
 // Feed the same axes and button edges as desktop. Keep each contact separate
 // so lifting the action thumb cannot stop walking or cancel a camera drag.
-export function stickVector(x,y,radius){
+export function stickVector(x,y,radius,assist=false){
   const d=Math.hypot(x,y)
   if(d<=radius*.12)return [0,0]
-  const scale=Math.min(1,(d/radius-.12)/.88)/d
-  return [x*scale,-y*scale]
+  const magnitude=Math.min(1,(d/radius-.12)/.88)
+  // Some browsers round each finger to whole CSS pixels but report a
+  // fractional stick centre. Ease out small lateral errors on straight walks.
+  if(assist){
+    const edge=d*.065
+    const soften=n=>n*Math.min(1,Math.max(0,(Math.abs(n)-edge)/edge))
+    x=soften(x);y=soften(y)
+  }
+  const scale=magnitude/Math.hypot(x,y)
+  return [x?x*scale:0,y?-y*scale:0]
 }
 
 // The arcade controllers read buttons rather than analog axes. Divide the
@@ -72,7 +80,7 @@ export function installTouch(){
   surface.setAttribute('aria-label','Touch controls')
   surface.hidden=true
   document.body.append(surface)
-  let contextual,primary
+  let contextual,primary,currentBar
   const editor=touchLayout({surface,dialog:player.querySelector('dialog'),edit:document.getElementById('touchLayout'),
     preview(container,simple){
       layout('game','SchoolScene',container)
@@ -124,24 +132,50 @@ export function installTouch(){
     if(tray)openTray(false)
   }
   function openTray(show){
-    if(show)contextual?.close()
+    if(show){
+      contextual?.close()
+      tray.classList.remove('keys')
+      const walk=tray.querySelector('.touchQuick [data-code=KeyG]')
+      if(walk){
+        const hint=player.querySelector('footer [data-hint^="G    "]')?.dataset.hint
+        const label=hint?.replace(/^G +/,'').replace(/^Stop walking to .+/,'Stop walking')||'Auto-walk'
+        walk.textContent=label
+        walk.setAttribute('aria-label',label)
+      }
+    }
     showTray=show
     tray.hidden=!show
     more.setAttribute('aria-expanded',String(show))
   }
-  function layout(next,level,container){
+  function layout(next,level,container,rail=''){
     stop()
+    currentBar=rail
     mode=next;scene=level
     target=container
     if(surface.parentNode!==container)container.append(surface)
     surface.replaceChildren()
     stick=tray=more=aim=run=trigger=primary=contextual=null
     surface.classList.toggle('simple',editor.simple)
-    surface.classList.remove('aiming')
+    surface.classList.remove('aiming','takingPhoto')
     surface.dataset.mode=mode
     surface.dataset.scene=scene??''
     surface.hidden=mode==='disabled'
     if(surface.hidden)return
+    if(rail){
+      const bar=group('touchRail')
+      const list=JSON.parse(rail)
+      const school=list.some(([key,label])=>key==='KeyF'&&label==='Go to school')
+      const submit=school?'KeyF':list.some(([code])=>code==='KeyE')?'KeyE':'Enter'
+      const arrows=list.filter(([code])=>code.startsWith('Arrow'))
+      for(const [code,label] of list){
+        const icon=code.startsWith('Arrow')?code.slice(5).toLowerCase():null
+        const b=button(bar,code,label,icon)
+        if(code===submit)b.classList.add('submit')
+      }
+      bar.classList.toggle('long',list.length>4)
+      bar.classList.toggle('arrows',arrows.length>0)
+      return
+    }
     if(mode==='exclusive'&&view.querySelector('canvas.schoolMap:not([hidden])')){
       const row=group('touchMapControls')
       button(row,'KeyQ','Exit')
@@ -241,12 +275,30 @@ export function installTouch(){
       more=extras('Tools','More controls','gear','touchMore')
       tray=group('touchTray')
       openTray(false)
+      if(school&&game&&editor.simple){
+        tray.classList.add('touchSchoolBag')
+        const quick=group('touchItems game touchQuick',tray)
+        for(const b of player.querySelectorAll('footer [data-quick]')){
+          button(quick,b.dataset.quick,b.textContent)
+        }
+        if(!quick.querySelector('[data-code=Wait]'))button(quick,'KeyM','Mission')
+        button(quick,'KeyT','Show trail')
+        button(quick,'KeyG','Auto-walk')
+        button(quick,'KeyV','Change view')
+        button(quick,'ShowKeys','Shortcuts')
+        const keys=group('touchItems game touchSecondary',tray)
+        for(const [code,label] of panels.game){
+          if(!['KeyT','KeyG','KeyV','KeyM'].includes(code))button(keys,code,label)
+        }
+        button(keys,'HideKeys','Back')
+      }
       // Keep the original face buttons available for uncommon scripted inputs.
       if(game&&editor.simple){
         const row=group('touchItems game',tray)
         for(const code of ['E','Q','F','R'])button(row,'Key'+code,code)
       }
       for(const [name,rows] of Object.entries(panels)){
+        if(name==='game'&&editor.simple)continue
         if(name==='styles'&&mode!=='arcade62')continue
         if(name==='game'&&(!game||!school)||name==='aim'&&!aim||name==='other'&&game&&school)continue
         const section=group('touchItems '+name,tray)
@@ -268,7 +320,7 @@ export function installTouch(){
     const dx=e.clientX-x,dy=e.clientY-y
     const f=Math.min(1,r/Math.max(1,Math.hypot(dx,dy)))
     stick.style.transform='translate('+dx*f+'px,'+dy*f+'px)'
-    const [h,v]=stickVector(dx,dy,r)
+    const [h,v]=stickVector(dx,dy,r,mode==='game'&&editor.simple)
     touchStick(h,v)
   }
   function press(e){
@@ -279,6 +331,16 @@ export function installTouch(){
     const code=b.dataset.code
     if(b===primary||b.action)return contextual.start(e,b)
     if(code==='Tools'){openTray(!showTray);return}
+    if(code==='ShowKeys'||code==='HideKeys'){
+      tray.classList.toggle('keys',code==='ShowKeys')
+      tray.scrollTop=0
+      return
+    }
+    if(code==='Find'||code==='Wait'){
+      openTray(false)
+      player.querySelector('footer [data-quick="'+code+'"]')?.click()
+      return
+    }
     if(code==='stick'&&joystick!=null)return
     if(!b.closest('.touchTray')&&showTray)openTray(false)
     if(b===run||b===aim||code==='TouchAim'){
@@ -351,7 +413,7 @@ export function installTouch(){
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
   const targetCamera=()=>{
     const world=view.querySelector('canvas.world')
-    return world?.dataset.throwing||world?.dataset.camera
+    return world?.dataset.throwing?'throw':world?.dataset.camera
   }
   let frame,lastSimple
   function sync(){
@@ -363,7 +425,10 @@ export function installTouch(){
       view.querySelector('.worldStatus:not([hidden]),.loadingPanel:not([hidden])')
     const next=skip?'disabled':view.dataset.touchMode||inputMode()
     const container=player.querySelector('dialog.sheet[open]')??document.body
-    if(mode!==next||scene!==view.dataset.scene||container!==target)layout(next,view.dataset.scene,container)
+    const hints=container===document.body?view:container.querySelector('.picture h2[data-touch-bar]')
+    const actions=editor.simple&&next==='menu'?hints?.dataset.touchBar||'':''
+    if(mode!==next||scene!==view.dataset.scene||container!==target||currentBar!==actions)
+      layout(next,view.dataset.scene,container,actions)
     contextual?.sync(showTray||surface.classList.contains('aiming'))
     if(!aim)return
     const camera=targetCamera()
@@ -373,6 +438,29 @@ export function installTouch(){
       held.set('PadAim',aim)
       aim.classList.add('isDown')
       aim.setAttribute('aria-pressed','true')
+    }
+    if(editor.simple&&mode==='game'){
+      const photo=camera==='aim'||camera==='selfie'
+      if(photo!==surface.classList.contains('takingPhoto')){
+        surface.classList.toggle('takingPhoto',photo)
+        aim.setAttribute('aria-label',photo?'Close camera':'Aim')
+        aim.innerHTML=symbol(photo?'close':'camera')
+        trigger.setAttribute('aria-label',photo?'Take photo':'Shutter or throw')
+        if(!photo)surface.querySelector('.touchCameraTools')?.remove()
+        editor.arrange()
+      }
+      if(photo){
+        const tools=view.querySelector('canvas.world').dataset.cameraTools||'[]'
+        const row=surface.querySelector('.touchCameraTools')??group('touchCameraTools')
+        if(row.dataset.layout!==tools){
+          row.dataset.layout=tools
+          row.replaceChildren()
+          for(const [code,name,active] of JSON.parse(tools)){
+            const b=button(row,code,name)
+            if(active!==undefined)b.setAttribute('aria-pressed',String(active))
+          }
+        }
+      }
     }
     if(trigger.hidden===aiming){
       trigger.hidden=!aiming

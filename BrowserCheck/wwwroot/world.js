@@ -432,11 +432,15 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     if(!schoolView||!pos||!crowd||paused()||events?.active||bag?.working||computer?.active||shutter?.active)return
     keys.clear()
     menuSound('A')
-    schoolPhone({call,sheet,cabinets,shortcut,files,photos,notify,signal:abort.signal,error,transition,refreshSettings,finished:s=>{
-      clockText='';hour=s.hour??(s.minute/60);bag.refresh();dirty=true
-      if(s.minute!==undefined)clearGuide()
-      if(s.ended)endDay('Results')
-    }})
+    schoolPhone({call,sheet,cabinets,shortcut,files,photos,notify,signal:abort.signal,error,transition,refreshSettings,
+      findItem:()=>{if(!paused()&&!done)bag.open(1)},
+      openMap:campusMap?()=>{if(paused()||done||!available())return;keys.clear();context.hidden=true;campusMap.open(pos,false)}:null,
+      finished:s=>{
+        clockText='';hour=s.hour??(s.minute/60);bag.refresh();dirty=true
+        if(s.minute!==undefined)clearGuide()
+        if(s.ended)endDay('Results')
+      }
+    })
   }
   if(schoolView)action(bar,classic?'Enter    Notepad':'Enter    Phone',()=>pauseSchool())
   function wait(){
@@ -463,7 +467,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     choose(slot){bag.chooseWeapon(slot);dirty=true},
     shortcut(code){dirty=true;return bag.key(code)}
   })
-  if(school&&!mission)action(bar,'Pass time',wait)
+  if(school&&!mission)action(bar,'Pass time',wait).dataset.quick='Wait'
   const pathfinder=school?schoolTrail({level,canvas,call,sheet,pos:()=>pos,gate,time:()=>hour,signal:abort.signal,notify}):null
   const controls=school?schoolInput({
     posture:()=>stance,
@@ -917,7 +921,10 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     }
     if(e.ctrlKey&&!school&&!bedroomMenu?.active)return
     if(bedroomMenu?.handle(e))return
-    if(shutter?.zoom&&!e.fromPad&&(e.code==='Tab'||e.code==='ShiftLeft')){
+    if(shutter?.zoom&&e.fromTouch&&e.code==='TouchZoomOut'){
+      keys.add(e.code);e.preventDefault();return
+    }
+    if(shutter?.zoom&&!e.fromPad&&(e.code==='Tab'||!e.fromTouch&&e.code==='ShiftLeft')){
       keys.add(e.code)
       e.preventDefault()
       if(e.code==='Tab'||e.repeat)return
