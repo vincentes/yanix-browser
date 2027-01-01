@@ -106,7 +106,7 @@ const controls={Space:'Space',KeyQ:'B',Escape:'B',KeyF:'X',KeyR:'Y'}
 const controllerButtons={1:'B',2:'X',3:'Y',8:'Back'}
 const dead=v=>Math.abs(v??0)>.18?v:0
 
-export function schoolMap({host,call,get,signal,notify,areas,gate,classic,locker,doors}){
+export function schoolMap({host,call,get,signal,notify,areas,gate,classic,locker,doors,landmarks}){
   const canvas=document.createElement('canvas')
   canvas.className='schoolMap'
   canvas.setAttribute('aria-label','School map')
@@ -130,7 +130,7 @@ export function schoolMap({host,call,get,signal,notify,areas,gate,classic,locker
   }
   let metadataRequest
   const metadata=()=>metadataRequest??=request().then(r=>r.json()).catch(e=>{metadataRequest=null;throw e})
-  const mini=schoolMinimap({host,signal,metadata,floorData,areas,gate,classic,locker,doors})
+  const mini=schoolMinimap({host,signal,metadata,floorData,areas,gate,classic,locker,doors,landmarks})
   // Retain compressed floor images for quick switching, but only one 4K
   // decoded image. Release the decoded data when this school session ends.
   let wanted=-1

@@ -8,7 +8,7 @@ export function placeIndex(floors){
   floors.forEach((places,i)=>{
     const rooms=[]
     for(const p of places){
-      if(i===0&&(Math.abs(p.x)>31||Math.abs(p.z)>37))grounds.push(p)
+      if(i===0&&(p.grounds||Math.abs(p.x)>31||Math.abs(p.z)>37))grounds.push(p)
       else rooms.push(p)
     }
     if(rooms.length)groups.set(i===floors.length-1?'RF':(i+1)+'F',rooms)

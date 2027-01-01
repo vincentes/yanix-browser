@@ -39,6 +39,9 @@ const symbols={
   'School gate':[ivory,'M1 3H4V15H1ZM12 3H15V15H12ZM4 5H12V8H4ZM7 8H9V14H7Z'],
   'Fountain':[blue,'M1 8H15Q14 12 9 12V14H12V15H4V14H7V12Q2 12 1 8ZM7 7V2H9V7ZM2 5L4 3L6 6L5 7ZM10 6L12 3L14 5L11 7Z'],
 
+  'Sports Club':[gold,'M1 2H7V5H9V2H15V5Q15 9 11 9L9 11V13H12V15H4V13H7V11L5 9Q1 9 1 5Z','M5 3V7M11 3V7'],
+  'Drink machine':[blue,'M4 1H12V4L13 6V13Q13 15 11 15H5Q3 15 3 13V6L4 4Z','M5 4H11M4 9Q8 6 12 9M4 12Q8 9 12 12'],
+  'Snack machine':[gold,'M2 1H14L13 5V11L14 15H2L3 11V5Z','M4 4H12M4 12H12M6.5 8Q8 5 10 8Q8 11 6.5 8Z'],
   'Cooking Club':[gold,'M4 14V10Q-2 8 2 4L5 4Q8 -2 11 4Q17 3 15 9L12 10V14Z','M4 11H12'],
   'Drama Club':[gold,'M1 2Q8 5 15 2L14 9Q8 20 2 9Z','M4 6L6 7M10 7L12 6M6 10Q8 12 10 10'],
   'Occult Club':[gold,'M10 1A7 7 0 1 0 15 10A6 6 0 0 1 10 1ZM12 2L13 4L15 5L13 6L12 8L11 6L9 5L11 4Z'],
@@ -71,9 +74,53 @@ function symbol(name){
   if(Object.hasOwn(symbols,name))return name
 }
 
+// These points have no full-map label. Use the active machine transforms
+// and the team's meeting spot in the gym, before their track and pool laps.
+export function campusLandmarks({data,locations,school},classic){
+  const objects=data?.SchoolScene??{}
+  const places=[]
+  const manager=Object.values(objects).find(o=>o.type==='StudentManagerScript')?.fields
+  const clubs=objects[(classic?manager?.EightiesClubs:manager?.Clubs)?.m_PathID]?.fields.List
+  for(const student of (classic?school.classic:school.modern)??[]){
+    if(Number(student.Club)!==9)continue
+    const patrol=school.points[clubs?.[student.ID]?.m_PathID]?.[4]
+    const start=school.points[patrol?.[0]]
+    if(!start)continue
+    const [x,y,z]=start
+    places.push({x,y,z,name:'Sports Club',kind:'Sports Club'})
+    break
+  }
+  // Machines standing side by side share a symbol. Keep snacks separate.
+  for(const [id,location] of Object.entries(locations?.SchoolScene??{})){
+    if(location.type!=='VendingMachineScript'||!location.active)continue
+    const [x,y,z,yaw]=location.at
+    const snack=objects[id]?.fields.SnackMachine
+    const kind=snack?'Snack machine':'Drink machine'
+    const row=places.find(p=>p.kind===kind&&Math.abs(p.y-y)<1&&Math.hypot(p.x-x,p.z-z)<4.5)
+    if(row){
+      row.count++
+      row.x+=(x-row.x)/row.count
+      row.z+=(z-row.z)/row.count
+    }else{
+      const name=snack?kind:y>2?'Drink machines':(x<0?'West drink machine':'East drink machines')
+      places.push({x,y,z,yaw,kind,name,count:1,grounds:y<2})
+    }
+  }
+  return places
+}
+
+// Visible from the pool deck and the raised path to the tree. Each of
+// these landmarks still gets just one directory entry, under Grounds.
+export function levelPlaces(levels,n){
+  if(n!==1&&n!==2)return levels[n]
+  const extra=levels[0].filter(p=>p.kind==='Legendary Cherry Tree'||p.kind==='Running Track'||
+    p.kind==='Swimming Pool'||n===1&&p.kind==='Gymnasium')
+  return levels[n].concat(extra)
+}
+
 // Reuse the same room labels and parent transform as the full map. Reading
 // them here does not instantiate its UI, advance the clock or pause play.
-export function campusPlaces(view,{classic,areas,gate,locker,doors}={}){
+export function campusPlaces(view,{classic,areas,gate,locker,doors,landmarks=[]}={}){
   const places=[]
   const rooms=view.nodes.filter(n=>n.tag==='Rooms')
   const panel=rooms.find(n=>n.name==='TopDownPanel')
@@ -125,7 +172,7 @@ export function campusPlaces(view,{classic,areas,gate,locker,doors}={}){
     const a=areas?.[side+'Fountain']
     if(a)places.push({x:(a[0]+a[3])/2,y:a[1],z:(a[2]+a[5])/2,name:side+' fountain',kind:'Fountain'})
   }
-  return places
+  return places.concat(landmarks)
 }
 
 const paths=new Map()

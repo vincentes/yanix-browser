@@ -139,7 +139,10 @@ def check(page, base, webkit):
     assert {"Interview Room", "Announcement Room", "Biology Lab", "Freezer Room"} <= set(names)
     page.set_viewport_size(PORTRAIT)
     key.get_by_role("button", name="Grounds").tap()
-    assert "Swimming Pool" in key.locator("li span").all_text_contents()
+    assert {"Sports Club", "West drink machine", "East drink machines", "Swimming Pool"} <= set(
+        key.locator("li span").all_text_contents())
+    key.get_by_role("button", name="2F", exact=True).tap()
+    assert {"Drink machines", "Snack machine"} <= set(key.locator("li span").all_text_contents())
     assert key.evaluate("el => el.scrollWidth <= el.clientWidth")
     key.get_by_role("button", name="Close").tap()
     key.wait_for(state="hidden")

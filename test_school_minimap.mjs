@@ -14,7 +14,7 @@ for(const [w,h] of [[320,568],[390,844],[768,1024]]){
   equal([frame.right*frame.sx+frame.marginX,frame.top*frame.sy+frame.marginY],[w/2,h/2])
 }
 const placesSource=url(await source('school-places'))
-const {campusPlaces}=await import(placesSource)
+const {campusPlaces,campusLandmarks,levelPlaces}=await import(placesSource)
 const keySource=url((await source('school-key')).replace('./school-places.js',placesSource))
 const {placeIndex}=await import(keySource)
 const {floorAt,mapOffset,edge,visiblePlaces}=await import(url((await source('school-minimap'))
@@ -112,13 +112,16 @@ if(process.argv[2]){
     const data=await readFile(root+'/blobs/'+entry.sha256)
     return JSON.parse(entry.encoding?gunzipSync(data):data)
   }
-  const view=await load('school-map'),{school}=await load('scene')
+  const view=await load('school-map'),scene=await load('scene'),{school}=scene
   for(const classic of [false,true]){
     const rooms=campusPlaces(view,{classic})
     assert.equal(rooms.length,view.nodes.filter(n=>n.tag==='Rooms'&&n.widgets.some(w=>w.kind==='UILabel')).length)
     assert.equal(rooms.some(p=>p.name==='Newspaper Club'),classic)
     assert.equal(rooms.some(p=>p.name==='Gaming Club'),!classic)
-    const places=campusPlaces(view,{classic,areas:school.areas,gate:{x:0,y:0,z:-75},doors:school.doors,
+    const landmarks=campusLandmarks(scene,classic)
+    assert.equal(landmarks.filter(p=>p.kind==='Sports Club').length,1)
+    assert.equal(landmarks.reduce((sum,p)=>sum+(p.count??0),0),7)
+    const places=campusPlaces(view,{classic,landmarks,areas:school.areas,gate:{x:0,y:0,z:-75},doors:school.doors,
       locker:school.points[school.anchors.YandereShoeLockerScript]})
     assert.ok(places.every(p=>[p.x,p.y,p.z].every(Number.isFinite)))
     for(const place of places)assert.ok(place.name&&place.kind)
@@ -127,9 +130,36 @@ if(process.argv[2]){
     assert.deepEqual([...indexByFloor.keys()],['1F','2F','3F','Grounds'])
     assert.deepEqual(new Set([...indexByFloor.values()].flat()),new Set(places))
     assert.ok(indexByFloor.get('Grounds').some(p=>p.name==='Swimming Pool'))
+    for(const name of ['Sports Club','West drink machine','East drink machines'])
+      assert.ok(indexByFloor.get('Grounds').some(p=>p.name===name),name)
+    for(const name of ['Snack machine','Drink machines'])
+      assert.ok(indexByFloor.get('2F').some(p=>p.name===name),name)
+    for(const n of [1,2]){
+      const elevated=levelPlaces(levels,n)
+      assert.ok(elevated.some(p=>p.kind==='Legendary Cherry Tree'))
+      assert.ok(elevated.some(p=>p.kind==='Swimming Pool'))
+      assert.ok(!elevated.some(p=>p.kind==='Cooking Club'))
+    }
     assert.ok(indexByFloor.get('1F').some(p=>p.name==='Shoe locker'))
     assert.ok(indexByFloor.get('2F').some(p=>p.name===(classic?'Sociology Classroom':'Gaming Club')))
     assert.ok(indexByFloor.get('3F').some(p=>p.name===(classic?'Newspaper Club':"Info-chan's Room")))
+    // The gym, team meeting point and adjoining service doors compete for
+    // space at outdoor zoom. Each icon must be reachable by approaching it.
+    for(const size of [1,1.18]){
+      for(const [n,layer] of levels.entries()){
+        for(const p of layer){
+          const found=[0,Math.PI/2,Math.PI,-Math.PI/2].some(angle=>{
+            const x=p.x-Math.sin(angle)*16,z=p.z-Math.cos(angle)*16
+            const outside=Math.min(1,Math.max(0,(Math.max(Math.abs(x),Math.abs(z))-31)/30))
+            const scale=216/(56+74*outside)
+            const items=visiblePlaces(levelPlaces(levels,n),q=>mapOffset(q.x-x,q.z-z,angle,scale),
+              scale,size,[[108,134*.61,11]],[])
+            return items.some(v=>v.place===p)
+          })
+          assert.ok(found,p.name+' could never be seen')
+        }
+      }
+    }
     // Each small room must be visible together with the room containing it.
     for(const [x,z,lab,inner] of [[-17,-12,'Announcement Room','Interview Room'],[17,0,'Biology Lab','Freezer Room']]){
       for(const size of [1,1.18]){

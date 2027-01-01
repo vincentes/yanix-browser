@@ -13,6 +13,7 @@ import {updateStage} from './stages.js'
 import {sideInput} from './side-input.js'
 import {isStory,story} from './stories.js'
 import {setHint} from './menus.js'
+import {campusLandmarks} from './school-places.js'
 import { enter } from './world.js'
 import {profiles} from './profiles.js'
 import {clearPortrait,portraitResponse} from './home-props.js'
@@ -356,10 +357,12 @@ function renderScene() {
     }
     if (s.scene === 'HomeScene')
       help(s.night?'E    Sleep by the bed':'E    Leave by the door')
+    const sceneData=JSON.parse(facts)
+    if(s.scene==='SchoolScene')sceneData.school.landmarks=campusLandmarks(sceneData,!!s.era)
     leave = enter({
       host: view,
       scene: s.scene,
-      settings: JSON.parse(facts).school,
+      settings: sceneData.school,
       cameraProfile: cameraProfiles?.[s.scene],
       definition: panels?.[s.scene],
       schoolStore: files.school,photoStore: files.photos,saveProfile:files.save,

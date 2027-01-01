@@ -1,5 +1,5 @@
 import {installMapKey} from './school-key.js'
-import {campusPlaces,drawPlace} from './school-places.js'
+import {campusPlaces,drawPlace,levelPlaces} from './school-places.js'
 import {hudFrame} from './school-hud.js'
 
 // School navigation is read-only. Running MapScript here would pause the day,
@@ -173,12 +173,19 @@ function blocksPath(place,lines,r){
 }
 
 export function visiblePlaces(places,offset,zoom,iconScale,blocked,lines){
-  const chosen=[]
+  const candidates=[]
   for(const place of places){
     const [dx,dy]=offset(place)
     const x=originX+dx,y=originY+dy
     const r=(place.kind==='Classroom'?12:9)*iconScale
     if(x<r+3||x>width-r-3||y<r+3||y>height-r-3)continue
+    candidates.push({place,x,y,r,d:dx*dx+dy*dy})
+  }
+  // When several symbols compete for space (e.g. the gym and Sports Club),
+  // show the one nearest the player, irrespective of map label order.
+  const chosen=[]
+  candidates.sort((a,b)=>a.d-b.d)
+  for(const {place,x,y,r} of candidates){
     if(blocked.some(([a,b,u])=>(x-a)**2+(y-b)**2<(r+u+1)**2))continue
     if(blocksPath(place,lines,(r+3)/zoom))continue
     blocked.push([x,y,r])
@@ -233,6 +240,7 @@ function paint(ctx,texture,floors,n,landings,position,look,facing,route,trail,go
     if(floorDelta)blocked.push([pin[0]+(pin[0]>width-29?-13:13),pin[1],5])
   }
   for(const landing of landings){
+    if(landing.pool&&n>1)continue
     const [dx,dy]=offset(landing)
     const x=originX+dx,y=originY+dy
     if(pin&&Math.hypot(pin[0]-x,pin[1]-y)<20)continue
@@ -250,15 +258,18 @@ function paint(ctx,texture,floors,n,landings,position,look,facing,route,trail,go
   return visible
 }
 
-export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,classic,doors}){
+export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,classic,doors,landmarks}){
   const canvas=document.createElement('canvas')
   canvas.className='schoolMinimap'
   canvas.setAttribute('aria-label','School minimap')
   canvas.hidden=true
   host.append(canvas)
   const ctx=canvas.getContext('2d')
-  const landings=['NWStairs','NEStairs','SWStairs','SEStairs'].map(name=>areas?.[name]).filter(Boolean)
-    .map(a=>({x:(a[0]+a[3])/2,z:(a[2]+a[5])/2}))
+  const landings=[]
+  for(const name of ['NWStairs','NEStairs','SWStairs','SEStairs','PoolStairs']){
+    const a=areas?.[name]
+    if(a)landings.push({x:(a[0]+a[3])/2,z:(a[2]+a[5])/2,pool:name==='PoolStairs'})
+  }
   let frame
   function resize(){
     frame=hudFrame(innerWidth,innerHeight)
@@ -279,11 +290,12 @@ export function schoolMinimap({host,signal,metadata,floorData,areas,gate,locker,
         const view=await metadata()
         if(signal.aborted)return
         floors=view.floors
-        places=floors.map(()=>[])
-        for(const place of campusPlaces(view,{classic,areas,gate,locker,doors})){
-          places[floorAt(floors,place.y)].push(place)
+        const levels=floors.map(()=>[])
+        for(const place of campusPlaces(view,{classic,areas,gate,locker,doors,landmarks})){
+          levels[floorAt(floors,place.y)].push(place)
         }
-        if(toggle)installMapKey(toggle,signal,places,canvas,()=>shown,navigation)
+        places=levels.map((_,n)=>levelPlaces(levels,n))
+        if(toggle)installMapKey(toggle,signal,levels,canvas,()=>shown,navigation)
       }
       if(signal.aborted)return
       const n=floorAt(floors,y,previous)

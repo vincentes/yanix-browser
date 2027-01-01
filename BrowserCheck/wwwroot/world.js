@@ -1466,7 +1466,7 @@ weekday?fetchBytes('weekday/'+weekday):undefined])
       bag?.init(actor,tracks,classic)
       if(school){
         campusMap=schoolMap({host,call,get,signal:abort.signal,notify,areas:settings.areas,gate,classic,
-          locker:settings.points[settings.anchors.YandereShoeLockerScript],doors:settings.doors})
+          locker:settings.points[settings.anchors.YandereShoeLockerScript],doors:settings.doors,landmarks:settings.landmarks})
         vision=schoolVision({actor,crowd,bag,attackTarget,call,level,camera,canvas,host,schoolView,settings,classic,mission,signal:abort.signal,tracks})
       }
       if(school&&homeSlot){
