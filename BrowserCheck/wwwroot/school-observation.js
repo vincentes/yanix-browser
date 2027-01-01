@@ -17,17 +17,20 @@ export function observation({call,canvas,camera,signal,keys,clearGuide,actor}){
   },options)
   window.addEventListener('keyup',e=>arrows.delete(e.code),options)
   window.addEventListener('blur',()=>arrows.clear(),options)
+  // The shared touch handler measures client coordinates and sends pinch
+  // events through the same wheel input as a mouse.
+  const isTouch=e=>e.pointerType==='touch'&&document.documentElement.classList.contains('touchEnabled')
+  function turn(dx,dy){mx+=dx*.037;my-=dy*.076}
   canvas.addEventListener('pointerdown',e=>{
-    if(!state)return
+    if(!state||isTouch(e))return
     e.stopImmediatePropagation()
     canvas.setPointerCapture(e.pointerId)
   },options)
   canvas.addEventListener('pointermove',e=>{
-    if(!state)return
+    if(!state||isTouch(e))return
     e.stopImmediatePropagation()
     if(!e.buttons&&document.pointerLockElement!==canvas)return
-    mx+=e.movementX*.037
-    my-=e.movementY*.076
+    turn(e.movementX,e.movementY)
   },options)
   canvas.addEventListener('wheel',e=>{
     if(!state)return
@@ -76,5 +79,5 @@ export function observation({call,canvas,camera,signal,keys,clearGuide,actor}){
     camera.rotation.set(-state.pitch*radians,-state.look*radians,0,'YXZ')
     if(camera.fov!==state.fov){camera.fov=state.fov;camera.updateProjectionMatrix()}
   }
-  return {nearest,tick,render,update(value){prompt=value},get active(){return !!state}}
+  return {nearest,tick,render,turn,update(value){prompt=value},get active(){return !!state}}
 }

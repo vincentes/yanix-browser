@@ -34,7 +34,7 @@ const panels={
   game:[
     ['Digit1','Hands'],['Digit2','Slot 1'],['Digit3','Slot 2'],['Digit4','Case'],
     ['Digit5','Mask'],['Digit6','Bag'],['KeyV','View'],['KeyT','Trail'],
-    ['KeyG','Guide'],['KeyH','Greet'],['KeyJ','Tease'],['KeyK','Praise'],
+    ['KeyG','Guide'],['KeyH','Greet'],['KeyJ','Tease'],['KeyK','Praise'],['KeyU','Wave'],
     ['KeyM','Mission'],['Escape','Quit menu'],
   ],
   aim:[['KeyZ','Pose'],['ShiftLeft','Shift'],['Tab','Zoom in'],['Escape','Put away']],
@@ -211,6 +211,7 @@ export function installTouch(){
   for(const event of ['pointerup','pointercancel','lostpointercapture'])surface.addEventListener(event,release)
   surface.addEventListener('contextmenu',e=>e.preventDefault())
   surface.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()})
+  matchMedia('(orientation: portrait)').addEventListener('change',()=>stop())
   window.addEventListener('blur',()=>stop())
   window.addEventListener('pagehide',()=>stop())
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
@@ -269,44 +270,48 @@ export function installTouch(){
   apply()
 }
 
-// Pointer deltas on iOS can be zero. Use screen-space differences, and
-// reset the pinch origin whenever one of the two fingers leaves the canvas.
-export function touchLook(canvas,signal,locked,turn){
+// Client coordinates also work on browsers that report zero movementX/Y
+// for touches. Measure the pair again after each contact change so lifting
+// a thumb cannot cause a jump in the next drag.
+export function touchGesture(canvas,signal,locked,move,press){
   const fingers=new Map()
-  let gap=0
-  const span=()=>{
-    const [a,b]=fingers.values()
-    return b?Math.hypot(b.x-a.x,b.y-a.y):0
-  }
+  const reset=()=>fingers.clear()
   const pair=e=>({x:e.clientX,y:e.clientY})
+  function measure(){
+    const [a,b]=fingers.values()
+    if(!b)return a
+    return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,gap:Math.hypot(a.x-b.x,a.y-b.y)}
+  }
   const use=e=>e.pointerType==='touch'&&root().classList.contains('touchEnabled')
   const options={capture:true,signal}
   canvas.addEventListener('pointerdown',e=>{
     if(!use(e))return
     e.preventDefault();e.stopImmediatePropagation()
-    if(locked()||fingers.size===2)return
+    if(locked()||fingers.size===2||!fingers.size&&press?.(e))return
     canvas.setPointerCapture(e.pointerId)
     fingers.set(e.pointerId,pair(e))
-    gap=span()
   },options)
   canvas.addEventListener('pointermove',e=>{
     if(!use(e))return
     e.stopImmediatePropagation()
-    const old=fingers.get(e.pointerId)
-    if(!old||locked())return
+    if(!fingers.has(e.pointerId))return
+    const before=measure()
     fingers.set(e.pointerId,pair(e))
-    if(fingers.size===2){
-      const distance=span()
-      if(Math.abs(distance-gap)>.5){
-        canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:(gap-distance)*3,cancelable:true}))
-        gap=distance
-      }
-    }else turn(e.clientX-old.x,e.clientY-old.y)
+    if(!locked())move(before,measure())
   },options)
-  function release(e){
-    if(fingers.delete(e.pointerId))gap=span()
-  }
+  function release(e){fingers.delete(e.pointerId)}
   for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,release,options)
-  window.addEventListener('blur',()=>fingers.clear(),{signal})
+  window.addEventListener('blur',reset,{signal})
+  matchMedia('(orientation: portrait)').addEventListener('change',reset,{signal})
   canvas.addEventListener('contextmenu',e=>{if(fingers.size)e.preventDefault()},options)
+  return reset
+}
+
+export function touchLook(canvas,signal,locked,turn){
+  return touchGesture(canvas,signal,locked,(before,after)=>{
+    if(before.gap==null)turn(after.x-before.x,after.y-before.y)
+    else if(before.gap!==after.gap){
+      canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:(before.gap-after.gap)*3,cancelable:true}))
+    }
+  })
 }

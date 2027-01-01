@@ -1022,6 +1022,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   on(window,'pointerup',()=>{drag=false})
   on(canvas,'lostpointercapture',()=>{drag=false})
   function turnView(x,y){
+    if(events?.spy.active){events.spy.turn(x,y);return}
     const dx=x*sensitivity*lookX,dy=-y*sensitivity*lookY
     if(school&&!shutter?.active){
       yawLeft+=dx

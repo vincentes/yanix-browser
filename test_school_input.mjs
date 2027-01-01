@@ -161,3 +161,52 @@ pad.update(null,'disabled',1400)
 assert.deepEqual(log,['+ControlLeft','-ControlLeft'])
 assert.deepEqual(padAxes(),[0,0,0,0])
 console.log('PASS school posture, vision, trail, moving targets, prompt timing, gamepad and menu edges')
+
+// The event observer installs its capture listeners before the roaming camera.
+// Touch movementX/Y can stay zero, even when actual client coordinates change.
+{
+  const {touchLook}=await script('touch')
+  const {observation}=await script('school-observation')
+  const screen=new EventTarget()
+  globalThis.window=new EventTarget()
+  globalThis.matchMedia=()=>screen
+  globalThis.document={documentElement:{classList:{contains:name=>name==='touchEnabled'}}}
+  globalThis.WheelEvent=class extends Event {
+    constructor(type,opts){super(type,opts);this.deltaY=opts.deltaY}
+  }
+  const canvas=new EventTarget()
+  canvas.setPointerCapture=()=>{}
+  const abort=new AbortController(),signal=abort.signal
+  const samples=[]
+  const spy=observation({canvas,signal,keys:new Set(),clearGuide(){},
+    call(...args){samples.push(args);return {phase:2}}})
+  spy.update({spot:[0,0,0],distance:2})
+  spy.nearest({x:0,y:0,z:0}).action()
+  touchLook(canvas,signal,()=>false,spy.turn)
+  function finger(type,pointerId,clientX,clientY=100){
+    canvas.dispatchEvent(Object.assign(new Event('pointer'+type,{cancelable:true}),{
+      pointerType:'touch',pointerId,clientX,clientY,movementX:0,movementY:0,buttons:1
+    }))
+  }
+  finger('down',1,100)
+  finger('move',1,110,90)
+  spy.tick(.016)
+  const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6)
+  near(samples.at(-1)[3],.37)
+  near(samples.at(-1)[4],.76)
+  finger('down',2,210,90)
+  finger('move',1,60,90)
+  finger('move',2,260,90)
+  spy.tick(.016)
+  near(samples.at(-1)[5],.3)
+  finger('up',1,60,90)
+  finger('move',2,270,90)
+  spy.tick(.016)
+  near(samples.at(-1)[3],.37)
+  screen.dispatchEvent(new Event('change'))
+  finger('move',2,800)
+  spy.tick(.016)
+  assert.deepEqual(samples.at(-1).slice(3),[0,0,0])
+  abort.abort()
+  console.log('PASS event observation touch pan, pinch, independent lift and rotation')
+}
