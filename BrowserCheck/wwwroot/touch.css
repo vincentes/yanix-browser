@@ -78,11 +78,12 @@
 .touchDeck .touchAim{right:var(--right);bottom:calc(var(--foot) + var(--size) + 3px)}
 .touchDeck .touchShoot{right:calc(var(--right) + var(--step));bottom:calc(var(--foot) + var(--size) + 3px)}
 .touchDeck .touchShoot:not(.isDown){background:#fce8f3;color:#972055}
-.touchDeck .touchPhone,.touchDeck .touchMap,.touchDeck .touchMore{
+.touchDeck .touchPhone,.touchDeck .touchMap,.touchDeck .touchGear,.touchDeck .touchMore{
   top:var(--top);border-radius:30%;--small:calc(var(--unit)*.94);
   width:var(--small);height:var(--small)
 }
 .touchDeck .touchPhone{left:calc(var(--left) + var(--step))}
+.touchDeck .touchGear{left:calc(var(--left) + 4*var(--step))}
 .touchDeck .touchMap{left:calc(var(--left) + 2*var(--step))}
 .touchDeck .touchMore{left:var(--left)}
 .touchDeck[data-mode=game] .touchMore{left:calc(var(--left) + 3*var(--step))}
@@ -119,6 +120,7 @@ html.touchEnabled #player header:has(#tools){
 .touchEnabled dialog.sheet[open] .touchDeck[data-mode=menu] .touchMore{left:var(--left)}
 @media (orientation:portrait){
   .touchDeck{--unit:clamp(42px,11.5vw,56px);--foot:max(18px,env(safe-area-inset-bottom))}
+  .touchDeck .touchGear{left:calc(var(--left) + var(--step));top:calc(var(--top) + var(--step))}
   .touchDeck[data-mode=game] .touchMore{left:var(--left);top:calc(var(--top) + var(--step))}
   .touchDeck .touchRun{left:var(--left);bottom:calc(var(--foot) + var(--size) + 8px)}
   .touchDeck .touchCrouch{right:calc(var(--right) + 2*var(--step));bottom:calc(var(--foot) + var(--size) + 4px)}

@@ -29,7 +29,8 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
   const padEdges=new Set()
   function panelState(value,repaint=false){
     const mask=value&3
-    if(repaint||mask!==panels||value&4)schoolView?.weapons(mask)
+    // The new wheel owns keyboard feedback. Keep the native controller panel.
+    if((mask&1)!==(panels&1)||(mask&1)&&(repaint||value&4))schoolView?.weapons(mask&1)
     panels=mask
   }
   function tickMenu(dt,allowInput){
@@ -237,6 +238,22 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
     clearGuide()
     apply(call('SchoolWeight',true,0,weight.duration),'Lift')
   }
+  // The normal HUD shows one prompt. The wheel can show a bookbag
+  // and a case together, using the very same reach and facing checks.
+  function nearbyGear(pos,look,score,rows){
+    let carrier
+    for(const item of [...bag.storage,...bag.wear]){
+      if(!item.active||item.worn||item.carrying||!item.buttons.some(Boolean))continue
+      const [x,y,z]=item.at,dx=x-pos.x,dz=z-pos.z
+      const dist=Math.hypot(dx,dz)
+      if(dist>item.distance||y-pos.y>2.14||pos.y-y>.85)continue
+      const aim=(Math.sin(look)*dx+Math.cos(look)*dz)/(dist||1)
+      const d=dist+.46*(1-aim)
+      if(rows&&d<2.8)rows.push({item,d})
+      if(d<score){score=d;carrier=item}
+    }
+    return carrier
+  }
   function nearest(pos,look){
     let best,score=2.8
     const scene=geometry?.()
@@ -278,16 +295,7 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
         best=item
       }
     }
-    let carrier
-    for(const item of [...bag.storage,...bag.wear]){
-      if(!item.active||item.worn||item.carrying||!item.buttons.some(Boolean))continue
-      const [x,y,z]=item.at,dx=x-pos.x,dz=z-pos.z
-      const dist=Math.hypot(dx,dz)
-      if(dist>item.distance||y-pos.y>2.14||pos.y-y>.85)continue
-      const aim=(Math.sin(look)*dx+Math.cos(look)*dz)/(dist||1)
-      const d=dist+.46*(1-aim)
-      if(d<score){score=d;carrier=item}
-    }
+    const carrier=nearbyGear(pos,look,score)
     if(carrier){
       const {id,at,buttons}=carrier
       const options=[]
@@ -413,6 +421,16 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
     return models.get(held?.id)
   }
   return {bind,recovered,get ground(){return ground},init,refresh:()=>change('List'),nearest,key,open,stow,
+    equipment(pos,look){
+      const rows=[]
+      if(pos)nearbyGear(pos,look,2.8,rows)
+      return {bag,nearby:rows.sort((a,b)=>a.d-b.d).map(row=>row.item)}
+    },
+    choose(slot,{nearby,button}){
+      if(!nearby)change('Menu',slot)
+      else if(nearby.height)wear(nearby,button)
+      else stow(button,nearby.id)
+    },
     tick,tickMenu,weightEvent,get wheelOpen(){return !!(panels&1)},get working(){return !!work||bag.degloving||bag.weight.lifting},get boxed(){return !!box},
     get weapon(){return inHand()?.group},
     animateTool(tool,complete){inHand()?.animate(tool,complete)},

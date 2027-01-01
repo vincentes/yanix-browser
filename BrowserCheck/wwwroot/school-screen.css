@@ -95,7 +95,7 @@
   position:fixed;inset:0;width:100vw;height:100dvh;z-index:25;touch-action:none;
 }
 #view:has(canvas.schoolMap:not([hidden])) canvas.world{filter:blur(3px)}
-#player:has(canvas.schoolMap:not([hidden])) :is(.campusHud,.campusHeldPrompt,.campusDetection,.context,.handStatus,.frameRate,.hud,.worldStatus,footer){visibility:hidden}
+#player:has(canvas.schoolMap:not([hidden]),.gearWheel[data-mode=open]) :is(.campusHud,.campusHeldPrompt,.campusDetection,.context,.handStatus,.frameRate,.hud,.worldStatus,footer){visibility:hidden}
 #view canvas.schoolMinimap{
   position:fixed;z-index:2;pointer-events:auto;user-select:none;cursor:pointer;touch-action:manipulation;
   height:auto;aspect-ratio:216/134;

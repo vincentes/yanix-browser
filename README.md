@@ -11,6 +11,7 @@ Open the game in a browser with WebGL 2 enabled. On phones, landscape gives you 
 - Tap the arrows to select an option, **E** to confirm or **Q** to go back. Hold a button for actions that show a progress ring.
 - Drag the left stick to walk. Swipe on the scene to look around, even while walking. Pinch to zoom and tap the running figure to switch sprinting on or off.
 - At school, use the phone, map or backpack in the upper left. Tap the crouching figure to crouch or hold it to crawl. Tap the camera to aim, **E** to switch to a selfie, then the shutter to take a photo.
+- Tap the wheel beside the backpack to choose equipment. Tap an item to use it or tap the center to close. The backpack still opens the shortcut tray.
 - On the school map, tap an icon to set a trail, drag to pan and pinch to zoom. Use the arrows to change floors. The minimap uses gold for clubs, blue for classrooms and labs, white for facilities and green for outdoor landmarks.
 - To talk, hold **E** near a student. Point the stick at a reply and press **E** with your other thumb. Use the arrows for follow-up choices.
 - In town and stealth missions, walk with the stick and swipe to turn. Tap the pause button again to resume. In the bakery, tap the camera to aim. In the asylum, pick up pebbles to unlock the throw controls.
@@ -21,6 +22,12 @@ The controls appear automatically on touch devices. Open **Game tools** at the t
 ### Keyboard and mouse
 
 Use the **arrow keys** to move through menus, **E** to confirm, and **Q** to go back. On the Save Files screen, select an existing file and press **R** or click **Details** to see its stats. Walk with **WASD**, hold **Shift** to run, and use the mouse to look around. **F1** opens help and **F2** toggles sound.
+
+### Equipment wheel
+
+At school, hold **Tab**, point at an item and release to select it. You can also tap **Tab**, choose with the arrows or **WASD** and press **E** or click. Press **Q**, **Esc** or **Tab** again to cancel. While aiming the camera, **Tab** still zooms in.
+
+Use **1** for empty hands, **2** and **3** for the two tool slots, **4** for a case or bag on your back, **5** for a mask and **6** for your bookbag. These shortcuts briefly show the wheel while you keep moving. Hold **1** to take off gloves, or hold **2** or **3** to drop a tool. To put on a wearable from the wheel, approach it until its wear action is available and choose **Put on**.
 
 ### School minimap
 

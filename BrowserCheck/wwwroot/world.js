@@ -1,4 +1,5 @@
 import {schoolVision} from './school-vision.js'
+import {schoolGear} from './school-gear.js'
 import {schoolMap} from './school-map.js'
 import {padAxes,padOwner,connectedPad} from './controller.js'
 import {touchLook} from './touch.js'
@@ -57,7 +58,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   const school = scene === 'SchoolScene'
   const town = scene === 'StreetScene'
   const home = scene === 'HomeScene'
-  let nearSenpai=false,slabs=[],heartLevel=0,bpm=60,barefoot=false,vision,campusMap,clockRate=1
+  let nearSenpai=false,slabs=[],heartLevel=0,bpm=60,barefoot=false,vision,campusMap,kit,clockRate=1
   const contacts=footContacts(foot=>{
     const pools=actions?.pools
     const wet=(!foot.person?pools?.footfall?.(foot,actor.root.rotation.y):undefined)??pools?.touching?.(foot)
@@ -197,7 +198,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     dirty=true
     return true
   }
-  const paused=()=>graphicsLost||dialog.open||sheet.open||document.hidden||!!encounter||!!loss?.active||!!campusMap?.active
+  const paused=()=>graphicsLost||dialog.open||sheet.open||document.hidden||!!encounter||!!loss?.active||!!campusMap?.active||!!kit?.active
   let hour=7
   const keys = new Set()
   let elapsed = 0,
@@ -432,6 +433,12 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   const events=school?schoolEvents({settings,call,canvas,camera,openFinder:()=>pauseSchool(),weightEvent:state=>bag?.weightEvent?.(state),actor:()=>actor,sheet,notify,keys,clearGuide,signal:abort.signal,view:schoolView,witnesses:()=>witnesses(),refresh:()=>bag.refresh()}):null
   const geometry=()=>({boxes,slabs,height,stance,blocked,photoRange:sight?.photoRange})
   const bag=school?carry({host,canvas,call,geometry,sheet,schoolView,settings,notify,guide,clearGuide,bar,keys,signal:abort.signal,witnesses:()=>witnesses(),hour:()=>hour}):null
+  if(school)kit=schoolGear({
+    host,signal:abort.signal,sound:menuSound,
+    read:includeNearby=>bag.equipment(includeNearby?pos:null,look),
+    choose(slot,item){bag.choose(slot,item);dirty=true},
+    shortcut(code){dirty=true;return bag.key(code)}
+  })
   if(school&&!mission)action(bar,'Pass time',wait)
   const pathfinder=school?schoolTrail({level,canvas,call,sheet,pos:()=>pos,gate,time:()=>hour,signal:abort.signal,notify}):null
   const controls=school?schoolInput({
@@ -458,7 +465,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   const radialOpen=()=>sheet.open&&speaker&&host.querySelector('dialog.sheet[open] [data-mode="Wheel"]')
   padOwner(()=>{
     if(campusMap?.active||contact?.struggle||bag?.wheelOpen)return 'exclusive'
-    if(!pos||dialog.open)return 'disabled'
+    if(!pos||dialog.open||kit?.active)return 'disabled'
     if(radialOpen())return 'wheel'
     if(sheet.open||bedroomMenu?.active||speaker||loss?.active)return 'menu'
     return 'game'
@@ -879,6 +886,15 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       e.preventDefault()
       if(e.code==='Tab'||e.repeat)return
     }
+    if(school&&e.code==='Tab'&&!e.ctrlKey&&!shutter?.active&&available()&&!vision?.active){
+      e.preventDefault()
+      if(!e.repeat){
+        keys.clear();controls.cancel();context.hidden=true
+        unlock();clearLook();drag=false
+        kit.open(!!e.fromTouch)
+      }
+      return
+    }
     if(shutter?.active&&/^Key[WASD]$/.test(e.code)){
       keys.add(e.code);e.preventDefault();return
     }
@@ -911,6 +927,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       if(cabinets?.waterKey(e.code)||(e.code==='KeyR'&&cabinets?.holdKey())||(e.code==='KeyE'&&cabinets?.holdAction())){
         keys.add(e.code);e.preventDefault();return
       }
+      if(/^Digit[1-6]$/.test(e.code)){e.preventDefault();kit.number(e.code);return}
       if(bag.key(e.code)){dirty=true;return}
       if(['KeyE','KeyQ','KeyF','KeyR'].includes(e.code)){
         keys.add(e.code);e.preventDefault()
@@ -1366,6 +1383,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     e.preventDefault()
     if(done||graphicsLost)return
     graphicsLost=true
+    kit?.close()
     cancelAnimationFrame(frame)
     keys.clear()
     unlock()
@@ -1399,6 +1417,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       if(campusMap&&!done){
         const hide=paused()||!actor||!pos||!schoolView?.navigation||speaker||showing||clubShot||
           shutter?.active||bag?.wheelOpen||computer?.active||events?.active||host.dataset.cabinet
+        if(hide&&kit.preview)kit.close()
         if(hide)campusMap.mini.hide()
         else campusMap.mini.update(t,pos,look,actor.root.rotation.y,guidance,pathfinder.route,
           challenge&&!challenge.atGate?null:goal())

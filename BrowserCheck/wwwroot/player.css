@@ -1,6 +1,7 @@
 @import url('./conversation.css');
 @import url('./skin.css');
 @import url('./school-screen.css');
+@import url('./school-gear.css');
 @import url('./touch.css');
 * {
   box-sizing: border-box;

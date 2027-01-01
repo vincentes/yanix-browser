@@ -127,6 +127,41 @@ def check(page, base, webkit):
     clear_of_map()
     until("document.querySelector('canvas.schoolMinimap').getAttribute('aria-description')?.length > 0")
     print("PASS walking to school, landmark icons and minimap placement", flush=True)
+
+    wheel = page.locator(".gearWheel")
+    before_wheel = position()
+    tap("Tab")
+    wheel.wait_for()
+    assert wheel.locator("button[data-slot]").count() == 6
+    assert wheel.get_attribute("data-mode") == "open"
+    page.keyboard.press("ArrowRight")
+    assert wheel.get_attribute("data-selected") == "2"
+    # An empty slot cannot silently empty the player's hands.
+    page.keyboard.press("e")
+    assert wheel.is_visible()
+    wheel.locator('[data-slot="1"]').tap()
+    wheel.wait_for(state="hidden")
+    mode("game")
+    assert position() == before_wheel
+    tap("Tools")
+    tap("Digit2")
+    until("document.querySelector('.gearWheel[data-mode=preview]')?.dataset.selected==='2'")
+    wheel.wait_for(state="hidden")
+    assert page.locator("canvas.schoolMap").is_hidden()
+    page.set_viewport_size(PORTRAIT)
+    tap("Tab")
+    wheel.locator(".gearCenter").tap()
+    wheel.wait_for(state="hidden")
+    page.set_viewport_size(LANDSCAPE)
+    mode("game")
+    page.keyboard.down("Tab")
+    page.keyboard.press("ArrowLeft")
+    assert wheel.get_attribute("data-selected") == "6"
+    page.keyboard.press("ArrowRight")
+    page.keyboard.up("Tab")
+    wheel.wait_for(state="hidden")
+    mode("game")
+    print("PASS touch and keyboard wheel, shortcut preview, portrait cancel and release", flush=True)
     page.locator("#tools").tap()
     page.locator("#mapKey").tap()
     key = page.locator("dialog.keyOpen[open]")
@@ -237,6 +272,8 @@ def check(page, base, webkit):
     tap("KeyG")
     tap("PadAim")
     world("camera==='aim'")
+    page.keyboard.press("Tab")
+    assert wheel.is_hidden(), "Camera zoom opened the equipment wheel"
     tap("KeyE")
     world("camera==='selfie'")
     tap("PadShoot")
