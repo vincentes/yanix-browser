@@ -112,7 +112,9 @@ export function surface(params,texture,uv,glass,alpha,details){
   const transparent=details.pane!==undefined||/Transparent/.test(shader)&&!shader.includes('Cutout')
   const foliage=/leaves|bush|foliage|tree|branch|hedge|flowers|bamboo|sakura|grass|fern/i.test(name)
   const decal=/petal|puddle|graf+iti|window.*light|poster/i.test(name)
-  const unlit=shader.startsWith('Unlit/')||shader.startsWith('Toon/Basic')
+  // Unity's mobile unlit meshes (including the bedroom clock face) can
+  // have zero normals. Lighting those pixels introduces NaNs into bloom.
+  const unlit=shader.startsWith('Unlit/')||shader.startsWith('Mobile/Unlit')||shader.startsWith('Toon/Basic')
   const translucent=alpha<.98||glass||transparent
   if(params.map){
     if(details.sampling){
