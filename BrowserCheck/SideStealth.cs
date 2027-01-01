@@ -102,6 +102,7 @@ sealed partial class Player
         state["night"]=Night;
         state["canMove"]=SideEnabled(actor)&&actor.Int("CanMove")!=0;
         state["stance"]=actor.Child("Stance").Int("current");
+        if(scene=="AsylumScene")state["pebbles"]=actor.Int("Pebbles");
         state["pickpocket"]=items.TryGetValue("PickpocketMinigameScript",out var pocket)&&pocket.Int("Show")!=0;
         state["paused"]=actor.Child("PausePanel").Int("enabled")!=0||scale==0;
         var bearings=new Dictionary<int,float>();

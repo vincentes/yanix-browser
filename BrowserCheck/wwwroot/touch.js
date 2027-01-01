@@ -10,6 +10,9 @@ export function stickVector(x,y,radius){
 }
 
 const icons={
+  resume:'M7 4l12 8-12 8Z',
+  target:'M12 2v5m0 10v5M2 12h5m10 0h5M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0',
+  pause:'M7 4h3v16H7zM14 4h3v16h-3z',
   phone:'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 18.5h2',
   map:'m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17',
   camera:'M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Zm13 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
@@ -38,6 +41,7 @@ const panels={
     ['KeyM','Mission'],['Escape','Quit menu'],
   ],
   aim:[['KeyZ','Pose'],['ShiftLeft','Shift'],['Tab','Zoom in'],['Escape','Put away']],
+  styles:[['Digit1','Style 1'],['Digit2','Style 2'],['Digit3','Style 3'],['Digit4','Style 4']],
   other:[['ShiftLeft','Shift'],['ControlLeft','Ctrl'],['KeyC','C'],['Space','Space'],
     ['KeyP','P'],['Tab','Tab'],['KeyZ','Z'],['Enter','Enter'],['Escape','Esc']],
 }
@@ -112,7 +116,8 @@ export function installTouch(){
     surface.hidden=mode==='disabled'
     if(surface.hidden)return
     const game=mode==='game',school=scene==='SchoolScene'
-    if(game||mode==='wheel'){
+    const stealth=['stealth','aimable','townMap'].includes(mode)
+    if(game||stealth||mode==='wheel'){
       const pad=group('touchStick')
       pad.setAttribute('aria-label',mode==='wheel'?'Choose a reply':'Move')
       pad.dataset.code='stick'
@@ -141,14 +146,51 @@ export function installTouch(){
       run=extras('TouchRun','Run','run','touchRun')
       run.setAttribute('aria-pressed','false')
     }
+    if(mode==='sidePause')extras('KeyP','Resume','resume','touchPhone')
+    if(stealth){
+      if(mode!=='townMap')extras('KeyP','Pause','pause','touchPhone')
+      if(scene==='BurazaTownScene')extras('Space','Map','map','touchMap')
+      if(mode==='townMap'){
+        extras('ShiftLeft','−','','touchAim')
+        extras('ControlLeft','+','','touchShoot')
+      }else{
+        extras('KeyC','Crouch','crouch','touchCrouch')
+        extras('ControlLeft','Vision','vision','touchVision')
+        run=extras('ShiftLeft','Run','run','touchRun')
+        run.setAttribute('aria-pressed','false')
+        if(mode==='aimable'){
+          const throwing=scene==='AsylumScene'
+          extras('TouchAim','Aim',throwing?'target':'camera','touchAim').setAttribute('aria-pressed','false')
+          extras('TouchFire',throwing?'Throw':'Shutter',throwing?null:'shutter','touchShoot touchWord')
+        }
+      }
+    }
+    if(mode.startsWith('arcade')){
+      if(mode!=='arcade14')extras(mode==='arcade62'?'Escape':'KeyP','Pause','pause','touchPhone')
+      if(mode==='arcade14'||mode==='arcade21'){
+        const jump=mode==='arcade14'
+        extras('KeyZ',jump?'Hit':'Fire',null,'touchShoot touchWord')
+        extras(jump?'KeyX':'ShiftLeft',jump?'Jump':'Slow',null,'touchAim touchWord')
+        if(jump)extras('ShiftLeft','Run','run','touchRun')
+      }else if(mode==='arcade62'){
+        extras('TouchAttack','Hit',null,'touchShoot touchWord')
+        extras('TouchLock','Lock',null,'touchAim touchWord')
+        extras('ShiftLeft','Dodge','run','touchRun')
+      }
+    }
     if(mode!=='exclusive'&&mode!=='wheel'&&!(scene==='NewTitleScene'&&Number(view.dataset.phase)<4)){
       more=extras('Tools','More controls','gear','touchMore')
       tray=group('touchTray')
       openTray(false)
       for(const [name,rows] of Object.entries(panels)){
+        if(name==='styles'&&mode!=='arcade62')continue
         if(name==='game'&&(!game||!school)||name==='aim'&&!aim||name==='other'&&game&&school)continue
         const section=group('touchItems '+name,tray)
         for(const [code,label] of rows)button(section,code,label)
+        if(name==='other'&&mode.startsWith('arcade')){
+          button(section,'KeyY','Y')
+          button(section,'KeyH','H')
+        }
       }
     }
   }
@@ -169,7 +211,7 @@ export function installTouch(){
     if(code==='Tools'){openTray(!showTray);return}
     if(code==='stick'&&joystick!=null)return
     if(!b.closest('.touchTray')&&showTray)openTray(false)
-    if(b===run||b===aim){
+    if(b===run||b===aim||code==='TouchAim'){
       if(held.has(code))setKey(b,false)
       else{
         setKey(b,true)
@@ -226,7 +268,7 @@ export function installTouch(){
     const skip=player.hidden||document.hidden||!tools.hidden||player.querySelector('dialog:not(.sheet)[open]')||
       field?.matches('input:not([type=range]),textarea,select,[contenteditable=true]')||
       view.querySelector('.worldStatus:not([hidden]),.loadingPanel:not([hidden])')
-    const next=skip?'disabled':inputMode()
+    const next=skip?'disabled':view.dataset.touchMode||inputMode()
     const container=player.querySelector('dialog.sheet[open]')??document.body
     if(mode!==next||scene!==view.dataset.scene||container!==target)layout(next,view.dataset.scene,container)
     if(!aim)return

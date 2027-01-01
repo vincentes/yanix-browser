@@ -1,5 +1,6 @@
 // The CIL controllers own game state and transitions. This adapter projects the
 // installed renderers and widgets through the original cameras at a 16:9 aspect.
+import {touchLook} from './touch.js'
 import {bank,label,sprite} from './ngui.js'
 import {setHint,element} from './menus.js'
 import {stage3d} from './arcade-stage.js'
@@ -115,6 +116,7 @@ export function arcade({s,view,bar,dialog,call,get,panels,guard,advance}){
   canvas.height=900
   const spatial=!!s.arcade.camera
   const hns=s.arcade.level===62
+  if([14,21,41,62].includes(s.arcade.level))view.dataset.touchMode='arcade'+s.arcade.level
   if(spatial)Object.assign(canvas.style,{position:'absolute',inset:0,zIndex:1})
   const load=element(stage,'span','worldStatus','Loading…')
   const footer=element(bar,'span',null)
@@ -148,6 +150,11 @@ export function arcade({s,view,bar,dialog,call,get,panels,guard,advance}){
     if(!signal.aborted)frame=requestAnimationFrame(t=>guard(()=>loop(t)))
   }
   if(spatial){
+    touchLook(canvas,signal,()=>dialog.open||!draw,(x,y)=>{
+      const scale=720/Math.max(340,Math.min(innerWidth,innerHeight))
+      dx+=x*.12*scale
+      dy-=y*.12*scale
+    })
     function buttons(e){
       if(!hns||dialog.open||!draw)return
       let changed=false
@@ -182,7 +189,9 @@ export function arcade({s,view,bar,dialog,call,get,panels,guard,advance}){
   }
   window.addEventListener('keydown',event=>{
     if(dialog.open||event.metaKey||event.altKey||event.ctrlKey||!draw)return
-    const key=keyMap[event.code]||event.key
+    const action=hns&&event.fromTouch?{TouchAttack:'Attack',TouchLock:'Lock',
+      Digit1:'1',Digit2:'2',Digit3:'3',Digit4:'4'}[event.code]:null
+    const key=action||keyMap[event.code]||event.key
     if(event.code==='F1'||event.key==='Tab')return
     if(key.includes('@')||key.includes(','))return
     if(hns&&event.code==='KeyQ')down.set(event.code,'q')
@@ -235,5 +244,5 @@ export function arcade({s,view,bar,dialog,call,get,panels,guard,advance}){
     load.remove()
     guard(()=>{render();loop(0)})
   }).catch(err=>{if(!signal.aborted)guard(()=>{throw err})})
-  return ()=>{cancel.abort();cancelAnimationFrame(frame)}
+  return ()=>{cancel.abort();cancelAnimationFrame(frame);delete view.dataset.touchMode}
 }

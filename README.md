@@ -11,7 +11,10 @@ Open the game in a browser with WebGL 2 enabled. On phones, landscape gives you 
 - Tap the arrows to select an option, **E** to confirm or **Q** to go back. Hold a button for actions that show a progress ring.
 - Drag the left stick to walk. Swipe on the scene to look around, even while walking. Pinch to zoom and tap the running figure to switch sprinting on or off.
 - At school, use the phone, map or backpack in the upper left. Tap the crouching figure to crouch or hold it to crawl. Tap the camera to aim, **E** to switch to a selfie, then the shutter to take a photo.
+- On the school map, drag to pan and pinch to zoom. The minimap shows nearby places on your floor. Look for gold club symbols, blue classrooms and labs, white facilities and green outdoor landmarks.
 - To talk, hold **E** near a student. Point the stick at a reply and press **E** with your other thumb. Use the arrows for follow-up choices.
+- In town and stealth missions, walk with the stick and swipe to turn. Tap the pause button again to resume. In the bakery, tap the camera to aim. In the asylum, pick up pebbles to unlock the throw controls.
+- Arcade controls change with the game. Use **Hit** and **Jump** in Yanvania, or hold **Fire** and **Slow** in Miyuki. In HNS, open the backpack to switch styles.
 
 The controls appear automatically on touch devices. Open **Game tools** in the upper left and tap **Touch controls** to change this setting.
 

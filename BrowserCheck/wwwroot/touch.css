@@ -127,3 +127,21 @@ html.touchEnabled #player header:has(#tools){
   html.touchEnabled #player.nativeTitle #view .eras{bottom:calc(max(18px,env(safe-area-inset-bottom)) + clamp(128px,34vw,172px))!important}
   .touchDeck[data-mode=game]:is([data-scene=HomeScene],[data-scene=StreetScene]) .touchMore{top:var(--top)}
 }
+
+/* Minigames use their original jump, attack, dodge and lock inputs. */
+.touchDeck .touchWord{font-size:calc(var(--unit)*.29);letter-spacing:-.02em}
+.touchDeck[data-mode^=arcade] .touchMore{left:calc(var(--left) + 2*var(--step))}
+.touchDeck[data-mode=arcade14] .touchMore{left:calc(var(--left) + var(--step))}
+.touchDeck [data-code=TouchAim]:not(.isDown) ~ [data-code=TouchFire]{display:none}
+.touchDeck:is([data-mode=stealth],[data-mode=aimable],[data-mode=sidePause]) .touchMore{left:calc(var(--left) + 2*var(--step))}
+.touchDeck[data-mode=townMap] .touchMap{left:calc(var(--left) + var(--step))}
+.touchDeck[data-mode=townMap] .touchMore{left:calc(var(--left) + 2*var(--step))}
+.touchDeck[data-scene=BurazaTownScene][data-mode=stealth] .touchMore{left:calc(var(--left) + 3*var(--step))}
+.sidePan{display:none}
+.touchEnabled #view:is([data-touch-mode=stealth],[data-touch-mode=aimable]) ~ .sidePan{
+  display:block;position:fixed;inset:0;z-index:3;touch-action:none
+}
+.touchEnabled canvas.arcade{touch-action:none}
+@media (orientation:portrait){
+  .touchDeck[data-mode=aimable] .touchVision{bottom:calc(var(--foot) + var(--size) + var(--step) + 4px)}
+}

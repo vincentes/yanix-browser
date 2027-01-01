@@ -1,3 +1,5 @@
+import {padAxes} from './controller.js'
+import {touchLook} from './touch.js'
 import {awaitingStage,updateStage,studioPrints} from './stages.js'
 const keys={ArrowUp:'Up',ArrowDown:'Down',ArrowLeft:'Left',ArrowRight:'Right',KeyE:'A',KeyF:'X',KeyQ:'B',KeyR:'Y',ShiftLeft:'LB',ShiftRight:'LB',KeyP:'Start',Escape:'B',Tab:'Back',Space:'space',Enter:'Start',KeyC:'RS',KeyZ:'z',KeyT:'T',KeyG:'g',KeyM:'m',ControlLeft:'RB'}
 export function sideInput({s,view,get,call,guard,dialog,files,showOriginal,advance}){
@@ -59,6 +61,18 @@ export function sideInput({s,view,get,call,guard,dialog,files,showOriginal,advan
       view.dataset.confirm=s.confirm
       view.dataset.selected=s.selected
     }
+    if(cameraMode){
+      let profile='menu'
+      if(s.map)profile='townMap'
+      else if(!s.loss&&!s.pickpocket){
+        if(s.paused)profile='sidePause'
+        else if(s.canMove||s.sight||s.trajectory){
+          const ready=scene==='RivalBakeryScene'||(scene==='AsylumScene'&&s.pebbles>0)
+          profile=ready?'aimable':'stealth'
+        }
+      }
+      if(view.dataset.touchMode!==profile)view.dataset.touchMode=profile
+    }
     view.dataset.phase=s.phase
     view.dataset.time=s.timer
     updateStage(s,get)
@@ -67,6 +81,17 @@ export function sideInput({s,view,get,call,guard,dialog,files,showOriginal,advan
   if(scene.endsWith('DreamScene'))s.instances=call('StoryInstances')
   forward()
   function input(event,down){
+    if(canAim&&event.fromTouch){
+      if(event.code==='TouchAim'){
+        if(down)held.add('Click1')
+        else held.delete('Click1')
+        return
+      }
+      if(event.code==='TouchFire'){
+        if(down&&held.has('Click1'))send('Click0')
+        return
+      }
+    }
     const code=event.code,control=scene==='CustomModeScene'&&code.startsWith('Control')
     if(!down)held.delete(code)
     if(dialog.open||event.altKey||event.metaKey||(event.ctrlKey&&code!=='ControlLeft'&&!control&&!canAim)||event.target.matches('input,textarea'))return
@@ -81,8 +106,24 @@ export function sideInput({s,view,get,call,guard,dialog,files,showOriginal,advan
   window.addEventListener('keydown',e=>input(e,true),opts)
   window.addEventListener('keyup',e=>input(e,false),opts)
   window.addEventListener('blur',()=>{held.clear();queue.length=0;mx=my=0},opts)
+  const deckTouch=e=>e.pointerType==='touch'&&document.documentElement.classList.contains('touchEnabled')
   if(cameraMode){
+    // Side scenes use movement axes separately from look axes. Keep touch
+    // stick events away from the global mouse listeners.
+    const pan=document.createElement('div')
+    pan.className='sidePan'
+    pan.setAttribute('aria-hidden','true')
+    // The game panel disables pointer events on #view while its canvas is up.
+    view.after(pan)
+    const blocked=()=>dialog.open||awaitingStage()||s.paused||s.map
+    touchLook(pan,abort.signal,blocked,(x,y)=>{
+      const scale=720/Math.max(340,Math.min(innerWidth,innerHeight))
+      mx+=x*.055*scale
+      my-=y*.028*scale
+    })
+    abort.signal.addEventListener('abort',()=>pan.remove(),{once:true})
     const pointer=(e,down)=>{
+      if(deckTouch(e))return
       if(dialog.open||awaitingStage()||e.target.closest('dialog,input,button'))return
       if(e.button===2&&canAim){
         e.preventDefault()
@@ -93,16 +134,19 @@ export function sideInput({s,view,get,call,guard,dialog,files,showOriginal,advan
     }
     window.addEventListener('pointerdown',e=>pointer(e,true),opts)
     window.addEventListener('pointerup',e=>{if(e.button===2)held.delete('Click1')},opts)
-    window.addEventListener('pointercancel',()=>held.delete('Click1'),opts)
+    window.addEventListener('pointercancel',e=>{if(!deckTouch(e))held.delete('Click1')},opts)
     if(canAim)window.addEventListener('contextmenu',e=>{if(!dialog.open)e.preventDefault()},opts)
-    window.addEventListener('wheel',e=>{
+    const zoom=e=>{
       if(dialog.open||awaitingStage()||s.paused||!e.deltaY)return
       e.preventDefault()
       send(e.deltaY<0?'WheelUp':'WheelDown')
-    },{...opts,passive:false})
+    }
+    window.addEventListener('wheel',zoom,{...opts,passive:false})
+    // Pinch dispatches a local wheel event. Native wheels bubble to window.
+    pan.addEventListener('wheel',e=>{if(!e.bubbles)zoom(e)},opts)
   }
   window.addEventListener('pointermove',e=>{
-    if(dialog.open||awaitingStage()||(!document.pointerLockElement&&!(e.buttons&3)&&!held.has('ControlLeft')))return
+    if(deckTouch(e)||dialog.open||awaitingStage()||(!document.pointerLockElement&&!(e.buttons&3)&&!held.has('ControlLeft')))return
     mx+=e.movementX*.055;my-=e.movementY*.028
   },opts)
   const axis=(a,b)=>Number(held.has(a))-Number(held.has(b))
@@ -116,7 +160,10 @@ export function sideInput({s,view,get,call,guard,dialog,files,showOriginal,advan
       if(n>0){
         elapsed=studio?0:elapsed-n/30
         const buttons=[...held].map(k=>k==='Click1'?k:keys[k]).filter(Boolean)
-        s=call('SideFrame',queue.shift()||'',buttons.join(','),studio?1:n,1/30,axis('KeyD','KeyA'),axis('KeyW','KeyS'),mx+axis('ArrowRight','ArrowLeft')*n,my+axis('ArrowUp','ArrowDown')*n*.4)
+        const [x,y]=padAxes()
+        s=call('SideFrame',queue.shift()||'',buttons.join(','),studio?1:n,1/30,
+          axis('KeyD','KeyA')+(cameraMode?x:0),axis('KeyW','KeyS')+(cameraMode?y:0),
+          mx+axis('ArrowRight','ArrowLeft')*n,my+axis('ArrowUp','ArrowDown')*n*.4)
         mx=my=0
         if(saved!==s.customVersion){
           saved=s.customVersion
@@ -134,6 +181,6 @@ export function sideInput({s,view,get,call,guard,dialog,files,showOriginal,advan
   }
   frame=requestAnimationFrame(next=>guard(()=>draw(next)))
   return ()=>{stop=true;field?.remove();abort.abort();cancelAnimationFrame(frame)
-    for(const k of ['confirm','menu','choice','selected','time'])delete view.dataset[k]
+    for(const k of ['confirm','menu','choice','selected','time','touchMode'])delete view.dataset[k]
   }
 }
