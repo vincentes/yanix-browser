@@ -1,4 +1,5 @@
 import {hudFrame,positionHud,paintNotices} from './school-hud.js'
+import {reputationMeter} from './school-reputation.js'
 import {menuSound} from './sound.js'
 import {padMode} from './controller.js'
 import {promptCode} from './school-input.js'
@@ -263,7 +264,7 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
       return
     }
     const frame=hudFrame(innerWidth,innerHeight,touch())
-    const entries=widgets('Hud,SchemeHud',(row,v,w)=>{
+    let entries=widgets('Hud,SchemeHud',(row,v,w)=>{
       positionHud(row,v,w,frame,chaseInset,location)
       if(hidingHud&&!row.parent)v.active=false
       if(row.t===125951)v.r=[0,0,Math.sin(spikeRotation),Math.cos(spikeRotation)]
@@ -279,6 +280,8 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
         v.p[1]-=5
       }
     })
+    // Mission Mode uses a separate, one-sided caution scale.
+    if(!mission)entries=reputationMeter(entries,art)
     if(!hidingHud&&(weaponPanels&1))entries.push(...widgets('Weapons',(row,v,w)=>{
       if(row.t===114798&&w)w.sprite='B'
       if(row.t===166365)v.active=false
@@ -298,7 +301,7 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
     if(watching)entries.push(...widgets('Controls'))
     if(!simple&&stageLine&&stageScale>0)entries.push(...widgets(office?'Office':'Event'))
     if(nativeSpeech)entries.push(...widgets('Subtitle'))
-    // Pending reputation adds a two-line label above the graph.
+    // Only reserve extra space if the original update banner is visible.
     hud.classList.toggle('repPending',entries.some(e=>e.node.id===173582&&e.widget.text&&e.node.alpha>.01))
     // The 1989 controller changes the clock's font after the scene loads.
     const clockFont=notices.length&&entries.find(e=>e.node.id===134290)?.widget.font||noticeFont

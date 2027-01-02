@@ -83,32 +83,44 @@ sealed partial class Player : IDisposable
         if (a is double || b is double) return value;
         return (int)value;
     }
+    readonly Dictionary<(string,string,int),MethodDefinition> runCache=new();
+    sealed class MethodFacts{public string Id="";public Mono.Cecil.Cil.MethodBody Body=null!;public bool HasThis,IsVoid;public int Locals,Stack;public int Visits;public Instruction First=null!;}
+    readonly Dictionary<MethodDefinition,MethodFacts> methodCache=new(ReferenceEqualityComparer.Instance as IEqualityComparer<MethodDefinition>);
+    MethodFacts Describe(MethodDefinition m){
+        if(methodCache.TryGetValue(m,out var r))return r;
+        string id=m.DeclaringType.Name+"."+m.Name;
+        var body=m.Body??throw new NotSupportedException(id);
+        return methodCache[m]=new(){Id=id,Body=body,HasThis=m.HasThis,IsVoid=m.ReturnType.MetadataType==MetadataType.Void,Locals=body.Variables.Count,Stack=body.MaxStackSize+2,First=body.Instructions[0]};
+    }
     object? Run(string name, string method, Slot? instance, params object?[] args)
     {
-        var m = module.GetType(name)?.Methods.SingleOrDefault(x => x.Name == method && x.Parameters.Count == args.Length)
+        if(!runCache.TryGetValue((name,method,args.Length),out var m))
+            runCache[(name,method,args.Length)]=m = module.GetType(name)?.Methods.SingleOrDefault(x => x.Name == method && x.Parameters.Count == args.Length)
             ?? throw new MissingMethodException(name, method);
         return Execute(m, instance, args);
     }
     object? Execute(MethodDefinition m, object? receiver, object?[] args,Instruction? entry=null)
     {
-        string id = m.DeclaringType.Name + "." + m.Name;
+        var info=Describe(m);string id=info.Id;
         int writes=subtitleWrites,serial=nextLine;
-        visits[id] = visits.GetValueOrDefault(id) + 1;
-        var body = m.Body ?? throw new NotSupportedException(id);
-        var locals = new object?[body.Variables.Count];
-        object? Arg(int n) => m.HasThis ? (n == 0 ? receiver : args[n - 1]) : args[n];
-        var stack = new Stack<object?>(body.MaxStackSize);
-        var pc = entry??body.Instructions[0];
-        object? Pop() => stack.Pop();
-        void Push(object? value) => stack.Push(value);
+        System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(visits,id,out _)++;
+        var body=info.Body;bool hasThis=info.HasThis;
+        var locals = info.Locals==0?Array.Empty<object?>():new object?[info.Locals];
+        object? Arg(int n) => hasThis ? (n == 0 ? receiver : args[n - 1]) : args[n];
+        var stack=new object?[info.Stack];int sp=0;
+        var pc = entry??info.First;
+        object? Pop()=>stack[--sp];
+        void Push(object? value)=>stack[sp++]=value;
+        Instruction ins=pc;Code op=Nop;
+        try{
         while (pc != null)
         {
             if (pc == stopAt || pc == endOfLocomotion) return null;
             if (--fuel < 0) throw new InvalidOperationException("Frame work limit reached");
-            var ins = pc; pc = pc.Next;
-            var op = ins.OpCode.Code;
+            ins = pc; pc = pc.Next;
+            op = ins.OpCode.Code;
             object? a, b; int i;
-            try
+
             {
                 switch (op)
                 {
@@ -152,7 +164,7 @@ sealed partial class Player : IDisposable
                     case Ldc_I4: case Ldc_R4: case Ldc_R8: case Ldstr: Push(ins.Operand); break;
                     case Initobj: ((Slot)Pop()!).Clear(); break;
                     case Ldnull: Push(null); break;
-                    case Code.Dup: Push(stack.Peek()); break;
+                    case Code.Dup: Push(stack[sp-1]); break;
                     case Code.Pop: Pop(); break;
                     case Ldfld: case Ldflda:
                         var target=(Slot)Pop()!;
@@ -254,7 +266,7 @@ sealed partial class Player : IDisposable
                             !body.ExceptionHandlers.All(h=>h.HandlerType==ExceptionHandlerType.Catch)&&
                             !body.ExceptionHandlers.All(h=>h.HandlerType==ExceptionHandlerType.Finally))
                             throw new NotSupportedException("mixed or filtered exception handlers");
-                        stack.Clear(); pc=(Instruction)ins.Operand; break;
+                        sp=0; pc=(Instruction)ins.Operand; break;
                     case Br: case Br_S: pc = (Instruction)ins.Operand; break;
                     case Brfalse:
                     case Brfalse_S:
@@ -298,10 +310,11 @@ sealed partial class Player : IDisposable
                     case Callvirt:
                         {
                             var fn = (MethodReference)ins.Operand;
-                            var argv = new object?[fn.Parameters.Count];
+                            var call=DescribeCall(fn);
+                            var argv = call.Arity==0?Array.Empty<object?>():new object?[call.Arity];
                             for (i = argv.Length - 1; i >= 0; --i) argv[i] = Pop();
-                            var obj = op == Newobj ? new Slot() : fn.HasThis ? Pop() : null;
-                            if(fn.Name=="ToString"&&ins.Previous?.OpCode.Code==Constrained&&
+                            var obj = op == Newobj ? new Slot() : call.HasThis ? Pop() : null;
+                            if(call.IsToString&&ins.Previous?.OpCode.Code==Constrained&&
                                 ins.Previous.Operand is TypeDefinition {IsEnum:true} enumeration){
                                 // An enum array element uses ldelema before the constrained call.
                                 if(obj is LocalAddress local)obj=local.Values[local.Index];
@@ -312,7 +325,7 @@ sealed partial class Player : IDisposable
                             }
                             var ret = Invoke(fn, obj, argv);
                             if (op == Newobj) Push(obj);
-                            else if (fn.ReturnType.MetadataType != MetadataType.Void) Push(ret);
+                            else if (!call.IsVoid) Push(ret);
                             break;
                         }
                     case Ret:
@@ -321,14 +334,15 @@ sealed partial class Player : IDisposable
                         if(writes!=subtitleWrites&&receiver is Slot track&&
                            id is "SubtitleScript.UpdateLabel" or "PersonaSubtitleScript.UpdateLabel")
                             CaptionChanged(id,track,I(args[0]),serial);
-                        return m.ReturnType.MetadataType == MetadataType.Void ? null : Pop();
+                        return info.IsVoid ? null : Pop();
                     default: throw new NotSupportedException(op.ToString());
                 }
             }
-            catch (Exception e)
-            {
-                throw new Exception($"{id} IL_{ins.Offset:x4} {op} / {e.Message}", e);
-            }
+        }
+        }
+        catch (Exception e) when(fuel>=0||e.Message!="Frame work limit reached")
+        {
+            throw new Exception($"{id} IL_{ins.Offset:x4} {op} / {e.Message}", e);
         }
         throw new Exception("No return in " + id);
     }
