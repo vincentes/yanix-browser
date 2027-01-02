@@ -2,6 +2,9 @@
 
 From the repository root run python EngineTests/run.py for both eras or pass
 one scenario, e.g. python EngineTests/run.py routes flow player --classic.
+Use python EngineTests/run.py methods for the full incident regression suite.
+Optional --classic or --modern limits that suite to one era. Pass one or more
+actions=PATH arguments to include published desktop or mobile animation packets.
 """
 import base64
 import json
@@ -16,6 +19,61 @@ SMOKE = (
     ("hearing", "floor"), ("bodies",), ("weaponmenu", "physics"), ("schoolphotos",),
     ("schooltasks", "--all"), ("schoollife",),
 )
+
+
+def method_cases(classic, packets=()):
+    # Each row starts in a fresh process. Many rows also checkpoint and
+    # resume inside a scene or follow the result into the next school day.
+    cases = [
+        "campusactions save", "deviceactions", "contextactions all save observe",
+        "contextactions all save observe wait", "contextactions all save observe retro",
+        "weaponmethods displays save", "weaponmethods displays break save",
+        "weaponmethods order save", "weaponmethods return", "weaponmethods checklist",
+        "weaponmethods checklist storecase nextday", "homeroutes ready",
+        "homeroutes natural", "homeroutes hardware", "homeroutes day",
+        "mealactions save eyes", "mealactions save eyes pillow caught",
+        "mealactions save eyes headache cabinet", "mealactions headache cabinet",
+        "mealactions save tray interrupt",
+        "pool 4", "disposal", "cleanup", "bodies trail save", "bodies key save",
+    ]
+    cases += ["indirectactions " + mode for mode in (
+        "fragile", "natural", "robot", "ruined", "reputation", "casehome",
+        "other", "counter", "assign",
+    )]
+    cases += ["mealactions save eyes " + mode for mode in (
+        "lethal", "sedative", "drown", "headache", "tray", "tray lethal", "pillow",
+    )]
+    cases += ["bodies save " + mode for mode in (
+        "burn", "garden", "sewer", "acid", "kiln", "wood", "locker", "freezer",
+        "chest", "coffin", "roof",
+    )]
+    cases += ["incidentresults " + mode + " save" for mode in (
+        "roof", "fountain", "weight", "air", "rope", "shelf", "door", "cooler",
+        "power", "water", "spill", "loose", "shock", "rival", "freezer", "exhibit",
+        "pillow", "battery", "drown", "lethal", "assign", "counter", "other",
+        "assign dispose", "other dispose", "roof dispose",
+    )]
+    if classic:
+        cases += ["mealactions save phone", "mealactions save week4",
+                  "mealactions save week5 pillow", "incidentresults chair save",
+                  "incidentresults chair dispose save"]
+    else:
+        cases += ["pool 4 solo weight resume", "pool 4 solo weight chase",
+                  "pool 4 alarm", "pool 4 fast", "pool 4 later", "pool 2",
+                  "weaponmethods order mixed save", "mealactions save phone"]
+        cases += ["mealactions save phone " + mode for mode in ("lethal", "headache", "sedative")]
+        cases += ["mealactions phone " + mode for mode in (
+            "week2 save sedative", "week2 save lethal", "week2 save", "mission lethal", "mission",
+        )]
+        cases += ["incidentresults " + mode for mode in (
+            "pool save", "fan save", "robot save", "fragile save", "fragile save dispose",
+            "roof mission multi", "fountain mission multi wrong", "rope mission multi",
+            "freezer mission weapon", "pillow mission weapon", "roof mission dispose",
+            "battery mission multi", "power mission multi", "door mission multi",
+            "lethal mission multi", "exhibit mission multi", "pillow mission",
+        )]
+    weapons = [["weaponmethods", path] for path in packets] or [["weaponmethods"]]
+    return weapons + [case.split() for case in cases]
 
 
 def school_data():
@@ -41,12 +99,24 @@ def main(args):
     subprocess.run(["dotnet", "build", "EngineTests", "--verbosity", "quiet"], cwd=ROOT, check=True)
     dll = ROOT / "EngineTests/bin/Debug/net10.0/EngineTests.dll"
     scene, meta, payload = school_data()
-    eras = ["--classic" in args] if args else [False, True]
+    methods = args[:1] == ["methods"]
+    packets = [arg for arg in args if arg.startswith("actions=")]
+    if methods:
+        eras = [classic for classic in (False, True)
+                if ("--modern" if classic else "--classic") not in args]
+        if not eras or any(a not in ("--modern", "--classic") and a not in packets for a in args[1:]):
+            raise SystemExit("usage: run.py methods [--classic | --modern] [actions=PATH ...]")
+    else:
+        eras = ["--classic" in args] if args else [False, True]
     for classic in eras:
         offset, size = meta.get("classicGrid", meta["grid"]) if classic else meta["grid"]
         scene["scan"] = base64.b64encode(payload[offset:offset + size]).decode("ascii")
         data = json.dumps(scene, separators=(",", ":")).encode()
-        cases = [args] if args else [list(row) + (["--classic"] if classic else []) for row in SMOKE]
+        if methods or not args:
+            rows = method_cases(classic, packets) if methods else SMOKE
+            cases = [list(row) + (["--classic"] if classic else []) for row in rows]
+        else:
+            cases = [args]
         for case in cases:
             print("Running", *case, flush=True)
             subprocess.run(["dotnet", dll, *case], cwd=ROOT, input=data, check=True)

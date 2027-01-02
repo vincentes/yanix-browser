@@ -293,6 +293,7 @@ sealed partial class Player
                 ||washers.Values.Any(w=>w.Script.Read("CleanUniform")==fx)
                 ||IsDisposalPrefab(fx)||IsEliminationPrefab(fx)):
                 return SpawnDisposalObject(fx,b as Slot,c as Slot);
+            case "Object.Instantiate" when script=="InfoChanWindowScript"&&a is Slot supply&&supply.Int("mealDelivery")!=0:return supply;
             case "Object.Instantiate": return Instantiate((Slot)a!,b as Slot,c as Slot);
             case "Quaternion.Euler" when inObservationOrbit:return OrbitRotation(Convert.ToSingle(a),Convert.ToSingle(b));
             case "Quaternion.op_Multiply" when inObservationOrbit:return OrbitOffset((Slot)a!,(Slot)b!);

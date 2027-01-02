@@ -115,6 +115,7 @@ sealed partial class Player
             Check(HasView(282112,"water"),"visual did not reset");
             Step(3);Save();Step(7.5f);Finished(23,5);
             Step(2);Check(police.Int("Corpses")==1&&campusLoss==null,"repeated contact");
+            if(args.Contains("results"))return; // Stop before the separate player-contact check.
             Use("PowerOn",281711);
             Stand(hit);Step(.1f);
             Check(campusLoss=="Comatose","missing player contact");

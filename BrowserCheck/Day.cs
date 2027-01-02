@@ -86,6 +86,10 @@ sealed partial class Player
             if(!Truth(endOfDay.Child("gameObject").Read("active")))throw new InvalidOperationException("Day results did not advance");
             Run("EndOfDayScript","Start",endOfDay);
         }
+        // The evidence tablet uses the same portraits as the phone. An
+        // overnight event can reach this page before the directory is opened.
+        if(endOfDay.Int("Phase")==4&&endOfDay.Read("MurderWeapon") is Slot weapon&&
+            weapon.Int("FingerprintID") is >0 and <100)StartDirectory();
         if(requested=="" && (endOfDay.Int("Phase")==24||action=="Continue"&&endOfDay.Child("Label").Read("text")!=null)){
             for(int i=0;i<180&&requested=="";i++){
                 key=endOfDay.Child("EndOfDayDarkness").Child("color").Num("a")<.001f?"A":"";

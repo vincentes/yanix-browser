@@ -425,6 +425,7 @@ sealed partial class Player
             }
             if(motion)for(int i=prefix;i<frame.Length;i+=MotionPacket)ApplyBodyMotion(frame,i);
             if(elapsed>0)AdvanceHandling(prefix==7?new Vector3(frame[4],frame[5],frame[6]):null);
+            CompactEvidenceList();
             return HandlingState(near,id==0&&elapsed==0);
         }finally{(delta,scale,key,fuel,handlingInput)=saved;}
     }

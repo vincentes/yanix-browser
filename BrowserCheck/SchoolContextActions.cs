@@ -598,6 +598,10 @@ sealed partial class Player
                 if(site.Int("Fade")!=0)break;
                 var p=people[target];
                 var actor=p.Script;
+                // Both pool events use the regular corpse count. The chair's
+                // animation sets Drowned without registering a DrownVictim.
+                // Clear the motion flag before a station can subtract it.
+                if(actor.Int("PoolChairDrowned")!=0)actor["Drowned"]=actor.Child("Ragdoll")["Drowned"]=0;
                 actor["PoolChairDrowned"]=actor["NoRagdoll"]=0;
                 actor.Child("Ragdoll")["Hidden"]=0;
                 actor["FallMotion"]="f02_knifeHighSanityB_00";

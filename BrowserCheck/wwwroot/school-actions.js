@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import {particleSystems} from './arcade-particles.js'
+import {makeRig} from './actors.js'
 import {release} from './packet.js'
 import {schoolPools} from './school-pools.js'
 import {effect} from './sound.js'
@@ -16,6 +17,31 @@ export function schoolActions(source,{actor,crowd,bag,call,level,canvas,signal,n
   const particles=particleSystems({root,source,data})
   const durations=Object.fromEntries(Object.entries(data.poses[0].clips).map(([name,clip])=>[name,clip[0]]))
   actor.extend(source,data.poses[0])
+  let unit,restTime=0
+  function robot(state,pos,dt){
+    const model=data.robot
+    const resting=state?.stage===0
+    const at=resting?model?.bench:state?.at
+    if(!model||!at||(!resting&&!state.active)||Math.abs(at[1]-pos.y)>5||
+       (at[0]-pos.x)**2+(at[2]-pos.z)**2>32*32){
+      if(unit)unit.root.visible=false
+      return
+    }
+    // The unassembled and active versions share one rig. Allocate it only
+    // when the lab or the walking actor is close enough to be visible.
+    if(!unit){
+      unit=makeRig(source,model)
+      root.add(unit.root)
+    }
+    unit.root.visible=true
+    unit.root.position.fromArray(at)
+    unit.root.rotation.y=resting?at[3]:state.yaw
+    if(resting)restTime+=dt
+    unit.seek(resting?model.sleep:state.clip,resting?restTime:state.time,resting||state.phase===0)
+    const head=unit.bones[model.head]
+    if(state.phase===4||state.phase===5)head.scale.setScalar(0)
+    else head.scale.fromArray(model.bones[model.head][4])
+  }
   function laugh(pos){
     const start=call('Giggle',pos.x,pos.y,pos.z,0)
     if(!start.active)return
@@ -117,5 +143,5 @@ export function schoolActions(source,{actor,crowd,bag,call,level,canvas,signal,n
       Object.assign(person,{x,y,z,angle:yaw,finished:true,fallen:true})
     }
   }
-  return {laugh,encounter,restore,pools:schoolPools(source,root,signal,call)}
+  return {laugh,encounter,restore,robot,pools:schoolPools(source,root,signal,call)}
 }

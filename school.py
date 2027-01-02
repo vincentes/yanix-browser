@@ -413,6 +413,15 @@ def bindings(root,level,controllers,script_for,schema_for):
         go=level.objects[path_id(f["m_GameObject"])].read()
         t=go.m_Component[0].component.path_id
         props[key]={"ids":list(prop_parts(t)),"pivot":flat(coords.transform(t)),"left":bool(f.get("LeftHand"))}
+        # The medicine cabinet shell surrounds its shelf. Its sliding door
+        # and controller still block use until the cabinet actually opens.
+        if int(key) == 282010:
+            props[key]["reachIds"] = [*props[key]["ids"], 31146]
+        # The four phone deliveries start hidden at an off-campus placeholder.
+        if entry["type"] == "PoisonBottleScript" and int(key) in (277476, 276962, 279082, 282011):
+            props[key]["delivery"] = True
+            config.setdefault("deliveryObjects", []).extend(props[key]["ids"])
+            config.setdefault("eventObjects", []).extend(props[key]["ids"])
         # The garden tool shares its original pickup pivot with the tree.
         # Match the adjusted spawn in Items.cs and keep the original angle.
         if str(key) == "280017":

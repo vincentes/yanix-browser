@@ -5,9 +5,22 @@ sealed partial class Player
     readonly Dictionary<int,Prop> weaponDisplays=[];
     const string GlassLow="f02_breakGlassLow_00";
     const int GarroteDelivery=276545;
+    // DropsScript indices 5..8 have the same ID and pickup controller as
+    // these inactive bottles in the school scene.
+    static readonly int[] MealDeliveries=[277476,276962,279082,282011];
+    static int DeliveryItem(int order)=>order switch{
+        >=5 and <=8=>MealDeliveries[order-5],15=>GarroteDelivery,_=>0
+    };
 
     void ResetWeaponCases(){
         weaponDisplays.Clear();
+        foreach(var row in data.GetProperty("data").GetProperty("SchoolScene").EnumerateObject()){
+            if(row.Value.GetProperty("type").GetString()!="BugListScript")continue;
+            var list=Node(0,int.Parse(row.Name));
+            if(list.Int("Week")==manager.Int("Week"))continue;
+            foreach(var entry in list.ArrayOf("Bugs").OfType<Slot>())
+                entry.Child("gameObject")["active"]=0;
+        }
         foreach(var bug in infoBugs.Values){
             fuel=100000;
             Run("BugScript","Start",bug.Script);
@@ -40,6 +53,7 @@ sealed partial class Player
     }
 
     bool LockedExhibit(int id){
+        if(id==282010)return ClosedMedicineDoor();
         if(id==276474&&nav!=null&&WeaponCase() is Slot latch)return latch.Int("Open")==0;
         int site=id switch{
             275520 or 282251=>282660, 275882=>282457, 279172 or 281323=>278650,_=>0
@@ -117,14 +131,39 @@ sealed partial class Player
         }finally{(fuel,delta,scale,inSchoolEvent)=before;}
     }
 
-    void StepGarroteDrop(float dt){
+    void StepCampusDelivery(float dt){
         if(manager.Int("Eighties")!=0||!items.TryGetValue("InfoChanWindowScript",out var window)||
-            window.Int("Drop")==0||!props.TryGetValue(GarroteDelivery,out var prop))return;
+            window.Int("Drop")==0)return;
         int n=window.Int("Orders");
-        if(n>0&&I(window.ArrayOf("ItemsToDrop").ElementAtOrDefault(n))!=15)return;
-        var item=prop.Script;
-        var go=item.Child("gameObject");
-        go["WeaponScript"]=item;go["Rigidbody"]=item.Child("MyRigidbody");
+        Prop? prop=null;
+        int selected=0;
+        if(n>0){
+            // Use the latest available order. Unrelated products remain
+            // queued in order. Repeat purchases wait for their model to
+            // be picked up before the next one can land.
+            var queue=window.ArrayOf("ItemsToDrop");
+            if(n>=queue.Length)return;
+            int slot=n;
+            for(;slot>0;slot--){
+                selected=I(queue[slot]);
+                if(props.TryGetValue(DeliveryItem(selected),out prop)&&!OnFloor(prop))break;
+            }
+            if(slot==0)return;
+            if(slot!=n){
+                Array.Copy(queue,slot+1,queue,slot,n-slot);
+                queue[n]=selected;
+            }
+        }
+        var drops=window.ArrayOf("Drops");
+        var original=drops[selected];
+        if(prop!=null){
+            var item=prop.Script;
+            var go=item.Child("gameObject");
+            if(selected==15){
+                go["WeaponScript"]=item;
+                go["Rigidbody"]=item.Child("MyRigidbody");
+            }else drops[selected]=go;
+        }
         // DropPoint is the installed window marker above the courtyard.
         var point=window.Child("DropPoint");
         point["position"]=Vec(1.562f,9.6426f,30.5f);
@@ -132,18 +171,20 @@ sealed partial class Player
         try{
             delta=dt;fuel=300000;
             Run("InfoChanWindowScript","Update",window);
-        }finally{(delta,fuel)=prior;}
-        if(n<=0||window.Int("Orders")==n)return;
+        }finally{drops[selected]=original;(delta,fuel)=prior;}
+        if(prop==null||window.Int("Orders")==n)return;
         var ground=At(point);
         ground.Y=(nav!.FloorBelow(ground)??0)+.08f;
-        item.Child("transform")["position"]=Values(ground);
-        item.Child("MyRigidbody")["isKinematic"]=1;
-        go["active"]=1;
+        var script=prop.Script;
+        script.Child("transform")["position"]=Values(ground);
+        if(selected==15)script.Child("MyRigidbody")["isKinematic"]=1;
+        else script.Child("Prompt")["enabled"]=1;
+        script.Child("gameObject")["active"]=1;
         campusRevision++;
     }
 
     void StepWeaponCases(float dt){
-        if(dt>0)StepGarroteDrop(dt);
+        if(dt>0)StepCampusDelivery(dt);
         foreach(var d in weaponDisplays.Values){
             var s=d.Script;
             if(s.Int("enabled")!=0&&(s.Num("BreakTimer")>0||s.Int("Open")!=0))TickExhibit(d,dt);

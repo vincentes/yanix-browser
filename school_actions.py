@@ -8,6 +8,26 @@ from school_cabinet_art import motion
 from world import World
 
 
+def robot(world):
+    # The workbench and walking models share their skeleton, skin and materials.
+    # Only the workbench has the sleep clip, and its parent is scaled and rotated.
+    from actors import Rig
+    from school import Coordinates
+    rig = Rig(world, world.scene, 267992)
+    for renderer in (270011, 231592, 235931):
+        rig.renderer(renderer)
+    rig.bind_clips({"f02_properIdle_00", "f02_properWalk_00", "f02_robotKillA_00",
+                    "f02_fallBack_00", "f02_sleuthTalk_00", "f02_sleuthTalk_01", "f02_sleuthTalk_02"})
+    sleep = world.resolve(world.scene, rig.read(268150).m_Animation).read()
+    rig.clips[sleep.m_Name] = rig.tracks(sleep)
+    coords = Coordinates(world.scene)
+    coords.point(129335)
+    # The browser sets absolute positions for both instances.
+    rig.bones[0][2:4] = [[0, 0, 0], [0, 0, 0, 1]]
+    return dict(**rig.describe(), bench=coords.points[129335][:4], sleep=sleep.m_Name,
+                head=rig.ids[107857], noShadow=True)
+
+
 def build(path, settings):
     world = World(path, 12, mip_limit=512)
     hero = settings["player"]
@@ -19,7 +39,7 @@ def build(path, settings):
     grips = set(hero["ArmedAnims"] + hero["CarryAnims"])
     grips.update(("f02_reachForWeapon_00", "f02_phonePose_01", "f02_reachIntoWeaponBag_00"))
     grips.add("f02_mopping_00")
-    movement.add("f02_dipping_00")
+    movement.update(("f02_dipping_00", "f02_lockPickHigh_00"))
     movement.update(("f02_poisoning_00", "f02_cauterize_00", "f02_roofPushA_00", "f02_fountainDrownA_00",
                      "f02_fanMurderA_00", "f02_sabotageAirUnit_00", "f02_dumpsterPull_00",
                      "f02_bookcasePush_00", "f02_flipChair_00", "f02_smotherA_00",
@@ -51,6 +71,7 @@ def build(path, settings):
                 names.add(name)
         poses.append(motion(world, animation, source, names, keep_bind=grips if not i else ()))
     world.out["poses"] = poses
+    world.out["robot"] = robot(world)
     from school_storage import build as storage
     if "book" in settings:
         world.out["storage"] = storage(world, hero, settings["book"])

@@ -158,6 +158,10 @@ class Campus(World):
         event_objects=set(settings.get("eventObjects",[]))
         moving=event_objects.union(settings.get("movingObjects",[]))
         portable=set(settings.get("portableObjects",[]))
+        # Both robot hierarchies are enabled in the file. Their body and
+        # accessories now follow one animated rig, including on day changes.
+        self.visibility[1289]=self.visibility[22804]=False
+        portable.update(settings.get("deliveryObjects",[]))
         pickup_cell=(0,0,-102,False)
         grouped=self.read(grid,index_only=True)
         import school_display

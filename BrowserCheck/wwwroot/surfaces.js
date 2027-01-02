@@ -109,12 +109,16 @@ export function surface(params,texture,uv,glass,alpha,details){
     alpha=details.pane
   }
   const specMap=layers?.spec??layers?.metal
-  const transparent=details.pane!==undefined||/Transparent/.test(shader)&&!shader.includes('Cutout')
+  // The science club holograms are unlit additive cards. Their exported
+  // vertices have zero normals, which otherwise corrupt the HDR bloom pass.
+  const additive=shader==='Legacy Shaders/Particles/Additive'
+  if(additive)params.blending=T.AdditiveBlending
+  const transparent=additive||details.pane!==undefined||/Transparent/.test(shader)&&!shader.includes('Cutout')
   const foliage=/leaves|bush|foliage|tree|branch|hedge|flowers|bamboo|sakura|grass|fern/i.test(name)
   const decal=/petal|puddle|graf+iti|window.*light|poster/i.test(name)
   // Unity's mobile unlit meshes (including the bedroom clock face) can
   // have zero normals. Lighting those pixels introduces NaNs into bloom.
-  const unlit=shader.startsWith('Unlit/')||shader.startsWith('Mobile/Unlit')||shader.startsWith('Toon/Basic')
+  const unlit=additive||shader.startsWith('Unlit/')||shader.startsWith('Mobile/Unlit')||shader.startsWith('Toon/Basic')
   const translucent=alpha<.98||glass||transparent
   if(params.map){
     if(details.sampling){

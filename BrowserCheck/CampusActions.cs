@@ -122,7 +122,7 @@ sealed partial class Player
         // Keep the normal school frame small. Pose time and moving scenery
         // change continuously, inventory and evidence only on transitions.
         bool full=!changesOnly||deliveredRevision!=campusRevision;
-        if(!full&&!changedProp&&!wasPosed&&campusPose==null)return null;
+        if(!full&&!changedProp&&!wasPosed&&campusPose==null&&schoolRobot==null)return null;
         bool objects=full||changedProp;
         if(changesOnly){
             deliveredRevision=campusRevision;
@@ -132,6 +132,7 @@ sealed partial class Player
         return new{
             revision=campusRevision,loss=campusLoss,props=objects?campusProps:null,devices=objects?DeviceView():null,
             carried=objects&&root.Read("PickUp") is Slot held&&devicePickups.TryGetValue(held.Int("DeviceId"),out var prop)?prop.Tid:0,
+            robot=RobotView(),
             pose=campusPose==null?null:new{clip=campusPose,time=campusTime,
                 position=Coordinates(At(root.Child("transform"))),yaw=Angle(root.Child("transform"))},
             fallen=full?fallenStudents.Select(r=>new{id=r.Id,clip=r.Script.Read("FallMotion"),time=r.Script.Num("FallTime"),

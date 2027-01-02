@@ -670,11 +670,17 @@ class World:
             flush=True,
         )
         pending = {}
+        # These pickup meshes are stored under an inactive debug group.
+        # Recover only their visuals, without loading siblings or colliders.
+        deliveries = set(grid.settings.get("deliveryObjects", ())) if grid else set()
         for o in render:
             k = o.m_GameObject.path_id
             if k not in actors or k not in filt:
                 continue
             m, root = transform(actors[k])
+            if m is None and k in deliveries:
+                from school import Coordinates
+                m = Coordinates(self.scene).transform(actors[k])
             if m is None or root in (
                 "HomeCamera",
                 "MainCamera",

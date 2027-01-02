@@ -82,7 +82,7 @@ sealed partial class Player
         }
     }
 
-    void OrderGarrote(bool save){
+    void OrderGarrote(bool save,bool mixed=false){
         var window=items["InfoChanWindowScript"];
         var prop=props[GarroteDelivery];
         var bug=CurrentCampusActions().FirstOrDefault(a=>a.Key=="PlantBug");
@@ -97,19 +97,30 @@ sealed partial class Player
         bool Place()=>JsonSerializer.Deserialize<JsonElement>(CampusActions("PlantBug",bug.Site,0)).GetProperty("ok").GetBoolean();
         int points=inventory.Int("PantyShots");
         EventRequire(Place()&&!Place()&&inventory.Int("PantyShots")==points+5,"Incorrect Info Point award");
-        foreach(string key in new[]{"Open","A","Right","Right","A","Up","A","A","Close"})SchoolPhone(key);
-        EventRequire(window.Int("Orders")==1&&inventory.Int("PantyShots")==points,"Wrong purchase count");
+        int count=mixed?2:1;
+        if(mixed){
+            var other=CurrentCampusActions().First(a=>a.Key=="PlantBug");
+            var next=nav.Point(nav.Nearest(other.At));
+            Move(next.X,next.Y,next.Z,0,0,0,false,.03f);
+            EventRequire(JsonSerializer.Deserialize<JsonElement>(CampusActions("PlantBug",other.Site,0)).GetProperty("ok").GetBoolean(),"Second point award missing");
+            Move(near.X,near.Y,near.Z,0,0,0,false,.03f);
+        }
+        foreach(string key in new[]{"Open","A","Right","Right","A","Up","A","A"})SchoolPhone(key);
+        if(mixed){SchoolPhone("Down");SchoolPhone("A");}
+        SchoolPhone("Close");
+        EventRequire(window.Int("Orders")==count&&inventory.Int("PantyShots")==points,"Wrong purchase count");
         for(int i=0;i<4;i++)AdvanceFrame(.2f);
         EventRequire(!OnFloor(prop),"Delivery before window opened");
         if(save){
             var state=JsonSerializer.Deserialize<string>(SchoolSnapshot(1,
                 JsonSerializer.Serialize(new[]{near.X,near.Y,near.Z,0,0,3,0,1})))!;
             SchoolResume(1,state);
-            EventRequire(!Place()&&window.Int("Orders")==1,"Order or award changed on load");
+            EventRequire(!Place()&&window.Int("Orders")==count,"Order or award changed on load");
         }
         for(int i=0;i<26;i++)AdvanceFrame(.2f);
         var landing=At(prop.Script.Child("transform"));
-        EventRequire(window.Int("Orders")==0&&window.Int("Drop")==0&&OnFloor(prop)&&landing.Y<1,"Missing delivery");
+        EventRequire(window.Int("Orders")==count-1&&OnFloor(prop)&&landing.Y<1,"Missing delivery");
+        EventRequire(mixed?I(window.ArrayOf("ItemsToDrop")[1])==1:window.Int("Drop")==0,"Queue changed after delivery");
         Console.WriteLine($"Delivery {prop.Name} at {landing}, saved={save}");
     }
 
@@ -139,7 +150,7 @@ sealed partial class Player
 
     public void TestWeaponMethods(string[] args){
         if(args.Contains("return")){InterruptedToolReturn();return;}
-        if(args.Contains("order")){PrepareRoutes(data.GetProperty("scan").GetBytesFromBase64());OrderGarrote(args.Contains("save"));return;}
+        if(args.Contains("order")){PrepareRoutes(data.GetProperty("scan").GetBytesFromBase64());OrderGarrote(args.Contains("save"),args.Contains("mixed"));return;}
         if(args.Contains("displays")){CheckWeaponDisplays(args.Contains("break"),args.Contains("save"));return;}
         bool classic=manager.Int("Eighties")!=0;
         var tracks=WeaponTracks(args);
@@ -160,6 +171,11 @@ sealed partial class Player
             cases++;
             fuel=500000;
             Run("PlayerGlobals","set_BringingHardware",null,Math.Max(slot,0));
+            // Each computer-controlled matrix case reloads the same day.
+            // The listening points are once per week, so later cases use
+            // InventoryScript.Start's selected home supply instead.
+            bool homeSupply=tranq&&!classic&&(male||!args.Contains("checklist"));
+            Run("PlayerGlobals","set_BringingItem",null,homeSupply?9:0);
             Run("ClassGlobals","set_BiologyGrade",null,tranq?1:0);
             Run("DifficultyGlobals","set_WeaponsBreak",null,I(breaking));
             Load("SchoolScene");Clock(30);
@@ -221,8 +237,9 @@ sealed partial class Player
                 actor=p.Script;
             }
             if(tranq){
+                if(homeSupply)Require(inventory.Int("ArrivedWithSedative")==1&&inventory.Int("SedativePoisons")==1,"missing home supply");
+                else TakeSchoolSedative();
                 for(int i=0;i<640;i++)AdvanceFrame(.2f);
-                Take(282010);
             }
             Require(Blocked(target),"empty hands accepted");
             if(slot==1){

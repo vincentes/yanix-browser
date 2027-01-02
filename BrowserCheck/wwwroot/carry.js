@@ -250,7 +250,8 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
       return {...first,alternates}
     }
     for(const item of bag.props){
-      if(!item.active||item.locked||models.get(item.id)?.falling||!pickupReach(scene,pos,item,settings.props[item.id]?.ids,legacyLid))continue
+      const meta=settings.props[item.id]
+      if(!item.active||item.locked||models.get(item.id)?.falling||!pickupReach(scene,pos,item,meta?.reachIds??meta?.ids,legacyLid))continue
       const [x,,z]=item.at,dx=x-pos.x,dz=z-pos.z
       const dist=Math.hypot(dx,dz)
       const aim=(Math.sin(look)*dx+Math.cos(look)*dz)/(dist||1)

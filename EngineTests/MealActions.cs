@@ -3,19 +3,21 @@ using System.Text.Json;
 
 sealed partial class Player
 {
-    void TestHeadacheBench(){
-        foreach(int material in new[]{13,14}){
+    void TestMealBench(bool pick=false){
+        foreach(int material in pick?new[]{5,8}:new[]{13,14}){
             var item=props.Values.Single(p=>p.Type=="CraftableItemScript"&&p.Script.Int("ID")==material);
             var pos=nav!.Point(nav.Nearest(At(item.Script.Child("transform"))));
             Move(pos.X,pos.Y,pos.Z,0,0,0,false,.03f);
             Carry("Take",item.Key);
         }
-        float[] pose=[26,4,-9.42f,0];
+        float[] pose=[26,4,pick?4.82f:-9.42f,0];
         JsonElement Step(string input)=>JsonSerializer.Deserialize<JsonElement>(SchoolWorkbench(input,.05f,pose,[]));
         var frame=Step("");
         for(int i=0;i<30&&!frame.GetProperty("show").GetBoolean();i++)frame=Step("A");
         EventRequire(frame.GetProperty("show").GetBoolean(),"Missing workbench");
-        foreach(string button in new[]{"","Down","Down","A","Down","A","X"}){Step(button);frame=Step("");}
+        string recipe=pick?"Down Down Down Down A Down Down Down A X":"Down Down A Down A X";
+        Step("");
+        foreach(string button in recipe.Split(' ')){Step(button);frame=Step("");}
         EventRequire(frame.GetProperty("confirm").GetBoolean(),"Missing workbench confirmation");
         for(int j=0;j<2;j++){
             Step("A");
@@ -80,6 +82,118 @@ sealed partial class Player
         throw new Exception($"Failed to alter unattended lunch {id} at {pos}, now at {resident.Position}");
     }
 
+    void OrderMealSupply(string kind,Action<Vector3> go,Action roundtrip){
+        int index=kind switch{"Emetic"=>5,"Lethal"=>6,"Headache"=>7,_=>8};
+        var item=props[DeliveryItem(index)];
+        var menu=items["DropsScript"];
+        var window=items["InfoChanWindowScript"];
+        EventRequire(MealDeliveries.All(key=>!OnFloor(props[key])),"Bottle available before purchase");
+        var bugs=CurrentCampusActions().Where(a=>a.Key=="PlantBug").ToArray();
+        EventRequire(bugs.Length==10,$"Incorrect week {manager.Int("Week")} device count {bugs.Length}");
+        bool restock=manager.Int("MissionMode")!=0&&index is 5 or 6;
+        // DropsScript.Start lowers both costs to 10 in Mission Mode.
+        int cost=restock?20:I(menu.ArrayOf("DropCosts")[index]);
+        foreach(var bug in bugs){
+            if(inventory.Int("PantyShots")>=cost)break;
+            // These small gaps fit the player's capsule and pass the
+            // browser visibility test, but the NPC grid omits the tile.
+            if(bug.Site==281629)Move(2.65f,0,-.05f,-MathF.PI/2,0,0,false,.03f);
+            else if(bug.Site==281628)Move(-12,8,24.644f,MathF.PI,0,0,false,.03f);
+            else go(bug.At);
+            var placed=JsonSerializer.Deserialize<JsonElement>(CampusActions("PlantBug",bug.Site,0));
+            EventRequire(placed.GetProperty("ok").GetBoolean(),$"Device {bug.Site} not reachable");
+        }
+        EventRequire(inventory.Int("PantyShots")==cost,$"Missing Info Points for {kind}, balance={inventory.Int("PantyShots")}");
+        foreach(string button in new[]{"Open","A","Right","Right","A"})SchoolPhone(button);
+        for(int i=1;i<index;i++)SchoolPhone("Down");
+        EventRequire(menu.Int("Selected")==index,$"Wrong selected order {menu.Int("Selected")}");
+        SchoolPhone("A");SchoolPhone("A");SchoolPhone("Close");
+        EventRequire(window.Int("Orders")== (restock?2:1)&&inventory.Int("PantyShots")==0,"Incorrect price or duplicate purchase");
+        for(int i=0;i<4;i++)AdvanceFrame(.2f);
+        EventRequire(!OnFloor(item),"Item enabled prematurely");
+        roundtrip();
+        for(int i=0;i<27;i++)AdvanceFrame(.2f);
+        EventRequire(window.Int("Orders")== (restock?1:0)&&window.Int("Drop")== (restock?1:0)&&OnFloor(item),"No delivered bottle");
+        roundtrip();
+        var drop=At(item.Script.Child("transform"));
+        EventRequire(Vector3.DistanceSquared(drop,new(1.562f,.08f,30.5f))<.09f&&OnFloor(item),$"Missing delivered bottle at {drop}");
+        go(drop);
+        Carry("Take",item.Key);Carry("Take",item.Key);
+        EventRequire(!OnFloor(item)&&inventory.Int(kind+"Poisons")==1,"Bottle pickup failed");
+        roundtrip();
+        if(restock){
+            for(int i=0;i<27;i++)AdvanceFrame(.2f);
+            EventRequire(window.Int("Orders")==0&&OnFloor(item),"Second paid bottle missing");
+            Carry("Take",item.Key);
+            EventRequire(inventory.Int(kind+"Poisons")==2,"Wrong inventory after restocking");
+        }
+        EventRequire(!OnFloor(item),"Bottle respawned");
+    }
+
+    // The browser raycasts through streamed geometry. Supply the same
+    // floor and faculty-room wall occlusion at the infirmary beds.
+    int[] MealBlindSpots(Vector3 pos){
+        var faculty=SchoolData.GetProperty("areas").GetProperty("FacultyRoom");
+        bool infirmary=pos.X>=faculty[0].GetSingle()&&pos.X<=faculty[3].GetSingle()&&pos.Z<faculty[2].GetSingle();
+        return order.Where(s=>MathF.Abs(s.Position.Y-pos.Y)>2||
+            infirmary&&s.Position.Z>faculty[2].GetSingle()&&s.Position.X>=faculty[0].GetSingle()&&s.Position.X<=faculty[3].GetSingle()).Select(s=>s.Id).ToArray();
+    }
+
+    void CheckCabinetPickup(){
+        var bottle=props[282010];
+        EventRequire(!LockedExhibit(bottle.Key)&&OnFloor(bottle)&&FindMeal("MealCabinet")==null,
+            "Cabinet controls masked the bottle");
+    }
+
+    void TakeSchoolSedative(Action? roundtrip=null){
+        void Go(Vector3 point){
+            var at=nav!.Point(nav.Nearest(point));
+            Move(at.X,at.Y,at.Z,0,0,0,false,.03f);
+        }
+        if(manager.Int("Eighties")==0){
+            OrderMealSupply("Sedative",Go,roundtrip??(()=>{}));
+            return;
+        }
+        var bottle=props[282010];
+        if(medicineDoor is { } cabinet){
+            bool Use(string key)=>JsonSerializer.Deserialize<JsonElement>(CampusActions(key,cabinet.Key,0)).GetProperty("ok").GetBoolean();
+            Carry("Take",bottle.Key);
+            EventRequire(inventory.Int("SedativePoisons")==0&&LockedExhibit(bottle.Key)&&!Use("MealCabinet"),"Closed cabinet accepted");
+            TestMealBench(true);
+            EventRequire(inventory.Int("LockPicks")==1&&FindMeal("MealLockpick")!=null,"Cabinet lockpick unavailable");
+            Move(-23.973f,0,-7,0,0,0,false,.03f);
+            EventRequire(Use("MealLockpick")&&root.Int("CanMove")==0&&inventory.Int("LockPicks")==0,"Lockpick did not engage");
+            for(int i=0;i<10;i++)AdvanceFrame(.05f);
+            roundtrip?.Invoke();
+            for(int i=0;i<110&&root.Int("Lockpicking")!=0;i++)AdvanceFrame(.05f);
+            EventRequire(root.Int("CanMove")==1&&cabinet.Script.Int("Locked")==0&&LockedExhibit(bottle.Key),"Cabinet lock did not release");
+            Move(-23.973f,0,-7,0,0,0,false,.03f);
+            var front=new Vector3(-23.75f,0,-7.25f);
+            for(int i=0;i<300;i++){
+                var eyes=SchoolWitnesses(front.X,0,front.Z,0,MealBlindSpots(front));
+                if(eyes=="[]")break;
+                AdvanceFrame(.1f);
+            }
+            EventRequire(Use("MealCabinet"),"Door did not slide");
+            for(int i=0;i<10;i++)AdvanceFrame(.05f);
+            CheckCabinetPickup();
+            roundtrip?.Invoke();
+            CheckCabinetPickup();
+            EventRequire(campusProps[(int)cabinet.Tid][0]>.4f,"Opened cabinet still blocked");
+        }
+        Go(At(bottle.Script.Child("transform")));
+        Carry("Take",bottle.Key);Carry("Take",bottle.Key);
+        EventRequire(inventory.Int("SedativePoisons")==1,"Missing sedative");
+        if(medicineDoor!=null)EventRequire(FindMeal("MealCabinet")!=null,"Close unavailable after pickup");
+        // Process the short theft timer at the cabinet, before travelling
+        // back to class. The normal browser runs this on every frame.
+        var hero=At(root.Child("transform"));
+        bool prior=observing;
+        try{ReactionFrame(.2f,[hero.X,hero.Y,hero.Z,0,0,0,0,0,0],MealBlindSpots(hero));}
+        finally{observing=prior;}
+        EventRequire(root.Int("Noticed")==0,"Observed at the cabinet");
+    }
+
     public void TestMealActions(string[] args){
         bool classic=manager.Int("Eighties")!=0,week4=args.Contains("week4"),week5=args.Contains("week5"),tray=args.Contains("tray");
         string kind=args.Contains("sedative")||week5||args.Contains("pillow")?"Sedative":args.Contains("headache")?"Headache":
@@ -92,7 +206,7 @@ sealed partial class Player
             if(args.Contains("eyes")&&schoolClock.Int("Period")==3){
                 var t=root.Child("transform");
                 var pos=At(t);
-                ReactionFrame(.2f,[pos.X,pos.Y,pos.Z,Angle(t),0,0,0,0,0],order.Where(s=>MathF.Abs(s.Position.Y-pos.Y)>2).Select(s=>s.Id).ToArray());
+                ReactionFrame(.2f,[pos.X,pos.Y,pos.Z,Angle(t),0,0,0,0,0],MealBlindSpots(pos));
             }else AdvanceFrame(.2f);
         }
         void Until(Func<bool> condition,int limit,string label){
@@ -107,10 +221,11 @@ sealed partial class Player
             var pos=nav.Point(tile);
             Move(pos.X,pos.Y,pos.Z,MathF.Atan2(at.X-pos.X,at.Z-pos.Z),0,0,false,.03f);
             // The browser supplies the occluded actors from its scene raycasts.
-            SchoolWitnesses(pos.X,pos.Y,pos.Z,0,order.Where(s=>MathF.Abs(s.Position.Y-pos.Y)>2).Select(s=>s.Id).ToArray());
+            SchoolWitnesses(pos.X,pos.Y,pos.Z,0,MealBlindSpots(pos));
         }
         void Roundtrip(){
-            if(!save)return;
+            // Mission Mode disables school slots.
+            if(!save||manager.Int("MissionMode")!=0)return;
             var pos=At(root.Child("transform"));
             string snapshot=JsonSerializer.Deserialize<string>(SchoolSnapshot(1,
                 JsonSerializer.Serialize(new float[]{pos.X,pos.Y,pos.Z,0,0,3,0,1})))!;
@@ -119,10 +234,18 @@ sealed partial class Player
             SchoolResume(1,snapshot);
             EventRequire(before==mealMotion,"Save lost the player gesture");
         }
-        if(week4||week5||kind is "Lethal" or "Headache"){
+        bool phone=args.Contains("phone");
+        bool orderOnly=phone&&(args.Contains("week2")||args.Contains("mission"));
+        if(orderOnly||week4||week5||!phone&&kind is ("Lethal" or "Headache")){
+            if(phone&&args.Contains("mission")){
+                Run("MissionModeGlobals","set_MissionMode",null,1);
+                Run("MissionModeGlobals","set_MissionTarget",null,6);
+                Run("MissionModeGlobals","set_MissionDifficulty",null,1);
+            }
+            if(phone&&args.Contains("week2"))Run("DateGlobals","set_Week",null,2);
             fuel=600000;
             if(week4||week5){Run("DateGlobals","set_Week",null,week4?4:5);Run("DateGlobals","set_Weekday",null,1);}
-            if(kind is "Lethal" or "Headache")Run("ClassGlobals","set_ChemistryGrade",null,kind=="Lethal"?1:2);
+            if(!phone&&kind is ("Lethal" or "Headache"))Run("ClassGlobals","set_ChemistryGrade",null,kind=="Lethal"?1:2);
             Load("SchoolScene");Clock(30);
         }
         PrepareRoutes(grid);
@@ -131,7 +254,14 @@ sealed partial class Player
         Slot Actor()=>Target().Script;
         string Status()=>$"{id} {Target().Current.Action} at {Target().Position}, reaction {Actor().Int("MealReaction")}, motion {Actor().Child("CharacterAnimation").Read("clip")}";
         EventRequire(inventory.Int(stock)==0&&FindMeal(key,id)==null,"Unowned supply available");
-        if(kind=="Lethal"){
+        if(phone){
+            if(classic){
+                EventRequire(!CurrentCampusActions().Any(a=>a.Key=="PlantBug")&&MealDeliveries.All(k=>!OnFloor(props[k])),"Modern phone stock in classic");
+                return;
+            }
+            OrderMealSupply(kind,Go,Roundtrip);
+            if(orderOnly)return;
+        }else if(kind=="Lethal"){
             var lab=FindMeal("MealLab")??throw new Exception("Missing Chemistry pickup");
             EventRequire(!Use(lab.Key,lab.Site,0),"Remote pickup succeeded");
             Go(lab.At);
@@ -139,10 +269,12 @@ sealed partial class Player
             Roundtrip();
             EventRequire(FindMeal("MealLab")==null,"Lab supply respawned");
         }else if(kind=="Headache"){
-            TestHeadacheBench();
+            TestMealBench();
+        }else if(kind=="Sedative"){
+            TakeSchoolSedative(Roundtrip);
         }else{
             if(manager.Int("MissionMode")==0)EventRequire(FindMeal("MealLab")==null,"Lab available without Chemistry");
-            var item=props[kind=="Emetic"?281834:282010];
+            var item=props[281834];
             Go(At(item.Script.Child("transform")));
             Carry("Take",item.Key);Carry("Take",item.Key);
         }
@@ -221,8 +353,20 @@ sealed partial class Player
             if(pillow){
                 var option=FindMeal("Pillow",id)??throw new Exception("Missing pillow at bed");
                 Go(option.At);
+                bool caught=args.Contains("caught");
+                if(args.Contains("eyes")){
+                    // Wait for the nurse's ordinary patrol to turn away.
+                    if(caught)Until(()=>people[90].Position is {X: < -28,Z: < -14},250,"nurse facing the bed");
+                    else Until(()=>people[90].Position is {X: < -27,Z: > -11},250,"nurse returning to the desk");
+                }
                 EventRequire(Use(option.Key,option.Site,id)&&!Use(option.Key,option.Site,id),"Pillow hold ignored or duplicated");
                 Tick();Roundtrip();
+                if(caught){
+                    Until(()=>actionStations[option.Site].Script.Int("StationActor")==0,90,"interrupted pillow action");
+                    EventRequire(!Target().Finished&&Actor().Int("DeathType")==0&&police.Int("Corpses")==0&&root.Int("Chased")!=0,
+                        "Chase did not interrupt the interaction");
+                    return;
+                }
                 Until(()=>Target().Finished&&root.Int("CanMove")==1,90,"pillow resolution");
             }else if(week5){
                 EventClass();Tick();
@@ -230,8 +374,21 @@ sealed partial class Player
             }
         }else if(kind=="Headache"){
             Until(()=>Actor().Int("SeekingMedicine")!=0,160,"infirmary referral");
+            if(args.Contains("cabinet")){
+                var bottle=props[282010];
+                EventRequire(ClosedMedicineDoor()&&LockedExhibit(bottle.Key)&&FindMeal("MealCabinet")==null,"Cabinet already accessible");
+                Until(()=>!ClosedMedicineDoor(),1500,"nurse opening the cabinet");
+                EventRequire(people[90].Script.Int("RetrievingMedicine")!=0,"Nurse did not open the door");
+                CheckCabinetPickup();
+                Roundtrip();
+                CheckCabinetPickup();
+                Go(At(bottle.Script.Child("transform")));
+                Carry("Take",bottle.Key);
+                EventRequire(inventory.Int("SedativePoisons")==1&&!OnFloor(bottle)&&FindMeal("MealCabinet")!=null,"Open cabinet pickup failed");
+            }
             Until(()=>Actor().Int("SitInInfirmary")!=0,1500,"nurse handoff");
             Until(()=>Target().Arrived&&people[90].Script.Int("RetrievingMedicine")==0,300,"infirmary seat and nurse release");
+            if(args.Contains("cabinet"))EventRequire(ClosedMedicineDoor()&&FindMeal("MealCabinet")==null,"Nurse did not relock the cabinet");
         }else Until(()=>Target().Finished,200,"poison resolution");
         if(kind=="Lethal"||drown||pillow){
             EventRequire(Actor().Int("DeathType")== (drown?3:pillow?13:7)&&fallenStudents.Count(s=>s.Id==id)==1,"Missing death or duplicate evidence");

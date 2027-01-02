@@ -338,6 +338,35 @@ const laid=new Matrix4().makeRotationZ(Math.PI/2).multiply(new Matrix4().set(...
 placeCollider(models,models[0],laid.elements)
 close(models[0].dy,.25)
 
+// A phone delivery can become active before the pickup cell arrives. Its
+// mesh and collider must follow the saved location exactly once.
+{
+  const joints=new Map()
+  const boxes=collisionBoxes([row(32,matrix(-4,.4,-3,.25,.8,.25))])
+  const waiting={id:30,active:false,at:[-4,0,-3]}
+  const bottle=propMesh({delivery:true,ids:[32],pivot:matrix(-4,0,-3,1,1,1)},waiting,joints,root,boxes)
+  const saved={...waiting,active:true,at:[8,0,2]}
+  assert.ok(boxes[0].disabled)
+  bottle.update(saved)
+  const node=new Group()
+  node.matrix.makeTranslation(-3.9,.2,-3)
+  joints.get(32).attach(node)
+  assert.ok(node.visible)
+  close(node.matrix.elements[12],8.1)
+  close(node.matrix.elements[14],2)
+  assert.ok(!canOccupy(point(8,2),boxes,stand))
+  assert.ok(canOccupy(point(-4,-3),boxes,stand))
+  bottle.update(saved)
+  close(node.matrix.elements[12],8.1)
+  bottle.update({...saved,at:[9,0,3]})
+  close(node.matrix.elements[12],9.1)
+  close(node.matrix.elements[14],3)
+  bottle.update(waiting)
+  assert.ok(!node.visible&&boxes[0].disabled)
+  node.userData.unregister()
+  bottle.dispose()
+}
+
 // Guided movement keeps its distance budget at corners and respects gates.
 for(const fps of [20,30,60,120]){
   const path={i:0,points:[point(.5,0),point(.5,.75),point(3,.75)]}

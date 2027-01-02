@@ -23,6 +23,7 @@ sealed partial class Player
     readonly Dictionary<int,Prop> emergencyShowers=[];
 
     bool IsEliminationPrefab(Slot fx){
+        if(manager.Read("RobotChan") is Slot bot&&(bot.Read("Blood")==fx||bot.Read("Explosion")==fx))return true;
         if(powerSwitches.Values.Any(p=>p.Script.Child("DrinkingFountain").Read("WaterCollider")==fx))return true;
         if(powerSwitches.Values.Any(p=>p.Script.Read("PuddleDetector")==fx))return true;
         if(vendingSabotages.Values.Any(p=>p.Script.Read("SabotageSparks")==fx))return true;

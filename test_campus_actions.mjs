@@ -22,6 +22,7 @@ assert.deepEqual(selectCampusOptions(list,player,Math.PI,free).site,[behind])
 assert.deepEqual(selectCampusOptions(list,player,0,o=>o.site!==12).site,[behind])
 assert.deepEqual(selectCampusOptions(list,player,0,()=>false).site,[])
 
+let robot
 let available=[unlock,open,charge,drop],issued=[],transition=0,refreshes=0,style=[],fallen=[]
 const campus=campusActions({
   call:(name,key,site,target)=>{
@@ -31,7 +32,7 @@ const campus=campusActions({
     return {ok:available.some(o=>o.key===key&&o.site===site&&o.target===target)}
   },
   clear:free,invoke(){},notify(){},chooseTarget:()=>transition++,
-  refresh:()=>refreshes++,updateProps:s=>style.push(s),fallen:s=>fallen.push(s.id)
+  refresh:()=>refreshes++,updateRobot:state=>{robot=state},updateProps:s=>style.push(s),fallen:s=>fallen.push(s.id)
 })
 const prompt=(normal=()=>{})=>campus.nearest(player,0,normal)
 const first=prompt()
@@ -80,6 +81,16 @@ available=[option('AssignTarget',0,[0,0,.6],11)]
 prompt().action()
 assert.equal(transition,1)
 assert.equal(issued.at(-1)[2],11)
+available=[option('AssignRobot',279483,[0,.7,.65])]
+campus.apply({revision:2,robot:{stage:1,at:[0,.7,.65]}})
+assert.equal(robot.stage,1)
+prompt().action()
+assert.equal(transition,2)
+assert.equal(issued.at(-1)[0],'AssignRobot')
+campus.apply({revision:2,robot:{stage:2,active:false}})
+assert.equal(robot.stage,2)
+campus.reset()
+assert.equal(robot,null)
 assert.deepEqual(homeChoiceActions({tag:'Hardware',confirming:true}).map(row=>row[0]),['KeyQ','KeyE'])
 assert(!homeChoiceActions({tag:'Prisoner',prompts:['','Back']}).some(([key])=>key==='KeyE'))
 

@@ -3,6 +3,28 @@ using System.Text.Json;
 
 sealed partial class Player
 {
+    void WaitForCampusTime(int hour,int minutes,bool retro=false,bool allowDayEnd=false){
+        int minute=hour*60+minutes;
+        PassTime("Open");
+        int[] digits=[minute/60,minute%60/10,minute%10];
+        for(int i=1;i<=3;i++){
+            if(i!=1)PassTime("Right");
+            int Read()=>(int)Number(timetable.ArrayOf("Digits")[i]);
+            for(int k=0;k<20&&Read()!=digits[i-1];k++)PassTime(Read()<digits[i-1]?"Up":"Down");
+        }
+        EventRequire(timetable.Int("TargetTime")==minute,"Time chooser reached "+timetable.Int("TargetTime")+" for "+minute);
+        PassTime("A");
+        EventRequire(schoolClock.Int("TimeSkip")!=0,"Wait failed to start");
+        for(int i=0;i<180&&schoolClock.Int("TimeSkip")!=0&&!dayEnded;i++){
+            if(retro)SchoolCabinet("Retro","",150);
+            else PassTime("Tick");
+        }
+        if(dayEnded&&allowDayEnd)return;
+        Console.WriteLine($"Waited until {hour}:{minutes:00} with {(retro?"handheld":"clock")}");
+        EventRequire(Math.Abs(schoolClock.Num("PresentTime")-minute)<.1f&&schoolClock.Int("TimeSkip")==0&&
+            root.Int("CanMove")==1,"Wait did not release player at selected minute");
+    }
+
     public void TestContextActions(string[] args){
         bool classic=manager.Int("Eighties")!=0,observe=args.Contains("observe");
         bool retro=args.Contains("retro"),wait=args.Contains("wait")||retro;
@@ -31,26 +53,7 @@ sealed partial class Player
             Run("ClassGlobals","set_PhysicalGrade",null,1);
             Load("SchoolScene");Clock(30);PrepareRoutes(grid);
         }
-        void WaitAt(int hour,int minutes){
-            int minute=hour*60+minutes;
-            PassTime("Open");
-            int[] digits=[minute/60,minute%60/10,minute%10];
-            for(int i=1;i<=3;i++){
-                if(i!=1)PassTime("Right");
-                int Read()=>(int)Number(timetable.ArrayOf("Digits")[i]);
-                for(int k=0;k<20&&Read()!=digits[i-1];k++)PassTime(Read()<digits[i-1]?"Up":"Down");
-            }
-            EventRequire(timetable.Int("TargetTime")==minute,"Time chooser reached "+timetable.Int("TargetTime")+" for "+minute);
-            PassTime("A");
-            EventRequire(schoolClock.Int("TimeSkip")!=0,"Wait failed to start");
-            for(int i=0;i<180&&schoolClock.Int("TimeSkip")!=0;i++){
-                if(retro)SchoolCabinet("Retro","",150);
-                else PassTime("Tick");
-            }
-            Console.WriteLine($"Waited until {hour}:{minutes:00} with {(retro?"handheld":"clock")}");
-            EventRequire(Math.Abs(schoolClock.Num("PresentTime")-minute)<.1f&&schoolClock.Int("TimeSkip")==0&&
-                root.Int("CanMove")==1,"Wait did not release player at selected minute");
-        }
+        void WaitAt(int hour,int minutes)=>WaitForCampusTime(hour,minutes,retro);
         void Go(Vector3 point){
             int tile=nav!.Nearest(point);
             EventRequire(tile>=0,"No connected tile for "+point);
@@ -140,7 +143,7 @@ sealed partial class Player
             Note("Compose");
             int subject=id==manager.Int("RivalID")?10:people[id].Script.Int("Persona") switch{
                 1=>1,2=>2,3=>3,4=>1,5=>7,6=>5,10=>6,12=>7,13=>3,15=>3,16=>7,17=>4,_=>8};
-            Choose(subject);Note("Down");Choose(destination);Note("Down");Choose(wait&&destination!=7?3:1);Note("X");
+            Choose(subject);Note("Down");Choose(destination);Note("Down");Choose(args.Contains("later")?5:wait&&destination!=7?3:1);Note("X");
             EventRequire(selectedLocker.Int("NoteLeft")==1&&selectedLocker.Int("Success")==1,"Note failed "+id);
             if(wait){
                 WaitAt(7,destination==7?4:id==11?33:32);
@@ -148,7 +151,7 @@ sealed partial class Player
                 EventRequire(people[id].Script.Int("Meeting")!=0&&(destination==7||people[id].Script.Num("MeetTimer")>0),
                     "Wait skipped meeting for "+id);
             }
-            Until(()=>people[id].Script.Num("MeetTimer")>1,2400,"No meeting for "+id);
+            Until(()=>people[id].Script.Num("MeetTimer")>1,args.Contains("later")?6400:2400,"No meeting for "+id);
             Console.WriteLine($"Note accepted by {id} at {people[id].Position}, destination {destination}");
         }
         int checkedCases=0;

@@ -7,12 +7,53 @@ sealed partial class Player
     static readonly string[] TrayChoices=["Emetic","Sedative","Lethal","Headache"];
     const string PoisonMotion="f02_poisoning_00", DrownMotion="f02_fountainDrownA_00";
     const float DrownLength=13f;
-    Prop? mealSupply;
+    const string CabinetMotion="f02_lockPickHigh_00";
+    Prop? mealSupply,medicineDoor;
     string? mealMotion;
+
+    void BindMedicineDoor(){
+        medicineDoor=null;
+        const int id=278970;
+        if(!data.GetProperty("locations").GetProperty("SchoolScene").TryGetProperty(id.ToString(),out var place))return;
+        var door=manager.Child("CabinetDoor");
+        long tid=place.GetProperty("tid").GetInt64();
+        var tr=Node(0,tid);
+        door["transform"]=tr;
+        var at=place.GetProperty("at");
+        tr["position"]=Values(SoundVector(at));
+        tr["rotation"]=Rotation(at[3].GetSingle());
+        tr["localPosition"]=Values(SoundVector(SchoolData.GetProperty("handling").GetProperty("fixtures").GetProperty(tid.ToString()).GetProperty("position")));
+        var prompt=PreparePrompt(door.Child("Prompt"));
+        prompt["Yandere"]=root;prompt["enabled"]=1;
+        Run("CabinetDoorScript","Start",door);
+        medicineDoor=new(id,"CabinetDoorScript","Infirmary cabinet",tid,door);
+    }
+
+    bool ClosedMedicineDoor()=>medicineDoor is { } door&&
+        (door.Script.Int("Open")==0||door.Script.Child("transform").Child("localPosition").Num("x")<.25f);
+
+    void TickMedicineDoor(float dt){
+        if(medicineDoor is not { } entry)return;
+        var s=entry.Script;
+        if(s.Num("Timer")>=2f&&s.Int("ShownOpen")==s.Int("Open"))return;
+        var prev=(fuel,delta);
+        try{
+            // A nurse can change Open between ticks. Compare against the
+            // previously rendered state before refreshing pickup prompts.
+            bool locked=s.Int("ShownOpen")==0||s.Child("transform").Child("localPosition").Num("x")<.25f;
+            delta=Math.Min(.1f,dt);fuel=200000;
+            Run(entry.Type,"Update",s);
+            s["ShownOpen"]=s.Int("Open");
+            var at=Pos(s.Child("transform").Child("localPosition"));
+            SetCampusProp((int)entry.Tid,at,0);
+            if(locked!=ClosedMedicineDoor())campusRevision++;
+        }finally{(fuel,delta)=prev;}
+    }
 
     void ResetMealActions(){
         mealMotion=null;
         mealSupply=null;
+        BindMedicineDoor();
         foreach(var pair in data.GetProperty("locations").GetProperty("SchoolScene").EnumerateObject()){
             var row=pair.Value;
             if(row.GetProperty("type").GetString()!="PoisonScript"||!row.GetProperty("active").GetBoolean())continue;
@@ -40,6 +81,7 @@ sealed partial class Player
         if(mealSupply is { } item&&item.Script.Child("transform").Read("parent") is not Slot)
             ResetMealActions();
         mealMotion=saved switch{
+            CabinetMotion when root.Int("Lockpicking")!=0=>saved,
             PoisonMotion when root.Int("Poisoning")!=0=>saved,
             DrownMotion when root.Int("Drown")!=0&&root.Read("TargetStudent") is Slot=>saved,
             _=>null
@@ -75,6 +117,18 @@ sealed partial class Player
 
     void CollectMealActions(List<CampusAction> options){
         if(mealMotion!=null||root.Int("CanMove")==0||root.Int("Attacking")!=0)return;
+        if(medicineDoor is { } cabinet){
+            var s=cabinet.Script;
+            var at=At(s.Child("transform"));
+            float range=s.Child("Prompt").Num("MinimumDistance");
+            if(s.Int("Locked")==0){
+                // A campus prompt takes precedence over Carry. Leave the
+                // exposed bottle selectable before offering to close.
+                if(s.Int("Open")==0||!props.TryGetValue(282010,out var bottle)||!OnFloor(bottle))
+                    options.Add(new("MealCabinet",cabinet.Key,0,at,s.Int("Open")==0?"Open infirmary cabinet":"Close infirmary cabinet",range));
+            }else if(inventory.Int("LockPicks")>0&&s.Int("Eighties")!=0)
+                options.Add(new("MealLockpick",cabinet.Key,0,at,"Use lockpick",range));
+        }
         if(CanUseMealSupply()&&mealSupply is { } supply)
             options.Add(new("MealLab",supply.Key,0,At(supply.Script.Child("transform")),"Take lethal poison",2f));
         bool stocked=DeskChoices.Any(name=>inventory.Int(name+"Poisons")>0);
@@ -108,6 +162,17 @@ sealed partial class Player
         var old=(delta,fuel,inSchoolEvent,inHearing,checkingSight);
         try{
             delta=1f/30;fuel=1400000;inSchoolEvent=true;
+            if(action.Key is "MealCabinet" or "MealLockpick"){
+                var door=medicineDoor!.Script;
+                var before=door.Int("Open");
+                int button=action.Key=="MealLockpick"?2:0;
+                Press(door,"CabinetDoorScript",button);
+                TickMedicineDoor(0);
+                if(button==0)return before!=door.Int("Open");
+                if(root.Int("Lockpicking")==0)return false;
+                StartMealMotion(CabinetMotion,5f,1);
+                return true;
+            }
             if(action.Key=="MealLab"){
                 var lab=mealSupply!.Script;
                 lab.Child("gameObject")["active"]=1;
@@ -171,6 +236,7 @@ sealed partial class Player
     }
 
     void StepMealActions(float dt){
+        TickMedicineDoor(dt);
         // GiggleScript and CheckForBento unparent the lunchbox before an
         // investigation. Unity normally preserves world space on unparenting.
         if(schoolClock.Int("Period")==3){
@@ -195,7 +261,21 @@ sealed partial class Player
             float time=clip.Num("time")+dt*clip.Num("speed");
             clip["time"]=time;
             SetCampusPose(mealMotion,time);
-            if(mealMotion==PoisonMotion){
+            if(mealMotion==CabinetMotion){
+                var controller=root.Child("MyController");
+                var moving=controller.Read("eventActor");
+                controller["eventActor"]=root.Child("transform");
+                try{
+                    ContactBlock("YandereScript","UpdateMovement",root,0x728d,0x738b);
+                    // Stop the movement at the solid cabinet face. The
+                    // animation targets its pivot inside the cabinet.
+                    var player=root.Child("transform");
+                    var at=At(player);
+                    at.Z=Math.Min(at.Z,At(root.Child("LockpickTarget")).Z-.62f);
+                    player["position"]=Values(at);
+                }finally{controller["eventActor"]=moving;}
+                if(root.Int("Lockpicking")!=0)return;
+            }else if(mealMotion==PoisonMotion){
                 Run("YandereScript","UpdatePoisoning",root);
                 if(root.Int("Poisoning")!=0)return;
                 if(root.Read("MealDesk") is Slot desk)desk["BeingPoisoned"]=0;

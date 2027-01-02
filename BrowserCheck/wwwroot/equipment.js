@@ -3,6 +3,7 @@ import {placeCollider} from './collision.js'
 import {attributes,release} from './packet.js'
 import {createMaterial} from './scenery.js'
 import {finishSurface} from './surfaces.js'
+import {joint} from './school-handling.js'
 import {releasePoint} from './school-item-physics.js'
 
 function unityRotation(degrees){
@@ -84,7 +85,16 @@ export function propMesh(meta,initial,joints,root,boxes){
   group.visible=false
   const handle=new T.Matrix4(),held=new T.Matrix4(),delta=new T.Matrix4()
   let art,flight,recoil=0,visible=initial.active
-  const link={attach(obj){
+  // Deliveries use the original campus mesh, even if the delivery arrived
+  // before its cell. The joint retains the last transform for late attaches.
+  const delivery=meta.delivery?joint():null
+  function deliver(item){
+    const [x,y,z]=item.at
+    delivery.move(delta.makeTranslation(x-spawn.x,y-spawn.y,z-spawn.z),item.active)
+    collide(item.active,held.copy(pivot).setPosition(x,y,z))
+  }
+  if(delivery)deliver(initial)
+  const link=delivery??{attach(obj){
     nodes.add(obj)
     obj.visible=!art&&visible
     obj.userData.unregister=()=>nodes.delete(obj)
@@ -175,6 +185,7 @@ export function propMesh(meta,initial,joints,root,boxes){
   function update(item,hand,pose,scene){
     collide(false)
     if(!art){
+      if(delivery)return deliver(item)
       if(item.active)collide(true,pivot)
       if(visible!==item.active)for(const obj of nodes)obj.visible=item.active
       visible=item.active

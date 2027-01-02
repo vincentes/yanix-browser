@@ -651,7 +651,7 @@ sealed partial class Player
         SetPhase(moeko,moeko.Phase);
     }
 
-    bool NeedsDeviceSteps=>root.Int("Cauterizing")!=0||root.Int("TranquilHiding")!=0||manager.Read("DeviceSpill")!=null||
+    bool NeedsDeviceSteps=>schoolRobot?.Script.Int("Hunting")==1||root.Int("Cauterizing")!=0||root.Int("TranquilHiding")!=0||manager.Read("DeviceSpill")!=null||
         order.Any(p=>!p.Finished&&(p.Script.Int("DeviceMotion")!=0||p.Script.Int("IndirectMotion")!=0||
             p.Id==12&&p.Script.Int("PyroUrge")!=0&&(manager.Int("GasInWateringCan")!=0||p.Current.Action=="LightFire")))||
         waterCoolers.Values.Any(p=>p.Script.Int("TrapSet")!=0||p.Script.Num("Timer")>0)||

@@ -382,6 +382,24 @@ sealed partial class Player
         return rag;
     }
 
+    // A station decrements Corpses without moving the remaining entries.
+    // The next incident appends at that index, so keep live entries together
+    // even when an earlier victim was cleared ahead of a later one.
+    void CompactEvidenceList(){
+        int count=police.Int("Corpses");
+        if(dayEnded||police.Read("CorpseList") is not object?[] list||(uint)count>=(uint)list.Length||list[count]==null)return;
+        int kept=0,drowned=0;
+        foreach(var row in list){
+            if(row is not Slot body||body.Int("Disposed")!=0||body.Int("Dismembered")!=0)continue;
+            int student=body.Int("StudentID");
+            if(student>0&&dumpsters.Values.Any(d=>d.Script.Int("StudentToGoMissing")==student))continue;
+            list[kept++]=body;
+            if(body.Int("Drowned")!=0)drowned++;
+        }
+        Array.Clear(list,kept,list.Length-kept);
+        if(kept==count)police["DrownVictims"]=Math.Clamp(police.Int("DrownVictims"),0,drowned);
+    }
+
     void TickDisposal(float dt){
         if(dt<=0)return;
         var saved=(delta,scale,fuel,disposalAction);
@@ -447,6 +465,7 @@ sealed partial class Player
                         Run("IncineratorScript","Update",inc);
                 }
             }
+            CompactEvidenceList();
             TickEliminations(dt);
             TickKidnapping(dt);
             TickSocialFrame(dt);
@@ -802,6 +821,7 @@ sealed partial class Player
                 }
                 default:throw new ArgumentException("Unknown disposal command: "+cmd);
             }
+            CompactEvidenceList();
             return JsonSerializer.Serialize(DisposalView(note??notification));
         }finally{(delta,scale,fuel,key,horizontal,disposalAction,activeDismemberRagdoll)=saved;}
     }

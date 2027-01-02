@@ -27,7 +27,8 @@ sealed partial class Player {
             var label=meta.GetProperty("name").GetString()!;
             var id=int.Parse(entry.Name);
             bool fromHome=type=="WeaponScript"&&label.Contains("From Home");
-            if(!fromHome&&!meta.GetProperty("active").GetBoolean())continue;
+            bool delivery=type=="PoisonBottleScript"&&MealDeliveries.Contains(id);
+            if(!fromHome&&!delivery&&!meta.GetProperty("active").GetBoolean())continue;
             var s=Node(0,id);
             if(fromHome&&s!=chosen)continue;
             switch(type){
@@ -65,9 +66,10 @@ sealed partial class Player {
             s["gameObject"]=s.Read("m_GameObject")??new Slot();
             var go=s.Child("gameObject");go["transform"]=t;go["name"]=label;
             if(type!="TaskPickupScript")go["active"]=1;
-            // The dedicated garrote is item 15 in the modern drop menu.
-            // Its initial transform is a staging position inside a desk.
-            if(id==GarroteDelivery)go["active"]=0;
+            // Bind the pooled models now. Their authored staging locations
+            // must never expose a pickup before the phone order arrives.
+            if(delivery||id==GarroteDelivery)go["active"]=0;
+            if(delivery){go["poolId"]=go["mealDelivery"]=id;go["PoisonBottleScript"]=s;}
             t["gameObject"]=go;
             t["position"]=Vec(a[0].GetSingle(),a[1].GetSingle(),a[2].GetSingle());
             if(id==280017&&a[0].GetSingle()<8.25f)

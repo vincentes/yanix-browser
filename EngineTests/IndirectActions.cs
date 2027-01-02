@@ -10,20 +10,20 @@ sealed partial class Player
         SchoolResume(1,state);
     }
     void IndirectStand(Vector3 at)=>ObservePlayer(at.X,at.Y,at.Z,0,0,0,false,0,false,[]);
-    JsonElement ConcludeSchool(){
-        if(schoolClock.Num("HourTime")<15.5f){
+    JsonElement ConcludeSchool(bool expectStory=false){
+        if(!dayEnded&&schoolClock.Num("HourTime")<15.5f){
             PassTime("Open");
             for(int n=0;n<10;n++)PassTime("Up");
             PassTime("A");
             for(int n=0;n<85&&schoolClock.Int("TimeSkip")!=0;n++)PassTime("Tick");
         }
-        var result=JsonSerializer.Deserialize<JsonElement>(EndSchool("Gate"));
+        var result=JsonSerializer.Deserialize<JsonElement>(EndSchool(dayEnded?"Results":"Gate"));
         if(result.TryGetProperty("evidence",out _))result=JsonSerializer.Deserialize<JsonElement>(EndSchool("Confirm"));
         for(int n=0;n<60&&scene=="SchoolScene";n++){
             result=JsonSerializer.Deserialize<JsonElement>(EndSchool("Continue"));
             if(result.TryGetProperty("end",out var end)&&end.GetBoolean())break;
         }
-        EventRequire(scene is "CalendarScene" or "HomeScene","could not leave school");
+        EventRequire(expectStory?scene=="SuicideScene":scene is "CalendarScene" or "HomeScene","could not leave school from "+scene);
         fuel=500000;
         return result;
     }
@@ -50,6 +50,7 @@ sealed partial class Player
         EventRequire(police.Int("Corpses")==0&&Pools.Length==0,"counted as a death");
         EventRequire(!IndirectCall("StoreCaptive",276584,id).GetProperty("ok").GetBoolean(),"reused case");
     }
+
 
     void IdentifyForAssignment(int id){
         if(I(manager.ArrayOf("StudentPhotographed")[id])!=0)return;
@@ -189,6 +190,9 @@ sealed partial class Player
                 listener.Script.Int("Gossiped")!=0||listener.Script.Int("Indoors")==0||TalkHidden(listener))continue;
             int id=listener.Id;
             var profile=interests[id-1];
+            // Early conversations preserve the player's standing. Later
+            // sessions benefit from the class grade earned on previous days.
+            if(goal<=-100&&lesson.Int("PsychologyGrade")==0&&profile.GetProperty("19").GetString()=="1")continue;
             int opinion=Enumerable.Range(1,25).FirstOrDefault(i=>profile.GetProperty(i.ToString()).GetString() is "1" or "2");
             if(opinion==0)continue;
             IndirectStand(listener.Position+Pos(Facing(listener.Yaw)));
@@ -198,16 +202,34 @@ sealed partial class Player
                 if(partner!=null)Input("Cancel");
                 continue;
             }
+            if(goal<=-100&&wheel.GetProperty("enabled")[1].GetBoolean()){
+                Input("Select2");
+                Input("A");
+                for(int i=0;i<6&&social.Int("Selected")!=3;i++)Input("Down");
+                var complimentPage=Input("A");
+                if(complimentPage.GetProperty("page").GetString()=="Compliment"){
+                    int idx=listener.Script.Int("Persona")-1,begin=complimentPage.GetProperty("selected").GetInt32()-1;
+                    for(int i=0;i<(idx/3-begin/3+6)%6;i++)Input("Down");
+                    for(int i=0;i<(idx%3-begin%3+3)%3;i++)Input("Right");
+                    Input("A");
+                }
+                Input("B");
+                if(partner==null)continue;
+            }
             Input("Select3");
             Input("A");
             int columns=directory.Int("Columns");
-            for(int n=0;n<(victim-1)/columns;n++)Input("Down");
-            for(int n=0;n<(victim-1)%columns;n++)Input("Right");
+            // The gossip picker remembers the previous selection.
+            int rows=(victim-1)/columns-directory.Int("Row"),cols=(victim-1)%columns-directory.Int("Column");
+            for(int n=0;n<Math.Abs(rows);n++)Input(rows>0?"Down":"Up");
+            for(int n=0;n<Math.Abs(cols);n++)Input(cols>0?"Right":"Left");
+            EventRequire(directory.Int("StudentID")==victim,"gossip selection moved");
             Input("A");
             var choice=Input("A");
             if(!choice.TryGetProperty("page",out var page)||page.GetString()!="Topics"){
                 if(partner!=null)Input("Cancel");continue;
             }
+            EventRequire(this.wheel.Int("Victim")==victim,"gossiping about a different student");
             int from=choice.GetProperty("selected").GetInt32();
             for(int n=0;n<((opinion-1)/5-(from-1)/5+5)%5;n++)Input("Down");
             for(int n=0;n<((opinion-1)%5-(from-1)%5+5)%5;n++)Input("Right");
@@ -220,7 +242,7 @@ sealed partial class Player
             if(Number(reps[victim])<=goal)break;
         }
         Console.WriteLine($"Gossip {count} final score {Number(reps[victim])}");
-        EventRequire(Number(reps[victim])<=goal,"reputation did not reach target");
+
     }
     void TestFollowingMorning(){
         Campaign.Travel(this,ConcludeSchool(),true);
@@ -279,15 +301,44 @@ sealed partial class Player
         EventRequire(people[id].Script.Int("FragileSlave")==1&&people[id].Script.Read("HuntTarget")==people[target].Script,"next day event missing");
         CheckAssignmentSequence(id,target,true);
     }
+    void StudyForOutcome(int subject){
+        var report=IndirectRead(ClassChoice("Attend"));
+        EventRequire(report.TryGetProperty("points",out var points),"class unavailable");
+        for(int i=0;i<5&&report.GetProperty("selected").GetInt32()!=subject;i++)report=IndirectRead(ClassChoice("Down"));
+        for(int i=0;i<points.GetInt32();i++)ClassChoice("Right");
+        report=IndirectRead(ClassChoice("A"));
+        for(int i=0;i<10&&!report.GetProperty("done").GetBoolean();i++)report=IndirectRead(ClassChoice("A"));
+        EventRequire(report.GetProperty("done").GetBoolean(),"class remained open");
+    }
+
+    void TestReputationOutcome(bool severe){
+        PrepareRoutes(data.GetProperty("scan").GetBytesFromBase64());
+        int goal=severe?-150:-100;
+        for(int day=1;day<=4;day++){
+            int id=manager.Int("RivalID");
+            for(int i=0;i<680;i++){Clock(6);AdvanceFrame(.2f);}
+            TestSchoolGossip(id,goal);
+            bool done=Number(manager.ArrayOf("StudentReps")[id])<=goal;
+            StudyForOutcome(4);StudyForOutcome(4);
+            if(done){
+                ConcludeSchool(severe);
+                EventRequire(I(Run("GameGlobals","get_RivalEliminationID",null))==(severe?9:8)&&
+                    I(Run("GameGlobals","get_SpecificEliminationID",null))==(severe?19:4),"wrong reputation result");
+                if(severe){
+                    EventRequire(scene=="SuicideScene","missing follow-up scene");
+                    for(int i=0;i<8&&scene=="SuicideScene";i++)Tick("",120,1f/30);
+                }
+                EventRequire(scene=="HomeScene","missing home transition");
+                return;
+            }
+            TestFollowingMorning();
+        }
+        EventRequire(false,"could not reach reputation outcome");
+    }
     void EarnGrade(){
         for(int period=0;period<8&&lesson.Int("BiologyGrade")==0;period++){
             if(schoolClock.Num("HourTime")>=15.5f)TestFollowingMorning();
-            var report=IndirectRead(ClassChoice("Attend"));
-            EventRequire(report.TryGetProperty("points",out var points),"class unavailable");
-            for(int i=0;i<5&&report.GetProperty("selected").GetInt32()!=0;i++)report=IndirectRead(ClassChoice("Down"));
-            for(int i=0;i<points.GetInt32();i++)ClassChoice("Right");
-            report=IndirectRead(ClassChoice("A"));
-            for(int i=0;i<10&&!report.GetProperty("done").GetBoolean();i++)report=IndirectRead(ClassChoice("A"));
+            StudyForOutcome(0);
         }
         EventRequire(lesson.Int("BiologyGrade")>0,"grade not earned");
         TestFollowingMorning();
@@ -300,7 +351,7 @@ sealed partial class Player
         var p=people[id];var actor=p.Script;
         for(int i=0;i<610;i++){Clock(6);AdvanceFrame(.2f);}
         CompleteFriendTask(p);
-        TakeSchoolItem(282010);TakeSchoolItem(277622);
+        TakeSchoolSedative();TakeSchoolItem(277622);
         Carry("Menu",1);
         AskStudent(p,"Open Select6 A Select1 A");
         for(int i=0;i<6&&partner!=null;i++)SayAt(id,"A");
@@ -332,6 +383,8 @@ sealed partial class Player
     public void TestIndirectActions(string[] args){
         string test=args.Skip(1).FirstOrDefault(a=>!a.StartsWith("-"))??"natural";
         Console.WriteLine("Testing indirect "+test);
+        if(test=="robot"){TestRobotActions();return;}
+        if(test is "ruined" or "reputation"){TestReputationOutcome(test=="reputation");return;}
         if(test=="case"){TestWeaponMethods([..args,"checklist","storecase"]);return;}
         if(test=="casehome"){TestCaseDay();return;}
         if(test=="natural"){TestNaturalCase();return;}
@@ -339,7 +392,9 @@ sealed partial class Player
             PrepareRoutes(data.GetProperty("scan").GetBytesFromBase64());
             bool classic=manager.Int("Eighties")!=0;
             for(int i=0;i<610;i++){Clock(6);AdvanceFrame(.2f);}
-            TestSchoolGossip(5,classic?30:-35);
+            int goal=classic?30:-35;
+            TestSchoolGossip(5,goal);
+            EventRequire(Number(manager.ArrayOf("StudentReps")[5])<=goal,"failed gossip");
             if(test=="fragile"&&!classic)TestPhotoFavor(4,81);
             var value=Number(manager.ArrayOf("StudentReps")[5]);
             TestFollowingMorning();

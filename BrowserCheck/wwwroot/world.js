@@ -398,7 +398,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     }
     return {view:currentView(),thumbnail:preview(canvas,subject)}
   }
-  let campus,weekday=0
+  let campus,robotState,weekday=0
   function schoolCollisions(){
     for(const box of boxes){
       if(box.sale)box.disabled=!campus.sale
@@ -536,6 +536,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     },
     chooseTarget:()=>pauseSchool(),
     updateProps:fixtures?.apply,
+    updateRobot:state=>{robotState=state},
     fallen(row){
       const person=crowd?.people.find(p=>p.info.id===row.id)
       if(person&&!person.fallen)actions?.restore([row])
@@ -1245,6 +1246,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     if(school&&pos)active?.air?.(pos,paused()?0:dt,!!showing)
     if(town&&pos)active?.pedestrians?.(paused()?0:dt,prefs)
     if(pos&&!showing)lighting.update(hour,pos,actor,crowd)
+    if(pos&&actions)actions.robot(robotState,pos,paused()?0:dt)
     if(aftermath?.draw(dt)){frame=requestAnimationFrame(safeDraw);return}
     if(bedroomMenu?.update(paused()?0:dt)){
       if(done)return

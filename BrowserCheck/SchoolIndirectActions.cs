@@ -16,6 +16,7 @@ sealed partial class Player
         int previous=fuel;
         try{
             fuel=2000000;
+            PrepareRobot(false);
             PrepareAssignment(false);
             PrepareAssignment(true);
         }finally{fuel=previous;}
@@ -88,6 +89,7 @@ sealed partial class Player
 
     void CollectIndirectActions(List<CampusAction> options){
         if(root.Int("CanMove")==0||root.Int("Chased")!=0||root.Int("Chasers")!=0||phone.Int("Show")!=0)return;
+        if(RobotReady)options.Add(new("AssignRobot",RobotSite,0,schoolRobot!.Position,"Program robot"));
         if(HeldStudent is {} rag&&CanStore(rag))
             options.Add(new("StoreCaptive",276584,rag.Int("StudentID"),At(tranqCase!.Child("transform")),"Place in case",1f));
         foreach(var p in assignedStudents)
@@ -95,6 +97,7 @@ sealed partial class Player
     }
 
     bool UseIndirectAction(CampusAction action){
+        if(action.Key=="AssignRobot")return UseRobot();
         if(action.Key=="StoreCaptive"&&HeldStudent is {} rag&&rag.Int("StudentID")==action.Target&&CanStore(rag)){
             PrepareCaseRagdoll(rag);
             root["TranqCase"]=tranqCase;
@@ -135,6 +138,7 @@ sealed partial class Player
     }
 
     void CloseAssignmentPicker(){
+        if(schoolRobot!=null)directory["RobotTargeting"]=0;
         foreach(var p in assignedStudents){
             var s=p.Script;
             if(!s.Remove("SelectingAssignment"))continue;
@@ -205,10 +209,11 @@ sealed partial class Player
 
     void StepIndirectActions(float dt){
         if(root.Int("TranquilHiding")!=0)StepCasePlacement(dt);
-        if(assignedStudents.Count==0)return;
+        if(assignedStudents.Count==0&&schoolRobot==null)return;
         var previous=inSchoolEvent;
         try{
             inSchoolEvent=true;
+            StepRobot(dt);
             foreach(var p in assignedStudents)StepAssignment(p,dt);
         }finally{inSchoolEvent=previous;}
     }
@@ -218,6 +223,7 @@ sealed partial class Player
     }
     string? SaveIndirectActions()=>root.Int("TranquilHiding")!=0?CaseMotion:null;
     void RestoreIndirectActions(string? saved){
+        PrepareRobot(true);
         assignedStudents.Clear();
         foreach(var p in order)if(p.Script.Int("IndirectMotion")==1)assignedStudents.Add(p);
         if(manager.Read("FragileWeapon") is Slot tool&&tool.Int("AssignmentDropped")!=0)BindAssignedPickup(tool);

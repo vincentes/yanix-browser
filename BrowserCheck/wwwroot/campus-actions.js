@@ -28,7 +28,7 @@ export function selectCampusOptions(options,pos,look,clear){
     o.at.every((v,i)=>Math.abs(best.at[i]-v)<.05)):[],hand}
 }
 
-export function campusActions({call,clear,invoke,refresh,updateProps,fallen,notify,chooseTarget}){
+export function campusActions({call,clear,invoke,refresh,updateProps,updateRobot,fallen,notify,chooseTarget}){
   let options=[],until=0,revision=0,pose,anchor
   const known=new Set()
   function reset(bodies){
@@ -39,6 +39,7 @@ export function campusActions({call,clear,invoke,refresh,updateProps,fallen,noti
     known.clear()
     for(const body of bodies??[])known.add(body.id)
     updateProps({})
+    updateRobot?.(null)
   }
   function apply(frame){
     if(!frame)return
@@ -48,6 +49,7 @@ export function campusActions({call,clear,invoke,refresh,updateProps,fallen,noti
       until=0
     }
     if(frame.props)updateProps(frame.props,frame.devices,frame.carried)
+    if('robot' in frame)updateRobot?.(frame.robot)
     for(const row of frame.fallen??[]){
       if(known.has(row.id))continue
       known.add(row.id)
@@ -65,7 +67,7 @@ export function campusActions({call,clear,invoke,refresh,updateProps,fallen,noti
     options=[]
     until=0
     apply(result?.frame)
-    if(result?.ok&&o.key==='AssignTarget')chooseTarget()
+    if(result?.ok&&(o.key==='AssignTarget'||o.key==='AssignRobot'))chooseTarget()
     if(result?.message)notify(result.message)
     else if(!result?.ok)notify('No longer available',1000)
   }

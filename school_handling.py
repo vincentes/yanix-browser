@@ -161,7 +161,7 @@ def read(root, level, records, school, libraries, locations, script_for, schema_
         pivot(tid)
     interactions = {}
     for key, place in locations.items():
-        if place["type"] not in ("PillowScript", "FreezerKillScript", "IronMaidenScript", "DisplayCaseScript"):
+        if place["type"] not in ("PillowScript", "FreezerKillScript", "IronMaidenScript", "DisplayCaseScript", "CabinetDoorScript"):
             continue
         fields = records[key]["fields"]
         entry = dict(at=place["at"], panels=[])
@@ -171,8 +171,10 @@ def read(root, level, records, school, libraries, locations, script_for, schema_
                 coords.point(tid)
                 entry[name] = coords.points[tid][:4]
         doors = fields.get("Door", [])
-        for ref in doors if isinstance(doors, list) else [doors]:
-            tid = path_id(ref)
+        tids = [path_id(ref) for ref in (doors if isinstance(doors, list) else [doors])]
+        if place["type"] == "CabinetDoorScript":
+            tids = [place["tid"]]
+        for tid in tids:
             node = level.objects[tid].read()
             pivot(tid)
             fixtures[tid].update(pivot=flat(coords.transform(tid)),

@@ -9,6 +9,10 @@ sealed partial class Player
         bool challenge=args.Contains("mission"),multi=args.Contains("multi"),wrong=args.Contains("wrong"),
              weapon=args.Contains("weapon"),collateral=args.Contains("collateral");
         string method=args.Skip(1).FirstOrDefault(x=>x is not("save" or "weapon" or "dispose" or "--classic" or "mission" or "multi" or "wrong" or "collateral"))??"lethal";
+        if(method is "assign" or "counter" or "robot" or "other" or "fragile"){
+            TestIndirectResults(method,classic,args.Contains("save"),dispose);
+            return;
+        }
         int student=method switch{
             "fan" or "pool"=>11,"lethal" or "pillow" or "drown"=>challenge?(classic?67:6):11,
             "rival"=>12,"chair"=>15,"shelf"=>classic?13:4,"rope"=>29,"roof" or "shock"=>21,
@@ -46,9 +50,12 @@ sealed partial class Player
             case "pillow":case "drown":case "lethal":
                 TestMealActions(challenge?["mealactions",method,"tray"]:["mealactions",method]);break;
             case "power":case "battery":case "door":case "cooler":case "water":case "spill":case "loose":case "shock":case "rival":
-                TestDeviceActions(["deviceactions",method]);break;
+                TestDeviceActions(["deviceactions",method,"results"]);break;
             case "freezer":case "exhibit":TestCampusActions(["campusactions",method]);break;
-            default:TestContextActions(["contextactions",method]);break;
+            default:
+                // Student 8 sees the early fountain meeting in the 1989 schedule.
+                TestContextActions(classic&&method=="fountain"?["contextactions",method,"later"]:["contextactions",method]);
+                break;
         }
         bool rival=student==manager.Int("RivalID");
         Slot Actor()=>people[student].Script;
@@ -104,6 +111,7 @@ sealed partial class Player
         };
         int resultID=!rival?0:dispose?11:method=="drown"?1:12;
         int day=I(Run("DateGlobals","get_Weekday",null));
+        if(!dayEnded&&schoolClock.Num("HourTime")<15.5f)WaitForCampusTime(16,0,allowDayEnd:true);
         var next=ConcludeSchool();
         void CheckCalendar(){
             fuel=500000;
@@ -125,6 +133,49 @@ sealed partial class Player
         EventRequire(!people.ContainsKey(student)&&manager.Int("RivalEliminated")==I(rival)&&
             police.Int("Deaths")==0&&police.Int("Corpses")==0&&fallenStudents.Count==0,"Stale next-day state");
         Console.WriteLine($"Calendar verified {method} student={student} result={resultID}/{specific} cleared={dispose}");
+    }
+
+    void TestIndirectResults(string method,bool classic,bool save,bool dispose){
+        TestIndirectActions(["indirectactions",method]);
+        int[] ids=method switch{
+            "robot"=>[11],"fragile"=>[4,5],"other"=>[11,21],"counter"=>classic?[10,24]:[24],_=>[11,24]
+        };
+        bool rival=ids.Contains(manager.Int("RivalID"));
+        if(save)SaveIndirectTest();
+        EventRequire(ids.SequenceEqual(fallenStudents.Select(p=>p.Id).Order())&&
+            police.Int("Deaths")==ids.Length&&police.Int("Corpses")==ids.Length&&
+            ids.All(id=>police.ArrayOf("CorpseList").Take(ids.Length).Contains(people[id].Script.Read("Ragdoll"))),
+            "Missing or duplicate indirect incident");
+        int cleared=0;
+        if(dispose){
+            cleared=((Slot)police.ArrayOf("CorpseList")[0]!).Int("StudentID");
+            DisposeIncident(people[cleared]);
+            if(save)SaveIndirectTest();
+            // The next incident writes at Corpses. A stale slot here would
+            // replace the other student even though that body is still present.
+            var list=police.ArrayOf("CorpseList");
+            int count=police.Int("Corpses");
+            EventRequire(count==ids.Length-1&&list[count]==null&&ids.Where(id=>id!=cleared)
+                .All(id=>list.Take(count).Contains(people[id].Script.Read("Ragdoll"))),"Remaining evidence overwritten");
+        }
+        if(!dayEnded&&schoolClock.Num("HourTime")<15.5f)WaitForCampusTime(16,0,allowDayEnd:true);
+        var next=ConcludeSchool();
+        fuel=500000;
+        int detail=rival?(method=="robot"?1:14):0;
+        int result=rival&&cleared==11?11:detail;
+        EventRequire(I(Run("PlayerGlobals","get_Kills",null))==ids.Length&&
+            I(Run("StudentGlobals","get_MemorialStudents",null))==ids.Length-I(dispose)&&
+            ids.All(id=>Truth(Run("StudentGlobals","GetStudentDead",null,id))&&Truth(Run("StudentGlobals","GetStudentMissing",null,id))==(id==cleared)),
+            "Indirect outcome lost on day end");
+        EventRequire(I(Run("GameGlobals","get_RivalEliminationID",null))==result&&
+            I(Run("GameGlobals","get_SpecificEliminationID",null))==detail,"Wrong indirect attribution");
+        Campaign.Travel(this,next,true);
+        Campaign.Travel(this,JsonSerializer.Deserialize<JsonElement>(Depart()),true);
+        Clock(6);PrepareRoutes(data.GetProperty("scan").GetBytesFromBase64());
+        EventRequire(!ids.Any(people.ContainsKey)&&fallenStudents.Count==0&&manager.Int("RivalEliminated")==I(rival)&&
+            I(Run("StudentGlobals","get_StudentSlave",null))==0&&I(Run("StudentGlobals","get_FragileSlave",null))==0,
+            "Indirect event repeated the following day");
+        Console.WriteLine($"Calendar verified {method} students={string.Join(",",ids)} result={result}/{detail}");
     }
 
     void DisposeIncident(Resident p){
