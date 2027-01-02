@@ -34,6 +34,11 @@ sealed partial class Player
             if(values.GetArrayLength()>4)
                 point["children"]=values[4].EnumerateArray().Select(c=>Node(0,c.GetInt64())).ToArray();
         }
+        // The faculty box is half a metre ahead of its approach marker.
+        // Both teachers and returning students place items at its parent.
+        var approach=manager.Child("WeaponBoxSpot");
+        var forward=Facing(approach.Child("rotation").Num("yaw"));
+        approach.Child("parent")["position"]=Sum(approach.Child("position"),ScaleVec(forward,.5f));
         var lockers=manager.Child("Lockers").ArrayOf("List");
         var targets=manager.ArrayOf("LockerPositions");
         for(int n=1;n<lockers.Length;n++)

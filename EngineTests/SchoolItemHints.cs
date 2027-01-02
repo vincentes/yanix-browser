@@ -3,6 +3,28 @@ using System.Numerics;
 
 sealed partial class Player
 {
+    public void TestConfiscatedTool(){
+        PrepareRoutes(data.GetProperty("scan").GetBytesFromBase64());
+        const int tool=279819;
+        var where=WitnessOrigin;
+        PlaceWitness(91,0,2,MathF.PI);
+        var teacher=people[91];
+        teacher.Paused=true;
+        teacher.Script["Indoors"]=1;
+        int[] blocked=order.Where(p=>p.Id!=91).Select(p=>p.Id).ToArray();
+        float[] frame=[where.X,where.Y,where.Z,0,0,0,0,0,0];
+        ReactionFrame(.05f,frame,blocked);
+        var picked=JsonSerializer.Deserialize<JsonElement>(Carry("Take",tool));
+        EventRequire(picked.GetProperty("hint").GetProperty("title").GetString()=="Manhole Tool","Missing tool hint");
+        for(int tick=0;tick<60&&Equipped!=null;tick++)ReactionFrame(.05f,frame,blocked);
+        var item=props[tool];
+        EventRequire(teacher.Script.Int("Alarmed")!=0&&Equipped==null&&OnFloor(item),"Teacher did not confiscate the tool");
+        var spot=At(item.Script.Child("transform"));
+        EventRequire(Vector3.Distance(spot,new(-28.7075f,1,5.45f))<.01f,$"Wrong faculty box position {spot}");
+        EventRequire(HeldItemHint()==null,"Confiscated item hint stayed visible");
+        Console.WriteLine("PASS teacher returned the tool to the faculty box");
+    }
+
     public void TestItemHints(){
         PrepareRoutes(data.GetProperty("scan").GetBytesFromBase64());
         JsonElement CarryState(string command,int id=0)=>JsonSerializer.Deserialize<JsonElement>(Carry(command,id));

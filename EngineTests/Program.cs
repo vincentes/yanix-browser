@@ -205,7 +205,11 @@ if(args.FirstOrDefault()=="incidentresults"){player.TestIncidentResults(args);re
 if(args.FirstOrDefault()=="homeroutes"){player.TestHomeRoutes(args);return;}
 if(args.FirstOrDefault()=="indirectactions"){player.TestIndirectActions(args);return;}
 if(args.FirstOrDefault()=="weaponmethods"){player.TestWeaponMethods(args);return;}
-if(args.FirstOrDefault()=="itemhints"){player.TestItemHints();return;}
+if(args.FirstOrDefault()=="itemhints"){
+    if(args.Contains("faculty"))player.TestConfiscatedTool();
+    else player.TestItemHints();
+    return;
+}
 if(args.FirstOrDefault()=="campusactions"){player.TestCampusActions(args);return;}
 if(args.FirstOrDefault()=="contextactions"){player.TestContextActions(args);return;}
 if(args.FirstOrDefault()=="deviceactions"){player.TestDeviceActions(args);return;}
