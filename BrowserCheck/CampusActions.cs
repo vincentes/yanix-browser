@@ -194,9 +194,12 @@ sealed partial class Player
                 var d=o.At-origin;
                 return MathF.Abs(d.Y)<3&&d.X*d.X+d.Z*d.Z<=(o.Range+2)*(o.Range+2);
             }
-            return JsonSerializer.Serialize(new{ok,message,frame=nearby?null:CampusActionFrame(),
+            return JsonSerializer.Serialize(new{ok,message,pickup=ok?CampusPickupHint(command):null,frame=nearby?null:CampusActionFrame(),
                 options=options.Where(o=>!nearby||Close(o)).Select(o=>new{
-                key=o.Key,site=o.Site,target=o.Target,at=Coordinates(o.At),label=o.Label,range=o.Range,hold=o.Hold
+                key=o.Key,site=o.Site,target=o.Target,at=Coordinates(o.At),label=o.Label,range=o.Range,hold=o.Hold,
+                // The cooler and its carry prompt are separate scripts on one prop.
+                fixture=waterCoolers.TryGetValue(o.Site,out var cooler)&&cooler.Script.Read("PickUp") is Slot item
+                    ?item.Int("DeviceId"):o.Site
             })});
         }finally{(delta,scale,key,fuel,disposalAction)=previous;}
     }

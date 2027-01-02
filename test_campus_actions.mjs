@@ -51,6 +51,16 @@ assert.deepEqual(selectCampusOptions(list,player,0,()=>false).site,[])
   }
 }
 
+// The carry prompt and the water cooler prompt have different script ids.
+// Both should be selectable up close, and only pickup from farther away.
+const cooler={...option('SetCoolerTrap',45,[0,0,1]),fixture:44,range:1.25}
+const carryCooler=option('TakeDevice',44,[0,0,1])
+const otherDevice=option('TakeDevice',46,[0,0,1])
+const coolerOptions=[cooler,carryCooler,otherDevice]
+assert.deepEqual(selectCampusOptions(coolerOptions,player,0,free).site,[cooler,carryCooler])
+assert.deepEqual(selectCampusOptions(coolerOptions,player,0,o=>o!==carryCooler).site,[cooler])
+assert.deepEqual(selectCampusOptions(coolerOptions,{...player,z:-.5},0,free).site,[carryCooler])
+
 const takeBox=option('TakeDevice',20,[0,0,.9])
 for(const key of ['CloseBox','InsertCutter']){
   const context={...option(key,20,[0,0,.9]),range:1.25}

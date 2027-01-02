@@ -45,14 +45,15 @@ export function selectCampusOptions(options,pos,look,clear){
     best=o
     score=value
   }
-  const site=best?options.filter(o=>!portable.has(o.key)&&o.site===best.site&&o.target===best.target&&
-    Math.hypot(o.at[0]-pos.x,o.at[2]-pos.z)<=o.range&&o.at.every((v,i)=>Math.abs(best.at[i]-v)<.05)):[]
+  const site=best?options.filter(o=>!portable.has(o.key)&&(o.fixture||o.site)===(best.fixture||best.site)&&o.target===best.target&&
+    Math.hypot(o.at[0]-pos.x,o.at[2]-pos.z)<=o.range&&o.at.every((v,i)=>Math.abs(best.at[i]-v)<.05)&&
+    (o.site===best.site||clear(o))):[]
   // Keep the box's contextual action on Confirm, with pickup alongside it.
   if(site[0]?.key==='TakeDevice'&&site.some(o=>o.key==='CloseBox'||o.key==='InsertCutter'))site.push(site.shift())
   return {site,hand}
 }
 
-export function campusActions({call,clear,invoke,refresh,updateProps,updateRobot,updateMecha,updateParts,updateRoofShoes,fallen,notify,chooseTarget}){
+export function campusActions({call,clear,invoke,refresh,updateProps,updateRobot,updateMecha,updateParts,updateRoofShoes,fallen,notify,pickup,chooseTarget}){
   let options=[],until=0,revision=0,pose,anchor
   const known=new Set()
   function reset(bodies){
@@ -97,6 +98,7 @@ export function campusActions({call,clear,invoke,refresh,updateProps,updateRobot
     options=[]
     until=0
     apply(result?.frame)
+    if(result?.ok&&result.pickup)pickup?.(result.pickup)
     if(result?.ok&&(o.key==='AssignTarget'||o.key==='AssignRobot'))chooseTarget()
     if(result?.message)notify(result.message)
     else if(!result?.ok)notify('No longer available',1000)

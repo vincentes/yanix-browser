@@ -57,7 +57,7 @@ sealed partial class Player
                 TestMealActions(challenge?["mealactions",method,"tray"]:["mealactions",method]);break;
             case "power":case "battery":case "door":case "cooler":case "water":case "spill":case "loose":case "shock":case "rival":
                 TestDeviceActions(["deviceactions",method,"results",..subject]);break;
-            case "freezer":case "exhibit":TestCampusActions(["campusactions",method,..subject]);break;
+            case "freezer":case "exhibit":TestCampusActions(["campusactions",method,..subject],student);break;
             default:
                 // Student 8 sees the early fountain meeting in the 1989 schedule.
                 TestContextActions(classic&&method=="fountain"?["contextactions",method,"later",..subject]

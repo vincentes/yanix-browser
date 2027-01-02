@@ -290,7 +290,7 @@ sealed partial class Player
             Run("YandereScript","UpdateConcealedWeaponStatus",root);
             Run("YandereScript","UpdateConcealedItemStatus",root);
             Run("WeaponMenuScript","UpdateSprites",root.Child("WeaponMenu"));
-            return Pack(notification);
+            return Pack(notification,!vision&&index==3&&c.Worn?CarrierHint(c):null);
         }finally{(key,delta,fuel)=previous;}
     }
 }

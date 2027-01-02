@@ -148,7 +148,7 @@ sealed partial class Player
         fuel=100000;
         float atmosphere=Truth(Run("SchoolGlobals","get_SchoolAtmosphereSet",null))
             ? Math.Clamp(Convert.ToSingle(Run("SchoolGlobals","get_SchoolAtmosphere",null)),0f,1f):1f;
-        return JsonSerializer.Serialize(new[] { c.Read("TimeText"), c.Child("DayLabel").Read("text"), c.Child("PeriodLabel").Read("text"), c.Num("PresentTime"),c.Num("HourTime"),challenge?MissionReport():null,dayEnded,NoticeState(),atmosphere,c.Int("bellCue"),root.Num("sanity") });
+        return JsonSerializer.Serialize(new[] { c.Read("TimeText"), c.Child("DayLabel").Read("text"), c.Child("PeriodLabel").Read("text"), c.Num("PresentTime"),c.Num("HourTime"),challenge?MissionReport():null,dayEnded,NoticeState(),atmosphere,c.Int("bellCue"),root.Num("sanity"),HeldItemHint() });
     }
     public string Depart()
     {

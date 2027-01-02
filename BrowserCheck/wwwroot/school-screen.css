@@ -5,6 +5,7 @@
 }
 #view .campusHud{pointer-events:none}
 #view:has(canvas.world[data-confrontation]) :is(.handStatus,.campusDetection,.campusHeldPrompt,.context,.frameRate){display:none!important}
+#view .itemStatus{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);pointer-events:none}
 #view.campusGui :is(.hud,.frameRate){
   clip-path:inset(100%);pointer-events:none;
 }

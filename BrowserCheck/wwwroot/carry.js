@@ -145,7 +145,8 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
       for(const p of returning)syncTool(p)
     }
   }
-  function sync(){
+  function sync(pickup){
+    schoolView?.item?.(bag.hint,pickup)
     canvas.dataset.held=bag.slots[bag.equipped]??bag.purchases.find(row=>row.carried)?.name??bag.wear.find(row=>row.held)?.name??(bag.weight.held?bag.weight.name:bag.sign.held?bag.sign.name:'')
     display?.sync(bag.weaponCase)
     vending?.sync(bag.purchases)
@@ -196,9 +197,10 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
     }
     bag=inventory(next)
     if((cmd==='Take'||cmd==='Slot'||cmd==='Menu')&&bag.equipped&&(bag.equipped!==held||bag.slots[bag.equipped]!==old?.name))effect('pickup',{name:bag.slots[bag.equipped]})
-    if(cmd==='Slot'&&!bag.message)notify(bag.slots[bag.equipped]||'Empty hands',1100)
-    if(bag.message&&!bag.notified)notify(bag.message,1600)
-    sync()
+    const shown=bag.pickup||bag.hint
+    if(cmd==='Slot'&&!bag.message&&!shown)notify('Empty hands',1100)
+    if(bag.message&&!bag.notified&&!(shown&&cmd==='Take'&&(bag.pickup||bag.message===bag.hint?.title)))notify(bag.message,1600)
+    sync(bag.pickup)
   }
   function facility(p){
     if(p.type==='YandereShowerScript'&&bag.stained)return [p.name,0]

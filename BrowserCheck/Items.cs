@@ -129,13 +129,14 @@ sealed partial class Player {
         "TaskPickupScript"=>p.Script.Int("ButtonID"),
         _=>0
     };
-    string Pack(string? message=null){
+    string Pack(string? message=null,ItemHint? pickup=null){
         bool reach=root.Num("ReachWeight")>0;
         root["ReachWeight"]=0f;
         var slots=root.ArrayOf("Weapon");
         bool reachBag=root.Num("ReachBagWeight")>0;
         root["ReachBagWeight"]=0f;
         return JsonSerializer.Serialize(new{
+            hint=HeldItemHint(),pickup,
             weaponCase=WeaponCaseView(),sign=PoolSignView(),weight=WeightView(),wear=WearViews(),degloving=root.Int("Degloving")!=0,sleeves=root.Child("GloveAttacher").Child("newRenderer").Child("shapes").Num("0")>0,
             storage=StorageViews(),reachBag,purchases=PurchaseViews(),snack=OfferingSnack,
             message,notified=message!=null&&message==notification,panels=WeaponPanels(),grip=Grip(),reach,equipped=root.Int("Equipped"),money=inventory.Num("Money"),
@@ -229,9 +230,14 @@ sealed partial class Player {
         if(root.Int("Dismembering")!=0)return Pack();
         fuel=1200000;key="";delta=1f/30;notification=null;
         string? message=null;
+        ItemHint? pickup=null;
         switch(cmd){
             case "List":break;
-            case "Case":UseWeaponCase(id);break;
+            case "Case":
+                bool missing=inventory.Int("CaseKey")==0;
+                UseWeaponCase(id);
+                if(missing&&inventory.Int("CaseKey")!=0)pickup=new("Case key","Unlock the katana display");
+                break;
             case "Menu" when id is >=1 and <=14:
                 var book=root.Read("Bookbag") as Slot;
                 var container=root.Read("Container") as Slot;
@@ -241,7 +247,14 @@ sealed partial class Player {
                 StorageMenuEnd(book,container);
                 if(mask!=null&&root.Read("Mask")==null)DropWearable(mask);
                 break;
-            case "Take" when id<0:message=TakePurchase(id);break;
+            case "Take" when id<0:{
+                int drinks=I(inventory.ArrayOf("ItemsCollected").ElementAtOrDefault(5));
+                message=TakePurchase(id);
+                if(I(inventory.ArrayOf("ItemsCollected").ElementAtOrDefault(5))>drinks)
+                    pickup=new("Soda",manager.Int("Eighties")==0&&people.TryGetValue(8,out var student)
+                        ?"For "+student.Script.Read("Name")+"'s task":"Added to your inventory");
+                break;
+            }
             case "Take" when id==PoolSignId:
                 if(!FreeSign||root.Int("CanMove")==0)return Pack();
                 Run("PickUpScript","BePickedUp",PoolNotice);
@@ -252,7 +265,16 @@ sealed partial class Player {
                 var s=p.Script;
                 switch(p.Type){
                     case "WeaponScript":Run(p.Type,"Equip",s);break;
-                    default:PressPrompt(s,GrabButton(p));break;
+                    default:
+                        int before=notifications.Count;
+                        PressPrompt(s,GrabButton(p));
+                        // Reusable workbench supplies stay on their shelves.
+                        if(!OnFloor(p)||p.Type=="CraftableItemScript"&&s.Int("DoNotDisappear")!=0){
+                            pickup=CollectedHint(p);
+                            if(pickup!=null&&p.Type=="CraftableItemScript"&&notifications.Count>before)
+                                notifications[^1]["pickupHint"]=1;
+                        }
+                        break;
                 }
                 message=p.Name;
                 break;
@@ -271,7 +293,7 @@ sealed partial class Player {
                 break;
             default:throw new ArgumentException("Unknown inventory action");
         }
-        return Pack(message??notification);
+        return Pack(message??notification,pickup);
     }
 }
 public static partial class BrowserPlayer{

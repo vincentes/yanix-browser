@@ -1,4 +1,5 @@
 import {hudFrame,positionHud,paintNotices} from './school-hud.js'
+import {itemHints,itemLines,paintItemHint} from './school-item-hints.js'
 import {reputationMeter} from './school-reputation.js'
 import {menuSound} from './sound.js'
 import {padMode} from './controller.js'
@@ -43,6 +44,9 @@ function studyHit(entry,ui){
 export function schoolScreen({host,definition,sheet,call,get,signal,prefs,mission,context,error}){
   const hud=element(host,'canvas','campusHud')
   hud.setAttribute('aria-hidden','true')
+  const hints=itemHints()
+  const itemStatus=element(host,'span','itemStatus')
+  itemStatus.setAttribute('role','status')
   const touchLine=element(host,'div','roamingLine')
   const simpleTouch=()=>document.documentElement.classList.contains('simpleTouch')
   const aux=element(host,'canvas','campusHeldPrompt')
@@ -235,12 +239,24 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
     paintHud()
   }
   let policeCalled=false
+  function pickup(value){
+    hints.collect(value,performance.now())
+    paintHud()
+  }
+  function item(hint,pickup){
+    const now=performance.now()
+    const old=hints.current(now)
+    hints.update(hint,pickup,now)
+    const next=hints.current(now)
+    if(old?.title!==next?.title||old?.use!==next?.use||old?.more!==next?.more||old?.slot!==next?.slot)paintHud()
+  }
   function paintHud(){
     if(!art||!lastClock||signal.aborted)return
     const simple=simpleTouch()
     const nativeSpeech=spoken&&!simple
     const liveCaption=simple&&!viewfinder&&(spoken||!closeup&&stageScale>0&&stageLine)||''
     if(touchLine.textContent!==liveCaption)touchLine.textContent=liveCaption
+    if(closeup||viewfinder)itemStatus.textContent=''
     if(closeup){
       record(hud,nativeSpeech?widgets('Subtitle'):[])
       hud.hidden=front.hidden||!!modal
@@ -304,12 +320,22 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
     // Only reserve extra space if the original update banner is visible.
     hud.classList.toggle('repPending',entries.some(e=>e.node.id===173582&&e.widget.text&&e.node.alpha>.01))
     // The 1989 controller changes the clock's font after the scene loads.
-    const clockFont=notices.length&&entries.find(e=>e.node.id===134290)?.widget.font||noticeFont
-    record(hud,entries,()=>paintNotices(hud,notices,frame,art.fonts.get(clockFont),chaseInset,mission,clockFont!==noticeFont),frame)
+    const clockFont=entries.find(e=>e.node.id===134290)?.widget.font||noticeFont
+    const face=art.fonts.get(clockFont)
+    const retro=clockFont!==noticeFont
+    const hint=!modal&&!hidingHud&&!watching&&!policeCalled&&!weaponPanels&&!visionAlpha&&!chaseInset&&hints.current(performance.now())
+    const lines=itemLines(hint,touch(),padMode())
+    const message=lines.join('\n')
+    if(itemStatus.textContent!==message)itemStatus.textContent=message
+    record(hud,entries,()=>{
+      paintItemHint(hud,lines,frame,face,mission||retro,retro,touch())
+      paintNotices(hud,notices,frame,face,chaseInset,mission,retro)
+    },frame)
     hud.hidden=front.hidden||!!(modal&&modal.hideHud!==false)
   }
   function clock(clock){
     lastClock=clock
+    if(clock.length>11)hints.update(clock[11],null,performance.now())
     notices=clock[7]||[]
     paintHud()
   }
@@ -449,7 +475,7 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
   }
   clear()
   for(const event of ['resize','controlschemechange'])window.addEventListener(event,()=>{paintHud();paintPanel()},{signal})
-  signal.addEventListener('abort',()=>{host.classList.remove('campusGui');hud.remove();touchLine.remove();screen.remove();aux.remove();other.remove();for(const b of altButtons)b.remove()},{once:true})
+  signal.addEventListener('abort',()=>{host.classList.remove('campusGui');hud.remove();itemStatus.remove();touchLine.remove();screen.remove();aux.remove();other.remove();for(const b of altButtons)b.remove()},{once:true})
   function insert(id,image,page){
     if(!art){image?.close();return}
     art.images.get(id)?.close()
@@ -483,7 +509,8 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
       const atlas=source.get(126084)?.widgets[0]?.atlas // KeyboardWeaponMenu / Weapon1
       return name&&art?.images.get(atlas+'/'+name)
     },
-    ready,clock,notify,option,cinematic,struggle,weapons,holdPrompt,get holding(){return pressed},get secondaryHolding(){return secondaryHolding},thumbnail,photograph,aim,texture,drawLabel,drawSprite,speech,eventCaption,get lesson(){return modal?.state?.view},
+    resetItems(){hints.reset();itemStatus.textContent=''},
+    ready,clock,notify,item,pickup,option,cinematic,struggle,weapons,holdPrompt,get holding(){return pressed},get secondaryHolding(){return secondaryHolding},thumbnail,photograph,aim,texture,drawLabel,drawSprite,speech,eventCaption,get lesson(){return modal?.state?.view},
     get navigation(){return !hud.hidden&&!viewfinder&&!closeup&&!hidingHud&&!watching&&!weaponPanels},
     hide(){hud.hidden=true}}
 

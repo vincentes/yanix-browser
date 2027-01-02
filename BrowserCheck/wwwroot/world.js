@@ -441,6 +441,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     hour=state.hour;elapsed=0;clockText=''
     doorSet.restore(state.doors)
     contact=confrontation=undefined
+    schoolView?.resetItems()
     schoolView?.cinematic(false)
     delete canvas.dataset.confrontation
     crowd.reset(call('Students'))
@@ -537,7 +538,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     abort.signal.addEventListener('abort',mecha.dispose,{once:true})
   }
   const activity=school?campusActions({
-    call,notify,
+    call,notify,pickup:hint=>schoolView?.pickup(hint),
     clear(o){
       if(!pos)return false
       if(portableOption(o))return true

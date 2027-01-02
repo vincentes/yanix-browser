@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SMOKE = (
     ("locomotion",), ("routes", "flow", "player"), ("witnesses", "wall", "direct"),
     ("hearing", "floor"), ("bodies",), ("weaponmenu", "physics"), ("schoolphotos",),
-    ("schooltasks", "--all"), ("schoollife",),
+    ("schooltasks", "--all"), ("schoollife",), ("itemhints",),
 )
 
 
@@ -27,7 +27,7 @@ def method_cases(classic, packets=()):
     cases = [
         "campusactions save", "campusactions walk exhibit", "campusactions walk freezer",
         "campusactions walk exhibit current", "campusactions walk freezer current",
-        "deviceactions", "contextactions all save observe",
+        "eliminations", "deviceactions", "contextactions all save observe",
         "contextactions all save observe wait", "contextactions all save observe retro",
         "weaponmethods displays save", "weaponmethods displays break save",
         "weaponmethods order save", "weaponmethods return", "weaponmethods checklist",
@@ -39,6 +39,27 @@ def method_cases(classic, packets=()):
         "incidentresults roofnote save", "incidentresults roofnote skip save", "incidentresults roofnote dispose save",
         "pool 4", "disposal", "cleanup", "bodies trail save", "bodies key save",
     ]
+    cases += ["bodies motion save", "bodies male motion save", "struggle 76"]
+    cases += ["struggle 76 weapon" + mode for mode in ("", " idle", " wrong", " martial", " slow")]
+    cases += ["timing " + mode for mode in ("save", "after save", "wall save", "slow", "head", "bonus", "locker")]
+    cases += ["witnesses intervention " + mode for mode in (
+        "save", "slow", "cancel", "coward", "wall", "obstacle", "evidence save", "teacher", "council",
+    )]
+    cases += ["witnesses report save", "witnesses report council save", "witnesses photo",
+              "struggle 91 weapon defend counter"]
+    # Start the photography club through the actual atmosphere and schedule rules.
+    cases += ["sleuth " + mode for mode in (
+        "fresh decision", "90 decision", "81 decision", "80 photo", "80 photo after", "75 photo slow",
+        "90 grudge photo", "100 grudge save", "70 save", "50 save", "20 save",
+    )]
+    if classic:
+        cases += ["sleuth fresh tenth photo", "sleuth fresh tenth save"]
+    else:
+        cases += ["sleuth 75 photo save", "sleuth 70 photo masked save"]
+        cases += ["witnesses photo " + mode for mode in ("pair save", "masked save", "after save", "slow")]
+        cases += ["struggle 10 weapon counter " + mode for mode in (
+            "field", "defend", "defend field", "defend invincible", "slow",
+        )]
     cases += ["indirectactions " + mode for mode in (
         "fragile", "natural", "robot", "ruined", "reputation", "casehome",
         "other", "counter", "assign", "frame", "declined", "service", "befriend", "betray",
@@ -73,7 +94,8 @@ def method_cases(classic, packets=()):
                   "mealactions save week5 pillow", "incidentresults chair save",
                   "incidentresults chair dispose save", "incidentresults idol save", "incidentresults idol dispose save"]
         cases += ["indirectactions reputation week8", "indirectactions ruined week8"]
-        cases += ["classicmeet " + week + " 5" for week in ("4", "6", "7", "9")]
+        cases += ["classicmeet " + week + " 5" + variant for week in ("4", "6", "7", "9")
+                  for variant in ("", " absent", " eliminated")]
         cases += ["contextactions idol " + mode for mode in (
             "absent", "early", "watched", "save", "wait", "late", "friday retro save", "armed wait", "armed retro",
         )]
@@ -93,11 +115,15 @@ def method_cases(classic, packets=()):
         )]
         cases += ["incidentresults " + mode for mode in (
             "pool save", "fan save", "robot save", "fragile save", "fragile save dispose",
-            "roof mission multi", "fountain mission multi wrong", "rope mission multi",
-            "freezer mission weapon", "pillow mission weapon", "roof mission dispose",
-            "battery mission multi", "power mission multi", "door mission multi",
-            "lethal mission multi", "exhibit mission multi", "pillow mission",
+            "freezer mission weapon", "pillow mission weapon", "roof mission dispose", "pillow mission",
         )]
+        for condition, methods in (
+            ("multi", "roof fountain rope battery power door lethal exhibit water spill loose shock shelf air weight cooler"),
+            ("multi wrong", "roof fountain rope battery power door lethal exhibit"),
+            ("collateral", "roof door battery exhibit fountain freezer pillow lethal power rope"),
+            ("dispose wrong", "roof power door rope"),
+        ):
+            cases += [f"incidentresults {method} mission {condition}" for method in methods.split()]
     weapons = [["weaponmethods", path] for path in packets] or [["weaponmethods"]]
     cases += ["snapactions " + mode for mode in ("natural", "walk", "timed", "pair", "other", "blocked")]
     cases += ["schoolending", "schoolending guards save", "weaponmethods mastery",

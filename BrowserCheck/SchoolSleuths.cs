@@ -215,7 +215,9 @@ sealed partial class Player
                     if(!FollowSleuthTarget(p))return true;
                     if(stalk&&a.Int("StalkerFleeing")!=0)gap=.45f;
                 }
-                SteerFavor(p,At(p.Destination!),dt,gap);
+                // A meeting mark can sit between walkable tiles, just outside the
+                // arrival radius. Finish the short approach like other scheduled events.
+                SteerFavor(p,At(p.Destination!),dt,gap,watching||stalk?0:p.Speed);
                 if(!p.Arrived){
                     SleuthWalk(p,dt);
                     a["SpeechAge"]=0f;

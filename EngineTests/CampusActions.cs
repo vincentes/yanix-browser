@@ -129,7 +129,7 @@ sealed partial class Player
         Console.WriteLine($"Walk {key} student={id} classic={classic} distance={distance:F1} m passed");
     }
 
-    public void TestCampusActions(string[] args){
+    public void TestCampusActions(string[] args,int? missionGuest=null){
         if(args.Contains("walk")){TestStationWalk(args);return;}
         bool classic=manager.Int("Eighties")!=0;
         var grid=data.GetProperty("scan").GetBytesFromBase64();
@@ -165,7 +165,9 @@ sealed partial class Player
         foreach(string key in new[]{"Freezer","Exhibit"}){
             if(args.Contains("short"))break;
             if(args.Contains("exhibit")&&key!="Exhibit"||args.Contains("freezer")&&key!="Freezer")continue;
-            int[] guests=args.Contains("current")?[manager.Int("RivalID")]:manager.Int("MissionMode")!=0?[mission.Int("TargetID")]:
+            // A no-collateral mission must be able to test someone other than the assigned target.
+            int[] guests=args.Contains("current")?[manager.Int("RivalID")]:
+                manager.Int("MissionMode")!=0?[missionGuest??mission.Int("TargetID")]:
                 new[]{0,1}.Select(gender=>order.First(p=>p.Id>11&&p.Id<75&&p.Script.Int("Male")==gender).Id).ToArray();
             foreach(int id in guests){
                 Start();

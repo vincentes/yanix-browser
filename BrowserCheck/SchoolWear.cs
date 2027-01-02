@@ -157,7 +157,7 @@ sealed partial class Player
                 Run("PickUpScript","BePickedUp",item);
                 Run("PickUpScript","LateUpdate",item);
             }else Press(w.Body,w.Kind,0);
-            return Pack(notification);
+            return Pack(notification,Wearing(w)?WornHint(w):null);
         }finally{(key,checkingSight)=prior;}
     }
 
