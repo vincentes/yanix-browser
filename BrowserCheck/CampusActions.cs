@@ -131,8 +131,9 @@ sealed partial class Player
         }
         return new{
             revision=campusRevision,loss=campusLoss,props=objects?campusProps:null,devices=objects?DeviceView():null,
+            boxClosed=objects&&BoxClosed,boxedTool=objects?BoxedTool:0,
             carried=objects&&root.Read("PickUp") is Slot held&&devicePickups.TryGetValue(held.Int("DeviceId"),out var prop)?prop.Tid:0,
-            robot=RobotView(),
+            roofShoes=objects?RoofShoeView():null,robot=RobotView(),
             pose=campusPose==null?null:new{clip=campusPose,time=campusTime,
                 position=Coordinates(At(root.Child("transform"))),yaw=Angle(root.Child("transform"))},
             fallen=full?fallenStudents.Select(r=>new{id=r.Id,clip=r.Script.Read("FallMotion"),time=r.Script.Num("FallTime"),

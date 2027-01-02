@@ -36,7 +36,7 @@ sealed partial class Player
                 string type=row.GetProperty("type").GetString()!;
                 var obj=Local(key);
                 if(ventsOnly&&type!="VentilationSystemScript"&&
-                   !(includeSale&&type=="ModernRivalSabotageScript"&&obj.Int("ID")==1))continue;
+                   !(includeSale&&type=="ModernRivalSabotageScript"&&obj.Int("ID") is 1 or 6))continue;
                 var at=row.GetProperty("at");
                 var owners=new List<Slot>();
                 int owner=row.GetProperty("owner").GetInt32();

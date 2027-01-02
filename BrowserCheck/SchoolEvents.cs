@@ -183,7 +183,7 @@ sealed partial class Player
             p.Pose==20&&(p.Script.Int("BakeSale")!=0||p.Current.Action=="BakeSale")).Select(p=>{
             var animator=p.Script.Child("CharacterAnimation");
             var clip=animator.Read("clip") as string;
-            return new{id=p.Id,clip,pool=PoolPose(p),desk=p.Script.Int("DeskMotion")!=0,
+            return new{id=p.Id,clip,pool=PoolPose(p),routine=p.Script.Int("ContextRoutine")!=0,desk=p.Script.Int("DeskMotion")!=0,
                 sleuth=p.Script.Int("SleuthMotion")!=0,clubSeat=p.Script.Int("SleuthMotion")==2,
                 erasers=p.Script.Int("DeskLeader")!=0&&p.Script.Child("Eraser").Int("active")!=0&&p.Script.Child("Scrubber").Int("active")!=0,
                 dust=p.Script.Num("DeskDustAge"),
@@ -203,7 +203,9 @@ sealed partial class Player
         var actor=p.Script;
         if(HeldAtEntrance(p)||TickPoolFriend(p,dt)||TickPoolRegular(p,dt))return true;
         TickRivalBag(p,dt);
-        if(p.Current.Action=="PlaceBag"&&actor.Int("BagPlaced")==0&&p.Next>=p.Path.Count){
+        // On Friday the first call sets BagPlaced and sends the rival to a
+        // second desk. Only the controller changes the action when finished.
+        if(p.Current.Action=="PlaceBag"&&p.Next>=p.Path.Count){
             fuel=600000;
             Run("StudentScript","PlaceBag",actor);
             p.Plan=Schedule(actor);

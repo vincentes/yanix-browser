@@ -74,7 +74,11 @@ export function campusProps(fixtures,bag){
   function bind(joints,boxes,terrain){
     root=terrain
     for(const [tid,spec] of Object.entries(fixtures??{})){
-      const link=joint()
+      const link=joint(),alternate=spec.alternate?joint():null
+      if(alternate){
+        alternate.move(identity,false)
+        joints.set(spec.alternate,alternate)
+      }
       const [x,y,z,yaw]=spec.at
       const inverse=spec.pivot?new T.Matrix4().set(...spec.pivot).invert():
         new T.Matrix4().compose(point(x,y,z),turn(0,yaw,0),unit).invert()
@@ -84,26 +88,29 @@ export function campusProps(fixtures,bag){
       const blockers=boxes.filter(b=>spec.ids.includes(b.id)&&!b.acousticDoor).map(box=>
         ({box,base:new T.Matrix4().set(...box.m),disabled:box.disabled}))
       const delta=new T.Matrix4(),world=new T.Matrix4()
-      parts.set(tid,(frame,held)=>{
-        const visible=!frame||!!frame[4]
+      parts.set(tid,(frame,held,closed)=>{
+        const visible=frame?!!frame[4]:!spec.hidden
         if(frame){
           delta.compose(point(...frame),turn(frame[5],frame[3],frame[6]),scale)
           if(parent)delta.premultiply(parent)
           delta.multiply(inverse)
         }else delta.copy(identity)
-        link.move(delta,visible)
+        link.move(delta,visible&&!(alternate&&closed))
+        alternate?.move(delta,visible&&!!closed)
         for(const {box,base,disabled} of blockers){
           box.disabled=!!disabled||!visible||held
           placeCollider(boxes,box,world.multiplyMatrices(delta,base).elements)
         }
       })
+      if(spec.hidden)parts.get(tid)(null,false)
     }
   }
-  function apply(props,states=[],carried=0){
+  function apply(props,states=[],carried=0,closed=false,tool=0){
     if(!root)return
     for(const tid in previous)if(!props[tid])parts.get(tid)?.(null,false)
     if(props[124934]||previous[124934])bag.weightDrop(props[124934])
-    for(const [tid,frame] of Object.entries(props))parts.get(tid)?.(frame,Number(tid)===carried)
+    for(const [tid,frame] of Object.entries(props))parts.get(tid)?.(frame,Number(tid)===carried,closed)
+    bag.boxTool?.(tool,props[134766])
     devices.draw(root,states??[])
     previous=props
   }

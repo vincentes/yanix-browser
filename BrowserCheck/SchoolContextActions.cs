@@ -17,9 +17,15 @@ sealed partial class Player
     Slot ContextScene=>manager.Child("ContextScene");
     bool RoofClosed=>manager.Int("RoofFenceUp")!=0||preferences.Int($"Profile_{SchoolProfile}_RoofFence")!=0;
 
-    void ResetContextActions()=>contextAction=null;
+    void ResetContextActions(){
+        contextAction=null;
+        PrepareIdolStage();
+        PrepareGate();
+    }
     string? SaveContextActions()=>contextAction;
     void RestoreContextActions(string? saved){
+        PrepareIdolStage();
+        PrepareGate();
         contextAction=saved switch{
             "RoofPush" or "FountainDrown" or "FanCover" or "DropAirUnit" or "PullBookcase" or "PushBookcase" or
             "PoolChair" or "DrainPool" when ContextScene.Read("clip") is string=>saved,
@@ -50,6 +56,8 @@ sealed partial class Player
 
     void CollectContextActions(List<CampusAction> options){
         if(!ContextPlayerReady)return;
+        CollectIdolActions(options);
+        CollectGateAction(options);
         if(root.Read("PickUp")==Heavy){
             if(!RoofClosed&&!LiftingWeight){
                 options.Add(new("DropWeight",NorthDrop,0,northEdge,"Drop weight",1.1f));
@@ -70,6 +78,7 @@ sealed partial class Player
             return;
         }
         if(root.Int("Armed")!=0)return;
+        CollectRoofNotes(options);
         foreach(var p in order){
             var s=p.Script;
             if(p.Id<=1||s.Int("Pushable")==0&&s.Int("Drownable")==0||!ContextTarget(p)||s.Int("Safe")!=0||
@@ -202,6 +211,9 @@ sealed partial class Player
         if(!ContextPlayerReady)return false;
         if(!campusOptions.Contains(action))return false;
         switch(action.Key){
+            case "GateClose":case "GateOpen":return UseGateAction(action);
+            case "StageOutlet":case "StageStrip":case "StageWater":case "StagePower":return UseIdolAction(action);
+            case "RoofNote":return UseRoofNote(action);
             case "RoofPush":
             case "FountainDrown":
                 return StartMeetingAction(action,people[action.Target]);
@@ -497,7 +509,7 @@ sealed partial class Player
         actionStations.Values.Any(a=>a.Script.Int("StationActor")>0)||
         fallingObjects.Values.Any(a=>a.Script.Int("InFlight")!=0)||
         people.TryGetValue(1,out var senpai)&&senpai.Script.Int("Dodging")!=0&&senpai.Script.Int("ContextMotion")!=0||
-        NeedsDeviceSteps);
+        NeedsGateSteps||NeedsIdolSteps||NeedsDeviceSteps);
 
     void AdvanceSchedule(float elapsed,float hour){
         if(nav==null||elapsed<=0)return;
@@ -506,6 +518,7 @@ sealed partial class Player
             // The cabinet shares the school clock, but school scripts must
             // still resolve their objects in the main scene.
             arcade=null;
+            PrepareGateJump(elapsed);
             while(elapsed>.0001f&&ActiveCampusWait){
                 float step=Math.Min(.2f,elapsed);
                 delta=step;scale=1;key="";fuel=1500000;
@@ -536,6 +549,8 @@ sealed partial class Player
 
     void StepContextActions(float dt){
         StepRehearsal(dt);
+        StepIdolActions();
+        StepGate(dt);
         StepRoofCleaners();
         foreach(var item in fallingObjects.Values)if(item.Script.Int("InFlight")!=0)StepContextDrop(item,dt);
         if(people.TryGetValue(1,out var senpai)&&senpai.Script.Int("ContextMotion")!=0&&senpai.Script.Int("Dodging")!=0){

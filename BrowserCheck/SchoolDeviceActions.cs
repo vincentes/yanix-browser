@@ -28,7 +28,7 @@ sealed partial class Player
                 int id=int.Parse(entry.Name);
                 var s=Node(0,id);
                 var label=row.GetProperty("name").GetString()!;
-                if(kind=="PickUpScript"&&s.Int("Blowtorch")==0&&s.Int("OpenFlame")==0&&s.Int("Electronic")==0&&
+                if(kind=="PickUpScript"&&id!=CarryBox&&s.Int("Blowtorch")==0&&s.Int("OpenFlame")==0&&s.Int("Electronic")==0&&
                     s.Int("CarBattery")==0&&!waterCoolers.Values.Any(p=>p.Script.Read("PickUp")==s))continue;
                 if(kind=="GenericPromptScript"&&s.Int("ID")!=4)continue;
                 long tid=row.GetProperty("tid").GetInt64();
@@ -67,6 +67,7 @@ sealed partial class Player
                     case "PickUpScript":{
                         t["localScale"]=Vec(1,1,1);
                         BindCleanupPickup(s,go,t,prompt,yaw,label);s["DeviceId"]=id;
+                        if(id==CarryBox)BindBox(s);
                         if(s.Int("Blowtorch")!=0&&go.Read("BlowtorchScript") is Slot torch){
                             s["BlowtorchScript"]=torch;
                             s["AudioSource"]=torch.Child("AudioSource");
@@ -81,7 +82,7 @@ sealed partial class Player
                         }
                         if(s.Int("CarBattery")!=0)go["tag"]="E";
                         var caption=prompt.ArrayOf("Text")[3]?.ToString()?.Trim();
-                        devicePickups[id]=prop with{Name=label=="WaterCooler"?"Water cooler":caption??label};
+                        devicePickups[id]=prop with{Name=id==CarryBox?"Cardboard box":label=="WaterCooler"?"Water cooler":caption??label};
                         break;
                     }
                     case "GenericPromptScript":wateringCan=prop;break;
@@ -217,9 +218,11 @@ sealed partial class Player
                 Run("PickUpScript","BePickedUp",s);
                 Run("PickUpScript","LateUpdate",s);
                 s["DeviceMoved"]=1;
+                if(action.Site==CarryBox){PlaceDevice(devicePickups[CarryBox]);StepBox(0);}
                 return root.Read("PickUp")==s;
             case "DropDevice":
                 Run("PickUpScript","Drop",s);
+                if(action.Site==CarryBox){PlaceDevice(devicePickups[CarryBox]);StepBox(0);}
                 return root.Read("PickUp")!=s;
             case "TakeThread":case "TakeTape":
                 var part=deviceSupplies[action.Site];
@@ -490,6 +493,7 @@ sealed partial class Player
             bool live=power.Int("On")!=0&&power.Child("Electricity").Int("active")!=0&&NearDevice(at,At(power.Child("Electricity").Child("transform")),.3f);
             Add(station.Key,"water",at,.65f,live||s.Read("DevicePuddle") is Slot water&&water.Num("ElectroTimer")>0);
         }
+        if(IdolWeek&&StageObject(StagePower,2).Int("active")!=0)Add(StageTrigger,"water",stagePool,.65f,StageLive);
         int index=0;
         foreach(var p in DevicePuddles.OfType<Slot>()){
             if(p.Int("DeviceStation")!=0)continue;
@@ -660,8 +664,19 @@ sealed partial class Player
         devicePickups.Values.Any(p=>p.Script.Num("DeviceFlight")>0||p.Script.Int("DeviceMoved")!=0&&Lit(p.Script))||
         DevicePuddles.OfType<Slot>().Any(p=>p.Num("ElectroTimer")>0);
 
-    void StepDeviceActions(float dt){
+    (Vector3 Floor,bool Visible) PlaceDevice(Prop p){
         var player=root.Child("transform");
+        var s=p.Script;
+        var t=s.Child("transform");
+        bool carried=root.Read("PickUp")==s;
+        var yaw=Angle(carried?player:t);
+        var floor=carried?At(player)+Pos(Facing(yaw))*.48f:At(t);
+        bool visible=s.Child("gameObject").Int("active")!=0&&!Bagged(s);
+        SetCampusProp((int)p.Tid,carried?floor+Vector3.UnitY*(p.Name=="Water cooler"?.25f:.93f):floor,yaw,visible);
+        return (floor,visible);
+    }
+
+    void StepDeviceActions(float dt){
         foreach(var p in order){
             if(!p.Finished&&p.Script.Int("DeviceMotion") is 1 or 5)StepDeviceReaction(p,dt);
         }
@@ -674,12 +689,7 @@ sealed partial class Player
             var s=p.Script;
             if(s.Int("DeviceMoved")==0)continue;
             if(s.Num("DeviceFlight")>0)StepBatteryFlight(s,dt);
-            var t=s.Child("transform");
-            bool carried=root.Read("PickUp")==s;
-            var yaw=Angle(carried?player:t);
-            var floor=carried?At(player)+Pos(Facing(yaw))*.48f:At(t);
-            bool visible=s.Child("gameObject").Int("active")!=0&&!Bagged(s);
-            SetCampusProp((int)p.Tid,carried?floor+Vector3.UnitY*(p.Name=="Water cooler"?.25f:.93f):floor,yaw,visible);
+            var (floor,visible)=PlaceDevice(p);
             if(!visible)continue;
             if(s.Int("OpenFlame")!=0)StepOpenFlame(s,floor);
             if(s.Int("CarBattery")!=0)StepBattery(s,floor);

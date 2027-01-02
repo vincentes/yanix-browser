@@ -28,6 +28,19 @@ def robot(world):
                 head=rig.ids[107857], noShadow=True)
 
 
+def shoe_pair(world, ref):
+    from school_props import mesh, transform
+    source = world.load(Path(world.scene.externals[ref["m_FileID"]-1].path).name)
+    parts = []
+    for child in transform(source, ref["m_PathID"]).m_Children:
+        go = child.read().m_GameObject.path_id
+        part = mesh(world, source, go)
+        # The paper's reverse is the same quad. Our material draws both sides.
+        part["note"] = source.objects[go].read().m_Name == "Note"
+        parts.append(part)
+    return parts
+
+
 def build(path, settings):
     world = World(path, 12, mip_limit=512)
     hero = settings["player"]
@@ -39,7 +52,7 @@ def build(path, settings):
     grips = set(hero["ArmedAnims"] + hero["CarryAnims"])
     grips.update(("f02_reachForWeapon_00", "f02_phonePose_01", "f02_reachIntoWeaponBag_00"))
     grips.add("f02_mopping_00")
-    movement.update(("f02_dipping_00", "f02_lockPickHigh_00"))
+    movement.update(("f02_dipping_00", "f02_lockPickHigh_00", "f02_idleShort_00"))
     movement.update(("f02_poisoning_00", "f02_cauterize_00", "f02_roofPushA_00", "f02_fountainDrownA_00",
                      "f02_fanMurderA_00", "f02_sabotageAirUnit_00", "f02_dumpsterPull_00",
                      "f02_bookcasePush_00", "f02_flipChair_00", "f02_smotherA_00",
@@ -86,6 +99,8 @@ def build(path, settings):
     if "sign" in settings:
         from school_pool_sign import art as sign
         world.out["poolSign"] = sign(world, settings["sign"])
+    if hero.get("ShoePair", {}).get("m_PathID"):
+        world.out["roofShoes"] = shoe_pair(world, hero["ShoePair"])
     if "weight" in settings:
         from school_weight import art as weight
         world.out["weight"] = weight(world, settings["weight"])

@@ -194,6 +194,61 @@ sealed partial class Player
         EventRequire(root.Int("Noticed")==0,"Observed at the cabinet");
     }
 
+    void TestGardenSupply(string kind,bool lab,bool save){
+        int choice=Array.IndexOf(GardenChoices,kind);
+        var leader=people[71];
+        void Visit(){
+            // Ordinary Talk opens a club wheel only while its leader is
+            // on duty at a valid destination.
+            bool Ready()=>leader.Arrived&&!TalkHidden(leader)&&ClubGreeting(leader.Script);
+            for(int i=0;i<1900&&!Ready();i++){Clock(6);AdvanceFrame(.2f);}
+            EventRequire(Ready(),"Club leader unavailable");
+            var point=leader.Position+Pos(Facing(leader.Yaw))*.8f;
+            Move(point.X,point.Y,point.Z,leader.Yaw+MathF.PI,0,0,false,.03f);
+        }
+        void Press(string input)=>SchoolDialogue(71,input);
+        EventRequire(mealStations.Count==2,"Missing stations");
+        var plot=mealStations.Values.Single(p=>(p.Script.Int("BiologyLab")!=0)==lab);
+        int site=plot.Key;
+        bool Use(string key)=>JsonSerializer.Deserialize<JsonElement>(CampusActions(key,site,0)).GetProperty("ok").GetBoolean();
+        string sow="MealPlant"+kind;
+        EventRequire(!Use(sow),"Planted without seeds");
+        Visit();
+        foreach(var step in "Open Select2 A A A A".Split(' '))Press(step);
+        EventRequire(root.Int("Club")==leader.Script.Int("Club"),"Club join failed");
+        for(int i=0;i<24;i++)AdvanceFrame(.1f);
+        Visit();
+        foreach(var step in "Open Select6 A A".Split(' '))Press(step);
+        for(int i=0;i<choice;i++)Press("Down");
+        Press("A");
+        for(int i=0;i<6&&partner!=null;i++)Press("A");
+        EventRequire(inventory.Int(kind+"Seeds")==1&&practice.Int("OutOfSeeds")!=0&&partner==null,"Missing club award");
+        EventRequire(!Use(sow),"Accepted a remote station command");
+        void Stand(){
+            var at=At(mealStations[site].Script.Child("transform"));
+            var p=nav!.Point(nav.Nearest(at));
+            Move(p.X,p.Y,p.Z,0,0,0,false,.03f);
+        }
+        Stand();
+        EventRequire(Use(sow)&&!Use(sow)&&inventory.Int(kind+"Seeds")==0,"Station did not accept the club award");
+        if(save)SaveIndirectTest();
+        for(int day=0;day<=4;day++){
+            var script=mealStations[site].Script;
+            EventRequire(mealStations.Values.Single(p=>p.Key!=site).Script.Int("Seeds")==0,"The other station changed");
+            Console.WriteLine($"Garden {site} day {day} {kind} progress={script.Int("SeedProgress")}");
+            EventRequire(script.Int("Seeds")==choice+1&&script.Int("SeedProgress")==day,"Lost growing progress");
+            Stand();
+            EventRequire(Use("MealHarvest"),"Station unavailable");
+            if(day==4)break;
+            EventRequire(inventory.Int(kind+"Poisons")==0&&script.Int("Seeds")==choice+1,"Early harvest succeeded");
+            TestFollowingMorning();
+            if(save)SaveIndirectTest();
+        }
+        EventRequire(inventory.Int(kind+"Poisons")==1&&!Use("MealHarvest"),"Missing or duplicated harvest");
+        if(save)SaveIndirectTest();
+        EventRequire(mealStations[site].Script.Int("Seeds")==0&&inventory.Int(kind+"Poisons")==1,"Harvest did not persist");
+    }
+
     public void TestMealActions(string[] args){
         bool classic=manager.Int("Eighties")!=0,week4=args.Contains("week4"),week5=args.Contains("week5"),tray=args.Contains("tray");
         string kind=args.Contains("sedative")||week5||args.Contains("pillow")?"Sedative":args.Contains("headache")?"Headache":
@@ -234,15 +289,18 @@ sealed partial class Player
             SchoolResume(1,snapshot);
             EventRequire(before==mealMotion,"Save lost the player gesture");
         }
-        bool phone=args.Contains("phone");
+        bool phone=args.Contains("phone"),garden=args.Contains("garden");
+        bool week2bag=args.Contains("week2bag");
+        int weekday=RivalTestDay(args,1);
         bool orderOnly=phone&&(args.Contains("week2")||args.Contains("mission"));
-        if(orderOnly||week4||week5||!phone&&kind is ("Lethal" or "Headache")){
+        if(orderOnly||week2bag||week4||week5||!phone&&!garden&&kind is ("Lethal" or "Headache")){
             if(phone&&args.Contains("mission")){
                 Run("MissionModeGlobals","set_MissionMode",null,1);
                 Run("MissionModeGlobals","set_MissionTarget",null,6);
                 Run("MissionModeGlobals","set_MissionDifficulty",null,1);
             }
-            if(phone&&args.Contains("week2"))Run("DateGlobals","set_Week",null,2);
+            if(week2bag||phone&&args.Contains("week2"))Run("DateGlobals","set_Week",null,2);
+            if(week2bag)Run("DateGlobals","set_Weekday",null,weekday);
             fuel=600000;
             if(week4||week5){Run("DateGlobals","set_Week",null,week4?4:5);Run("DateGlobals","set_Weekday",null,1);}
             if(!phone&&kind is ("Lethal" or "Headache"))Run("ClassGlobals","set_ChemistryGrade",null,kind=="Lethal"?1:2);
@@ -254,7 +312,11 @@ sealed partial class Player
         Slot Actor()=>Target().Script;
         string Status()=>$"{id} {Target().Current.Action} at {Target().Position}, reaction {Actor().Int("MealReaction")}, motion {Actor().Child("CharacterAnimation").Read("clip")}";
         EventRequire(inventory.Int(stock)==0&&FindMeal(key,id)==null,"Unowned supply available");
-        if(phone){
+        if(garden){
+            TestGardenSupply(kind,args.Contains("lab"),save);
+            if(!args.Contains("serve"))return;
+            tray=true;
+        }else if(phone){
             if(classic){
                 EventRequire(!CurrentCampusActions().Any(a=>a.Key=="PlantBug")&&MealDeliveries.All(k=>!OnFloor(props[k])),"Modern phone stock in classic");
                 return;
@@ -281,7 +343,7 @@ sealed partial class Player
         EventRequire(inventory.Int(stock)==1,"Pickup failed "+stock);
         Console.WriteLine($"Meal {kind} acquired in {(classic?1989:2026)}, week {manager.Int("Week")}");
         if(!tray&&!week4){
-            if(classic){
+            if(classic||week2bag){
                 Until(()=>BagAvailable,2800,"bag placed on desk");
                 Go(At(schoolbag.Child("transform")));
                 void PressBag(string k)=>InspectRivalBag(k,[]);
@@ -309,6 +371,23 @@ sealed partial class Player
             Roundtrip();
         }
         EventClass();
+        bool specialLunch=week2bag&&!classic&&weekday is 3 or 4;
+        if(kind=="Lethal"&&(args.Contains("skip")||specialLunch)){
+            // Wednesday's event and Thursday's picnic replace Eat. The class portal resolves pending lunch.
+            if(specialLunch&&!args.Contains("skip")){
+                Until(()=>schoolClock.Num("HourTime")>=13.25f,2800,"scripted lunch");
+                EventRequire(Target().Current.Action==(weekday==3?"Patrol":"Picnic")&&Actor().Int("MealReaction")==0,
+                    "Wrong scripted lunch "+Status());
+            }else Tick();
+            var next=JsonSerializer.Deserialize<JsonElement>(ClassChoice("Attend"));
+            EventRequire(next.TryGetProperty("interrupted",out var interrupted)&&interrupted.GetBoolean()&&dayEnded&&
+                Actor().Int("DeathType")==7&&police.Int("Deaths")==1&&police.Int("Corpses")==1,
+                "Afternoon class lost the lunch incident");
+            ConcludeSchool();
+            EventRequire(I(Run("GameGlobals","get_RivalEliminationID",null))==12&&
+                I(Run("GameGlobals","get_SpecificEliminationID",null))==15,"Wrong lunch result after afternoon class");
+            return;
+        }
         if(tray||week4){
             if(week4)EventRequire(schoolbag.Int("NoBento")!=0,"Week-four rival should prepare her lunch");
             id=TestDroppedMeal(key,Tick,Go,week4,args.Contains("interrupt"));

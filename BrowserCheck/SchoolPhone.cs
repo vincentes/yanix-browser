@@ -13,6 +13,7 @@ sealed partial class Player
         if(favor.Child("BountyMenu").Int("active")!=0)return "Bounty";
         if(phone.Child("SchemesSubMenu").Int("active")!=0)return "SchemeCategories";
         if(phone.Child("SchemesMenu").Int("active")!=0)return "Schemes";
+        if(scene=="SchoolScene"&&serviceMessages.Child("gameObject").Int("active")!=0)return "TextMessage";
         if(phone.Child("DropsMenu").Int("active")!=0)return "Drops";
         foreach(var (key,tag) in new[]{
             ("SaveLoadMenu","SaveLoad"),("PhotoGallery","Gallery"),("PassTime","Time"),("Stats","Stats"),("TaskList","Tasks"),("Tutorials","Tutorials"),
@@ -29,6 +30,27 @@ sealed partial class Player
     }
     Slot directory=>items["StudentInfoMenuScript"];
     Slot profile=>items["StudentInfoScript"];
+
+    Slot serviceMessages=>phone.Child("ServiceMenu").Child("TextMessageManager");
+    static Slot SpawnServiceMessage(){
+        var go=new Slot{{"active",1}};
+        var tr=go.Child("transform");
+        tr["gameObject"]=go;
+        var script=go.Child("TextMessageScript");
+        script["transform"]=tr;
+        script["gameObject"]=go;
+        script.Child("Label");
+        go.Child("UISprite");
+        return go;
+    }
+    object? ServiceReply(){
+        if(serviceMessages.Read("NewMessage") is not Slot go)return null;
+        return new{
+            text=go.Child("TextMessageScript").Child("Label").Read("text"),
+            height=go.Child("UISprite").Int("height"),
+            at=Coords(go.Child("transform").Child("localPosition"))
+        };
+    }
 
     Slot SpawnStudentPortrait(){
         var go=new Slot();
@@ -90,6 +112,7 @@ sealed partial class Player
             "Favor" or "Bounty"=>favor,
             "SchemeCategories"=>schemeCategories,"Schemes"=>schemes,
             "Services"=>phone.Child("ServiceMenu"),"Drops"=>items["DropsScript"],
+            "TextMessage"=>serviceMessages,
             "Settings"=>settingsPanel,
             "Students"=>directory,"Student"=>profile,
             "Ideas"=>phone.Child("IdeasMenu"),
@@ -108,6 +131,7 @@ sealed partial class Player
                 "Tutorial"=>"TutorialWindowScript","Gallery"=>"PhotoGalleryScript","SaveLoad"=>"SaveLoadMenuScript",
                 "SchemeCategories"=>"SchemesSubMenuScript","Favor" or "Bounty"=>"FavorMenuScript",
                 "Students"=>"StudentInfoMenuScript","Student"=>"StudentInfoScript",
+                "TextMessage"=>"TextMessageManagerScript",
                 "Inventory"=>"InventoryMenuScript",_=>page+"Script"
             };
             bool selecting=page=="Schemes"&&input=="A";
@@ -153,6 +177,7 @@ sealed partial class Player
             if(page=="")PhoneFrame("Start");
         }else if(input=="Close"){
             if(page!=""){
+                if(page=="TextMessage")PhonePageFrame(page,"B");
                 Run("PauseScreenScript","DisableEverything",phone);
                 Run("PauseScreenScript","ExitPhone",phone);
                 phone["Sideways"]=0;
@@ -211,6 +236,7 @@ sealed partial class Player
         }
         key="";
         return JsonSerializer.Serialize(new{
+            message=page=="TextMessage"?ServiceReply():null,
             page,selected=phone.Int("Selected"),description=phone.Child("SelectionLabel").Read("text"),
             sideways=phone.Int("Sideways")!=0,skip=schoolClock.Int("TimeSkip")!=0,
             prompt=controls.ArrayOf("Label").OfType<Slot>().Select(l=>l.Read("text")),

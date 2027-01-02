@@ -8,6 +8,28 @@ sealed partial class Player
         var r=reporter.Script;
         var teacher=(Slot)manager.ArrayOf("Teachers")[r.Int("Class")]!;
         var listener=people[teacher.Int("StudentID")];
+        if(args.Contains("landline")){
+            // Reproduce the last native report frame. The guard trigger must
+            // affect only staff inside the phone's box, in both school eras.
+            var outside=order.First(p=>p.Script.Int("Teacher")!=0&&p.Id!=listener.Id);
+            PlaceWitness(reporter.Id,0,0,0);
+            PlaceWitness(listener.Id,1,6,0);
+            PlaceWitness(outside.Id,2.5f,3,0);
+            PlaceWitness(22,0,3,0);
+            r["Persona"]=17;r["Fleeing"]=1;r["ReportPhase"]=2;r["ReportTimer"]=5f;
+            r["CurrentDestination"]=r.Child("Pathfinding")["target"]=reporter.Transform;
+            manager["Reporter"]=r;
+            var previous=reacting;
+            try{
+                reacting=reporter;
+                FollowReactionRoute(reporter,.1f);
+            }finally{reacting=previous;}
+            EventRequire(police.Int("Called")==1&&r.Int("ReportPhase")==3,"Landline report did not finish");
+            EventRequire(teacher.Int("Guarding")==1&&teacher.Int("ReportPhase")==6&&teacher.Int("Routine")==0&&
+                teacher.Child("Pathfinding").Int("canMove")==0&&outside.Script.Int("Guarding")==0&&people[22].Script.Int("Guarding")==0,
+                "Landline guard trigger missed or exceeded its bounds");
+            return;
+        }
         PlaceWitness(22,0,.8f,MathF.PI);
         PlaceWitness(reporter.Id,0,-2.2f,0);
         PlaceWitness(listener.Id,-7,-4,0);

@@ -11,6 +11,55 @@ sealed partial class Player
     Prop? mealSupply,medicineDoor;
     string? mealMotion;
 
+    // GrowStationScript follows its own menu order. The same scene
+    // instances are saved by EndOfDayScript and restored by Start.
+    static readonly string[] GardenChoices=["Lethal","Emetic","Sedative","Headache"];
+    readonly Dictionary<int,Prop> mealStations=[];
+
+    void BindMealStations(){
+        mealStations.Clear();
+        foreach(var pair in data.GetProperty("locations").GetProperty("SchoolScene").EnumerateObject()){
+            var row=pair.Value;
+            if(row.GetProperty("type").GetString()!="GrowStationScript"||!row.GetProperty("active").GetBoolean())continue;
+            int id=int.Parse(pair.Name);
+            long tid=row.GetProperty("tid").GetInt64();
+            var s=Node(0,id);
+            var t=Node(0,tid);
+            s["transform"]=t;
+            t["position"]=Values(SoundVector(row.GetProperty("at")));
+            var prompt=PreparePrompt(s.Child("Prompt"));
+            prompt["enabled"]=1;prompt["Yandere"]=root;
+            Run("GrowStationScript","Start",s);
+            mealStations.Add(id,new(id,"GrowStationScript",row.GetProperty("name").GetString()!,tid,s));
+        }
+    }
+
+    void CollectMealStations(List<CampusAction> options){
+        foreach(var station in mealStations.Values){
+            var s=station.Script;
+            var at=At(s.Child("transform"));
+            float range=s.Child("Prompt").Num("MinimumDistance");
+            if(s.Int("Seeds")>0){
+                int days=4-s.Int("SeedProgress");
+                options.Add(new("MealHarvest",station.Key,0,at,days>0?"Check plant":"Harvest plant",range));
+            }else{
+                foreach(var kind in GardenChoices){
+                    if(inventory.Int(kind+"Seeds")==0)continue;
+                    options.Add(new("MealPlant"+kind,station.Key,0,at,"Plant "+kind.ToLowerInvariant()+" seeds",range));
+                }
+            }
+        }
+    }
+
+    bool UseMealStation(Prop station,CampusAction action){
+        var s=station.Script;
+        int before=s.Int("Seeds");
+        int button=before>0?0:Array.FindIndex(GardenChoices,k=>"MealPlant"+k==action.Key);
+        if(button<0)return false;
+        Press(s,station.Type,button);
+        return before>0||s.Int("Seeds")==button+1;
+    }
+
     void BindMedicineDoor(){
         medicineDoor=null;
         const int id=278970;
@@ -54,6 +103,7 @@ sealed partial class Player
         mealMotion=null;
         mealSupply=null;
         BindMedicineDoor();
+        BindMealStations();
         foreach(var pair in data.GetProperty("locations").GetProperty("SchoolScene").EnumerateObject()){
             var row=pair.Value;
             if(row.GetProperty("type").GetString()!="PoisonScript"||!row.GetProperty("active").GetBoolean())continue;
@@ -117,6 +167,7 @@ sealed partial class Player
 
     void CollectMealActions(List<CampusAction> options){
         if(mealMotion!=null||root.Int("CanMove")==0||root.Int("Attacking")!=0)return;
+        CollectMealStations(options);
         if(medicineDoor is { } cabinet){
             var s=cabinet.Script;
             var at=At(s.Child("transform"));
@@ -162,6 +213,7 @@ sealed partial class Player
         var old=(delta,fuel,inSchoolEvent,inHearing,checkingSight);
         try{
             delta=1f/30;fuel=1400000;inSchoolEvent=true;
+            if(mealStations.TryGetValue(action.Site,out var station))return UseMealStation(station,action);
             if(action.Key is "MealCabinet" or "MealLockpick"){
                 var door=medicineDoor!.Script;
                 var before=door.Int("Open");

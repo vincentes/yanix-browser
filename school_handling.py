@@ -157,8 +157,27 @@ def read(root, level, records, school, libraries, locations, script_for, schema_
         fixtures[tid] = dict(ids=parts(tid), at=coords.points[tid][:4])
     for tid in (108983, 192093, 192117, 176065, 163836, 173609, 156502,
                 107130, 124174, 107396, 165488, 125053, 133817, 136470,
-                191785, 191562, 126312, 183830):
+                191785, 191562, 126312, 183830, 134766, 140943, 165701):
         pivot(tid)
+    grid = school["grid"]
+    # The box has a second shape, sharing its original material and pose.
+    box = records["277079"]["fields"]
+    fixtures[134766]["alternate"] = 277079
+    grid["closedBox"] = dict(go=fixtures[134766]["ids"][0], id=277079, mesh=box["ClosedMesh"])
+
+    # The concert is a temporary 1989 setup. Its props follow independent
+    # switches even when one transform lives under the stage root.
+    stage = (116306, 208163, 196187, 157166, 131216)
+    for tid in (*stage, 191536):
+        pivot(tid)
+        if tid in stage:
+            fixtures[tid]["hidden"] = True
+            if tid != 131216:
+                grid["eraObjects"][fixtures[tid]["ids"][0]] = 2
+    children = {i for tid in stage[1:] for i in fixtures[tid]["ids"]}
+    fixtures[116306]["ids"] = [i for i in fixtures[116306]["ids"] if i not in children]
+    grid["stageObjects"] = sorted({i for tid in stage for i in fixtures[tid]["ids"]})
+    grid.setdefault("eventObjects", []).extend(grid["stageObjects"])
     interactions = {}
     for key, place in locations.items():
         if place["type"] not in ("PillowScript", "FreezerKillScript", "IronMaidenScript", "DisplayCaseScript", "CabinetDoorScript"):
@@ -184,7 +203,7 @@ def read(root, level, records, school, libraries, locations, script_for, schema_
         interactions[key] = entry
     school["grid"]["movingObjects"] = sorted({i for part in fixtures.values() for i in part["ids"]})
     # Moving a pickup across a streaming boundary must not remove its mesh.
-    # These nine pickups share one small cell, independent of the room tiles.
+    # These pickups share one small cell, independent of the room tiles.
     school["grid"]["portableObjects"] = sorted({i for place in locations.values()
         if place["type"] == "PickUpScript" and place["tid"] in fixtures
         for i in fixtures[place["tid"]]["ids"]})

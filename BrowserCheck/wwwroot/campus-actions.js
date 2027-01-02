@@ -24,11 +24,14 @@ export function selectCampusOptions(options,pos,look,clear){
     best=o
     score=value
   }
-  return {site:best?options.filter(o=>!portable.has(o.key)&&o.site===best.site&&o.target===best.target&&
-    o.at.every((v,i)=>Math.abs(best.at[i]-v)<.05)):[],hand}
+  const site=best?options.filter(o=>!portable.has(o.key)&&o.site===best.site&&o.target===best.target&&
+    Math.hypot(o.at[0]-pos.x,o.at[2]-pos.z)<=o.range&&o.at.every((v,i)=>Math.abs(best.at[i]-v)<.05)):[]
+  // Keep the box's contextual action on Confirm, with pickup alongside it.
+  if(site[0]?.key==='TakeDevice'&&site.some(o=>o.key==='CloseBox'||o.key==='InsertCutter'))site.push(site.shift())
+  return {site,hand}
 }
 
-export function campusActions({call,clear,invoke,refresh,updateProps,updateRobot,fallen,notify,chooseTarget}){
+export function campusActions({call,clear,invoke,refresh,updateProps,updateRobot,updateRoofShoes,fallen,notify,chooseTarget}){
   let options=[],until=0,revision=0,pose,anchor
   const known=new Set()
   function reset(bodies){
@@ -40,6 +43,7 @@ export function campusActions({call,clear,invoke,refresh,updateProps,updateRobot
     for(const body of bodies??[])known.add(body.id)
     updateProps({})
     updateRobot?.(null)
+    updateRoofShoes?.([])
   }
   function apply(frame){
     if(!frame)return
@@ -48,7 +52,8 @@ export function campusActions({call,clear,invoke,refresh,updateProps,updateRobot
       refresh()
       until=0
     }
-    if(frame.props)updateProps(frame.props,frame.devices,frame.carried)
+    if(frame.props)updateProps(frame.props,frame.devices,frame.carried,frame.boxClosed,frame.boxedTool)
+    if(frame.roofShoes)updateRoofShoes?.(frame.roofShoes)
     if('robot' in frame)updateRobot?.(frame.robot)
     for(const row of frame.fallen??[]){
       if(known.has(row.id))continue

@@ -64,6 +64,7 @@ sealed partial class Player
     bool CanOpenConversation(Resident p,bool club=false,bool enter=false){
         if(TalkHidden(p))return false;
         var actor=p.Script;
+        if(root.Read("PickUp") is Slot held&&held.Read("StuckBoxCutter")!=null&&actor.Int("CanGiveHelp")==0)return false;
         actor["CanTakeSnack"]=I(OfferingSnack);
         if(p.Destination is Slot target)actor["DistanceToDestination"]=Vector3.Distance(p.Position,At(target));
         if(club)actor["Warned"]=0;

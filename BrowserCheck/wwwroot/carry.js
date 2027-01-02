@@ -96,6 +96,16 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
     }
   }
   let ground=[],returning=[],cast
+  let attachedTool=0,boxPose
+  const toolOffset=new T.Matrix4().makeRotationX(Math.PI/2).setPosition(0,.24,0)
+  const boxTurn=new T.Euler(0,0,0,'YXZ')
+  function boxTool(id,frame){
+    const prior=attachedTool
+    attachedTool=id
+    boxPose=frame
+    if(!id&&!prior)return
+    for(const item of bag.props)if(item.id===id||item.id===prior)syncTool(item)
+  }
   function syncTool(item){
     const pose=settings.hands[Number(!!settings.props[item.id]?.left)]
     let hand=item.slot===bag.equipped&&item.slot>0?actor?.joint(pose.joint):null
@@ -106,7 +116,14 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
     }
     const model=models.get(item.id)
     model?.update(item,hand,pose,geometry?.())
-    if(stored?.has(item.id))storage.conceal(stored.get(item.id),model?.group)
+    if(model&&item.id===attachedTool&&boxPose){
+      const [x,y,z,yaw,visible,pitch,roll]=boxPose
+      const {group}=model
+      if(group.parent!==terrain)terrain.add(group)
+      group.visible=!!visible
+      group.matrix.makeRotationFromEuler(boxTurn.set(pitch,yaw,roll)).setPosition(x,y,z).multiply(toolOffset)
+      group.matrixWorldNeedsUpdate=true
+    }else if(stored?.has(item.id))storage.conceal(stored.get(item.id),model?.group)
   }
   function occupants(){
     ground=bag.props.filter(q=>q.ground)
@@ -430,7 +447,7 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
         else change('Menu',number)
       }
     },
-    tick,tickMenu,weightEvent,weightDrop:frame=>weight?.flight(frame),get wheelOpen(){return !!(panels&1)},get working(){return !!work||bag.degloving||bag.weight.lifting},get boxed(){return !!box},
+    tick,tickMenu,boxTool,weightEvent,weightDrop:frame=>weight?.flight(frame),get wheelOpen(){return !!(panels&1)},get working(){return !!work||bag.degloving||bag.weight.lifting},get boxed(){return !!box},
     get weapon(){return inHand()?.group},
     animateTool(tool,complete){inHand()?.animate(tool,complete)},
     get snack(){return bag.snack},get equipped(){return bag.equipped},get name(){return bag.slots[bag.equipped]},

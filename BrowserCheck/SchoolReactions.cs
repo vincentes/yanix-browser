@@ -377,6 +377,19 @@ sealed partial class Player
                 transform["rotation"]=Rotation(0);
                 return game;
             }
+            case "Object.Instantiate" when reacting is { } caller&&a is Slot guard&&guard==caller.Script.Read("EnterGuardStateCollider")&&b is Slot anchor:{
+                // The landline report creates a one-frame, world-aligned
+                // box, size (3,2,7) and center (0,1,3.5) from the caller.
+                var trigger=new Slot();
+                var at=Pos(anchor);
+                foreach(var teacher in order){
+                    if(teacher.Finished||teacher.Script.Int("Teacher")==0||!AvailableContact(teacher))continue;
+                    var d=teacher.Position-at;
+                    if(MathF.Abs(d.X)<=1.5f&&MathF.Abs(d.Y)<2&&d.Z is >=0 and <=7)
+                        Run("EnterGuardStateColliderScript","OnTriggerEnter",trigger,DeviceCollider(teacher));
+                }
+                return trigger;
+            }
             case "Object.Instantiate" when reacting is { } origin&&a==origin.Script.Read("AlarmDisc"):{
                 var game=new Slot{{"active",1}};
                 game["gameObject"]=game;

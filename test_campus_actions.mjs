@@ -5,6 +5,7 @@ import {collisionBoxes} from './BrowserCheck/wwwroot/collision.js'
 import {schoolInput} from './BrowserCheck/wwwroot/school-input.js'
 import {samePrompt,requiresHold} from './BrowserCheck/wwwroot/touch-actions.js'
 import {homeChoiceActions} from './BrowserCheck/wwwroot/touch-menus.js'
+import {studentMotion} from './BrowserCheck/wwwroot/crowd.js'
 import {Group} from './BrowserCheck/wwwroot/vendor/three.module.min.js'
 
 const player={x:0,y:0,z:0}
@@ -21,6 +22,13 @@ assert.deepEqual(selectCampusOptions(list,player,0,free),{site:[open,unlock],han
 assert.deepEqual(selectCampusOptions(list,player,Math.PI,free).site,[behind])
 assert.deepEqual(selectCampusOptions(list,player,0,o=>o.site!==12).site,[behind])
 assert.deepEqual(selectCampusOptions(list,player,0,()=>false).site,[])
+
+const takeBox=option('TakeDevice',20,[0,0,.9])
+for(const key of ['CloseBox','InsertCutter']){
+  const context={...option(key,20,[0,0,.9]),range:1.25}
+  assert.deepEqual(selectCampusOptions([takeBox,context],player,0,free).site,[context,takeBox])
+  assert.deepEqual(selectCampusOptions([takeBox,context],{x:0,y:0,z:-.5},0,free).site,[takeBox])
+}
 
 let robot
 let available=[unlock,open,charge,drop],issued=[],transition=0,refreshes=0,style=[],fallen=[]
@@ -120,4 +128,46 @@ assert(!model.visible)
 assert.equal(boxes[0].x,2)
 assert(!boxes[0].disabled)
 props.dispose()
-console.log('Campus actions, touch choices, moving props and colliders passed')
+
+// A scene reset restores the normal stage and unseals the portable prop.
+// Test both attachment orders, including a closed mesh streamed in late.
+const stage=collisionBoxes([['speaker',box,false,0,31]])
+let attached
+const concert=campusProps({27:{ids:[31],hidden:true,at:[2,1,0,0]},134766:{ids:[32],alternate:33,at:[0,0,0,0]}},
+  {boxTool(...args){attached=args}})
+concert.bind(joints,stage,root)
+const speaker=new Group(),openBox=new Group(),closedBox=new Group()
+joints.get(31).attach(speaker)
+joints.get(32).attach(openBox)
+assert(!speaker.visible&&stage[0].disabled&&openBox.visible)
+const boxAt=[1,2,3,0,1,0,0]
+concert.apply({27:[2,1,0,0,1,0,0],134766:boxAt},[],134766,true,45)
+joints.get(33).attach(closedBox)
+assert(speaker.visible&&!stage[0].disabled&&!openBox.visible&&closedBox.visible)
+assert.deepEqual(closedBox.matrix.elements.slice(12,15),[1,2,3])
+assert.deepEqual(attached,[45,boxAt])
+concert.apply({})
+assert(!speaker.visible&&stage[0].disabled&&openBox.visible&&!closedBox.visible)
+assert.deepEqual(attached,[0,undefined])
+concert.dispose()
+// A performer keeps the ordinary standing pose while a named routine
+// supplies the motion. Remove attachments as soon as the routine is over.
+const band=[
+  ['f02_vocalSingA_00',[]],['f02_guitarPlayA_00',['Instruments2']],
+  ['f02_guitarPlayB_00',['Instruments3']],['f02_drumsPlay_00',['Drumsticks0','Drumsticks1']],
+  ['f02_keysPlay_00',[]]
+]
+for(const [clip,props] of band){
+  let current,items=[]
+  const p={info:{id:52},proto:{names:{idle:'idle'},clips:{[clip]:true}},
+    rig:{seek(name){current=name},play(name){current=name},setProps(parts){items=parts.map(part=>part.key)}},
+    staging:{clip,time:.75,routine:true}}
+  studentMotion(p,4,'idle')
+  assert.equal(current,clip)
+  assert.deepEqual(items,props)
+  p.staging=undefined
+  studentMotion(p,4,'idle')
+  assert.equal(current,'idle')
+  assert.deepEqual(items,[])
+}
+console.log('Campus actions, touch choices, stage motion, moving props and colliders passed')

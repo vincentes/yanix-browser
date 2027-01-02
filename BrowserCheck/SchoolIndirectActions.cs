@@ -75,6 +75,131 @@ sealed partial class Player
         ContactBlock("WeaponScript","Start",w,0x0234,0x026b);
     }
 
+    const int CarryBox=277078;
+    const string BoxScript="CarryableCardboardBoxScript";
+    Slot? FrameBox=>devicePickups.TryGetValue(CarryBox,out var part)?part.Script.Read(BoxScript) as Slot:null;
+
+    bool BoxClosed=>FrameBox?.Int("Closed")==1;
+    int BoxedTool=>FrameBox?.Read("MyCutter") is Slot tool&&Equals(tool.Read("AssignmentOwner"),0)
+        ?props.Values.FirstOrDefault(p=>p.Script==tool)?.Key??0:0;
+    void BoxOwner(Slot tool,int? owner){
+        if(Equals(tool.Read("AssignmentOwner"),owner))return;
+        tool["AssignmentOwner"]=owner;
+        campusRevision++;
+        changedProp=true;
+    }
+
+    void BindBox(Slot pickup){
+        pickup["enabled"]=0;
+        var box=Node(0,277079);
+        if(box.Read("PickUp")!=pickup)return;
+        var go=pickup.Child("gameObject");
+        box["Prompt"]=pickup.Child("Prompt");
+        box["gameObject"]=go;
+        box["transform"]=pickup.Child("transform");
+        box["enabled"]=I(inventory.Int("MaskingTape")!=0);
+        box["Collider"]=pickup.Child("MyCollider");
+        box.Child("Prompt")["enabled"]=box.Int("enabled");
+        go[BoxScript]=pickup[BoxScript]=box;
+    }
+    void BoxActions(List<CampusAction> options){
+        if(FrameBox is not {} box||box.Int("enabled")==0||HeldStudent!=null||root.Int("Attacking")!=0)return;
+        var pickup=box.Child("PickUp");
+        var held=root.Read("PickUp");
+        var at=At(pickup.Child("transform"));
+        if(held==pickup){
+            if(pickup.Read("StuckBoxCutter")==null)return;
+            foreach(var p in order){
+                if(p.Id is <=1 or >=90||p.Script.Int("IndirectMotion")!=0||TalkHidden(p)||HearingBusy(p)||ReactionBusy(p))continue;
+                options.Add(new("AskBoxHelp",CarryBox,p.Id,p.Position,"Ask for help",Hold:0));
+            }
+        }else if(held==null&&box.Child("Prompt").Int("enabled")!=0){
+            if(box.Int("Closed")==0)options.Add(new("CloseBox",CarryBox,0,at,"Close box",1.25f));
+            else if(box.Read("MyCutter")==null&&Equipped is Slot tool&&tool.Int("WeaponID")==5&&tool.Child("Blood").Int("enabled")==0)
+                options.Add(new("InsertCutter",CarryBox,0,at,"Insert box cutter",1.25f));
+        }
+    }
+    bool UseBox(CampusAction action){
+        if(FrameBox is not {} box)return false;
+        List<CampusAction> options=[];
+        BoxActions(options);
+        if(!options.Contains(action))return false;
+        if(action.Key=="AskBoxHelp"){
+            var actor=people[action.Target].Script;
+            actor["CanGiveHelp"]=1;
+            try{
+                if(!CanOpenConversation(people[action.Target],enter:true))return false;
+            }finally{actor["CanGiveHelp"]=0;}
+            if(root.Int("Interaction")!=DialogueConstant("YandereInteractionType","AskingForHelp")){
+                if(root.Read("TargetStudent")==actor)FinishBoxReply(actor);
+                return false;
+            }
+            root.Child("ShoulderCamera")["Repositioning"]=1;
+            root["BoxHelper"]=actor;
+            actor["IndirectMotion"]=4;
+            var anim=actor.Child("CharacterAnimation");
+            var clip=(string)actor["PullBoxCutterAnim"]!;
+            anim.Child(clip)["length"]=3f;
+            anim.Child(clip)["time"]=0f;
+            SetCampusPose("f02_idleShort_00",0);
+            return true;
+        }
+        Press(box,BoxScript,0);
+        ((Slot)box.Child("Prompt").ArrayOf("Circle")[0]!)["fillAmount"]=1f;
+        if(action.Key=="CloseBox"){
+            PlaceDevice(devicePickups[CarryBox]);
+            return BoxClosed;
+        }
+        if(box.Read("MyCutter") is not Slot inserted)return false;
+        BoxOwner(inserted,0);
+        return inserted.Int("InBox")!=0;
+    }
+
+    void FinishBoxReply(Slot actor){
+        if(root.Read("TargetStudent")==actor)Run("DialogueWheelScript","End",wheel);
+        actor["IndirectMotion"]=0;actor["CanGiveHelp"]=0;
+        root["BoxHelper"]=null;
+        root["Interaction"]=0;
+        CloseConversation(actor);
+        root["CanMove"]=1;
+        root.Child("ShoulderCamera")["Repositioning"]=0;
+        changedProp=true;
+    }
+
+    void StepBox(float dt){
+        if(FrameBox is not {} box||box.Read("MyCutter") is not Slot tool)return;
+        if(root.Read("BoxHelper") is Slot actor&&people.TryGetValue(actor.Int("StudentID"),out var p)){
+            var anim=actor.Child("CharacterAnimation");
+            StepClip(anim,dt);
+            if(root.Int("Interaction")!=0){
+                playerSpeaking=true;
+                try{Run("YandereScript","UpdateTalking",root);}
+                finally{playerSpeaking=false;}
+            }
+            if(actor.Int("Interaction")!=0)Run("TalkingScript","Update",actor.Child("Talk"));
+            if(root.Read("TargetStudent")==actor){
+                var t=actor.Child("transform");
+                p.Position=At(t);p.Yaw=Angle(t);p.Pose=20;
+                SetCampusPose("f02_idleShort_00",5f-root.Num("TalkTimer"));
+            }else FinishBoxReply(actor);
+        }
+        // The stock dialogue owns the transfer times. The floor-item UI
+        // reserves owner 0 for a boxed item, the actor ID for a hand-held
+        // item, and null for an item available to the normal pickup prompt.
+        var tr=tool.Child("transform");
+        var parent=tr.Read("parent");
+        if(root.Read("BoxHelper") is Slot helper&&parent==helper.Read("RightHand")){
+            BoxOwner(tool,helper.Int("StudentID"));
+        }else if(parent==box.Read("transform")){
+            var carried=root.Read("PickUp")==box.Read("PickUp");
+            BoxOwner(tool,carried||tool.Int("InBox")!=0?0:null);
+            tr["position"]=Values(At(box.Child("transform"))+Vector3.UnitY*tr.Child("localPosition").Num("y"));
+        }else{
+            Run(BoxScript,"Update",box);
+            BoxOwner(tool,null);
+        }
+    }
+
     bool CanStore(Slot rag){
         if(tranqCase==null||tranqCase.Int("enabled")==0||tranqCase.Int("Occupied")!=0||tranqCase.Int("Animate")!=0||
             root.Int("Dragging")==0||rag.Int("Tranquil")==0||rag.Int("Dragged")==0||rag.Int("Dumped")!=0)return false;
@@ -89,6 +214,7 @@ sealed partial class Player
 
     void CollectIndirectActions(List<CampusAction> options){
         if(root.Int("CanMove")==0||root.Int("Chased")!=0||root.Int("Chasers")!=0||phone.Int("Show")!=0)return;
+        BoxActions(options);
         if(RobotReady)options.Add(new("AssignRobot",RobotSite,0,schoolRobot!.Position,"Program robot"));
         if(HeldStudent is {} rag&&CanStore(rag))
             options.Add(new("StoreCaptive",276584,rag.Int("StudentID"),At(tranqCase!.Child("transform")),"Place in case",1f));
@@ -97,6 +223,7 @@ sealed partial class Player
     }
 
     bool UseIndirectAction(CampusAction action){
+        if(action.Site==CarryBox)return UseBox(action);
         if(action.Key=="AssignRobot")return UseRobot();
         if(action.Key=="StoreCaptive"&&HeldStudent is {} rag&&rag.Int("StudentID")==action.Target&&CanStore(rag)){
             PrepareCaseRagdoll(rag);
@@ -208,6 +335,7 @@ sealed partial class Player
     }
 
     void StepIndirectActions(float dt){
+        StepBox(dt);
         if(root.Int("TranquilHiding")!=0)StepCasePlacement(dt);
         if(assignedStudents.Count==0&&schoolRobot==null)return;
         var previous=inSchoolEvent;
@@ -223,6 +351,21 @@ sealed partial class Player
     }
     string? SaveIndirectActions()=>root.Int("TranquilHiding")!=0?CaseMotion:null;
     void RestoreIndirectActions(string? saved){
+        // Earlier saves only bound the masking tape's stub prompt.
+        if(FrameBox is Slot oldBox&&oldBox.Read("Prompt")!=oldBox.Child("PickUp").Read("Prompt")){
+            var part=devicePickups[CarryBox];
+            var pickup=part.Script;
+            var prompt=PreparePrompt(pickup.Child("Prompt"));
+            var t=Node(0,part.Tid);
+            prompt["Yandere"]=root;
+            BindCleanupPickup(pickup,pickup.Child("m_GameObject"),t,prompt,Angle(t),part.Name);
+            BindBox(pickup);
+        }
+        if(root.Read("BoxHelper")!=null){
+            root["CanMove"]=0;
+            root.Child("ShoulderCamera")["Repositioning"]=1;
+            SetCampusPose("f02_idleShort_00",5f-root.Num("TalkTimer"));
+        }
         PrepareRobot(true);
         assignedStudents.Clear();
         foreach(var p in order)if(p.Script.Int("IndirectMotion")==1)assignedStudents.Add(p);

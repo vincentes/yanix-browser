@@ -562,7 +562,10 @@ class World:
         classic=getattr(grid,"classic",None)
         sale=getattr(grid,"sale",None)
         modern=(grid,) if sale is None else (grid,sale)
+        # Concert scenery has runtime collision only during its performance.
+        stage_objects=set(grid.settings.get("stageObjects",())) if grid else set()
         def grids(key):
+            if key in stage_objects:return ()
             if classic is None:return (grid,)
             era=self.variants.get(key)
             # The optional detector posts are outside the student navigation

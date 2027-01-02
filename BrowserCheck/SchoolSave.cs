@@ -4,7 +4,7 @@ using System.Numerics;
 
 sealed partial class Player
 {
-    const int SchoolBindings=7;
+    const int SchoolBindings=8;
     Slot fileMenu=>phone.Child("SaveLoadMenu");
     string fileAction="";
     int SchoolProfile=>preferences.Int("Profile");
@@ -125,6 +125,10 @@ sealed partial class Player
                     or "DelinquentVoicesScript" or "ConvoManagerScript" or "MaskScript"
                     or "CardboardBoxScript" or "OsanaPoolEventScript")optional.Add(node);
             }
+        }
+        if(bindingVersion<8){
+            foreach(var (name,node) in items)
+                if(name is "CarryableCardboardBoxScript")optional.Add(node);
         }
         if(bindingVersion<7){
             foreach(var (name,node) in items)

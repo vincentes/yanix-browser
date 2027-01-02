@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js'
 import {particleSystems} from './arcade-particles.js'
 import {makeRig} from './actors.js'
 import {release} from './packet.js'
+import {model} from './school-props.js'
 import {schoolPools} from './school-pools.js'
 import {effect} from './sound.js'
 
@@ -17,6 +18,26 @@ export function schoolActions(source,{actor,crowd,bag,call,level,canvas,signal,n
   const particles=particleSystems({root,source,data})
   const durations=Object.fromEntries(Object.entries(data.poses[0].clips).map(([name,clip])=>[name,clip[0]]))
   actor.extend(source,data.poses[0])
+  const pairs=new Map()
+  function roofShoes(rows){
+    if(!data.roofShoes)return
+    for(const pair of pairs.values())pair.visible=false
+    for(const row of rows){
+      let pair=pairs.get(row.id)
+      if(!pair){
+        pair=new T.Group()
+        for(const part of data.roofShoes)model(source,pair,part)
+        root.add(pair)
+        pairs.set(row.id,pair)
+      }
+      pair.visible=true
+      pair.position.fromArray(row.position)
+      pair.rotation.y=row.yaw
+      for(const [i,part] of data.roofShoes.entries()){
+        if(part.note)pair.children[i].visible=row.note
+      }
+    }
+  }
   let unit,restTime=0
   function robot(state,pos,dt){
     const model=data.robot
@@ -143,5 +164,5 @@ export function schoolActions(source,{actor,crowd,bag,call,level,canvas,signal,n
       Object.assign(person,{x,y,z,angle:yaw,finished:true,fallen:true})
     }
   }
-  return {laugh,encounter,restore,robot,pools:schoolPools(source,root,signal,call)}
+  return {laugh,encounter,restore,robot,roofShoes,pools:schoolPools(source,root,signal,call)}
 }

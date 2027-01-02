@@ -26,6 +26,8 @@ sealed partial class Player
     }
 
     public void TestContextActions(string[] args){
+        if(args.Contains("gate")){TestGateActions(args);return;}
+        if(args.Contains("idol")){TestIdolActions(args);return;}
         bool classic=manager.Int("Eighties")!=0,observe=args.Contains("observe");
         bool retro=args.Contains("retro"),wait=args.Contains("wait")||retro;
         string mode=args.Skip(1).FirstOrDefault(s=>s is not ("--classic" or "save" or "observe" or "wait" or "retro"))??"all";
@@ -133,7 +135,7 @@ sealed partial class Player
             TickLockerFinder(.1f);
             EventRequire(selectedLocker.Read("Student")==people[id].Script,"Wrong locker");
             Go(At(selectedLocker.Child("transform"))-Vector3.UnitY);
-            if(id==manager.Int("RivalID")){
+            if(id==manager.Int("RivalID")&&mode!="roofnote"){
                 if(classic)police.Child("EndOfDay")["LearnedAboutPhotographer"]=1;
                 else {
                     var info=police.Child("EndOfDay").ArrayOf("LearnedRival1Info");
@@ -164,11 +166,20 @@ sealed partial class Player
             checkedCases++;
             Console.WriteLine("Passed "+name);
         }
+        if(mode=="roofnote")Case("roofnote",()=>{
+            PrepareRoofMeeting(classic);
+            EventRequire(Find("RoofNote")==null,"Early note prompt");
+            Letter(11,9);
+            PressHere("RoofPush");Incident(11,6);
+            TestRoofNote(args);
+        });
         Case("roof",()=>{
             Start(21);Letter(21,9);
             EventRequire(Find("FountainDrown")==null&&Find("FanCover")==null,"Wrong rooftop options");
             PressHere("RoofPush");Incident(21,6);
             EventRequire(police.Int("SuicideID")==21,"No roof report");
+            if(lesson.Int("LanguageGrade")+lesson.Int("LanguageBonus")==0)
+                EventRequire(RoofShoePairs.Single().Int("id")==21&&Find("RoofNote")==null,"Missing shoes or unearned note");
         });
         Case("clean",()=>{
             Start();

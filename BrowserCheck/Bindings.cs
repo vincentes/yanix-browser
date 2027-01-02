@@ -34,6 +34,7 @@ sealed partial class Player
         object? source0=a;string? firstText=null;
         string First()=>firstText??=source0?.ToString()??"";
         if(call.Audio)HearController(name,self,a,b,c);
+        if(id=="StudentManagerScript.AttendClass"&&scene=="SchoolScene"&&nav!=null)AttendClassFromGate();
         if(script=="YandereScript"&&(reacting!=null||id=="StudentScript.CanSeeObject")){
             var observed=ReactionBinding(id,obj,self,a,b);
             if(!ReferenceEquals(observed,unbound))return observed;
@@ -132,6 +133,7 @@ sealed partial class Player
                 return ReadSchoolImages(pins,"PhotoGalleryScript","GetPhotos");
             case "Input.GetMouseButton" when adjustingBoard:return 0;
             case "Input.get_mousePosition" when script=="HomeClockScript":return Vec(0,0,0);
+            case "Object.Instantiate" when script=="YandereScript"&&a==serviceMessages.Read("Message"):return SpawnServiceMessage();
             case "Object.Instantiate" when (script=="YandereScript"||script=="HomeClockScript")&&a==directory.Read("StudentPortrait"):return SpawnStudentPortrait();
             case "MonoBehaviour.StartCoroutine" when (script=="YandereScript"||script=="HomeClockScript") && a is Slot enumerator && enumerator.Read("<>4__this")==directory:
                 return ReadSchoolImages(enumerator,"StudentInfoMenuScript","UpdatePortraits");
@@ -268,6 +270,8 @@ sealed partial class Player
                 Headmaster["sparks"]=Headmaster.Int("sparks")+1;
                 return new Slot();
             case "Object.Instantiate" when script=="OsanaJokeScript":return new Slot();
+            case "Object.Instantiate" when contextAction=="RoofPush"&&a is Slot shoes&&shoes==root.Read("ShoePair")&&b is Slot shoeAt:
+                return SpawnRoofShoes(shoes,shoeAt);
             case "Object.Instantiate" when script=="YandereScript"&&a is Slot pair&&pair.Int("NewStudentShoes")!=0:return SpawnShoePair();
             case "Object.Instantiate" when script=="YandereScript"&&sportEffect!=null&&a==sportEffect:
                 return SpawnDisplay((Slot)a!,b as Slot,c as Slot);
@@ -759,6 +763,7 @@ sealed partial class Player
                 foreach(var channel in new[]{"r","g","b","a"})color[channel]=startColor.Num(channel)*(1-mix)+endColor.Num(channel)*mix;
                 return color;
             case "Color.get_white": return new Slot { { "r", 1f }, { "g", 1f }, { "b", 1f }, { "a", 1f } };
+            case "Color.get_grey":case "Color.get_gray":return new Slot{{"r",.5f},{"g",.5f},{"b",.5f},{"a",1f}};
             case "Color.get_red":return new Slot{{"r",1f},{"a",1f}};
             case "Color.get_green":return new Slot{{"g",1f},{"a",1f}};
             case "Color.get_blue":return new Slot{{"b",1f},{"a",1f}};

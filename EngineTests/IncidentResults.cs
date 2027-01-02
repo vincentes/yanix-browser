@@ -14,13 +14,13 @@ sealed partial class Player
             return;
         }
         int student=method switch{
-            "fan" or "pool"=>11,"lethal" or "pillow" or "drown"=>challenge?(classic?67:6):11,
-            "rival"=>12,"chair"=>15,"shelf"=>classic?13:4,"rope"=>29,"roof" or "shock"=>21,
+            "fan" or "pool" or "roofnote"=>11,"lethal" or "pillow" or "drown"=>challenge?(classic?67:6):11,
+            "rival"=>12,"gate"=>7,"idol"=>16,"chair"=>15,"shelf"=>classic?13:4,"rope"=>29,"roof" or "shock"=>21,
             "door"=>46,"cooler" or "water"=>24,"battery" or "spill"=>25,"exhibit" or "freezer"=>21,_=>23
         };
         int death=method switch{
-            "fan"=>8,"rope" or "shelf" or "air" or "weight" or "exhibit"=>10,"roof"=>6,
-            "power" or "battery" or "water" or "spill" or "loose" or "shock"=>5,"door" or "cooler"=>1,
+            "fan"=>8,"gate" or "rope" or "shelf" or "air" or "weight" or "exhibit"=>10,"roof" or "roofnote"=>6,
+            "idol" or "power" or "battery" or "water" or "spill" or "loose" or "shock"=>5,"door" or "cooler"=>1,
             "rival"=>classic?1:11,"pillow"=>13,"lethal"=>7,"freezer"=>12,_=>3
         };
         if(challenge){
@@ -47,6 +47,7 @@ sealed partial class Player
             EventRequire(mission.Int("Phase")==2&&mission.Child("ExitPortal").Int("active")==0,"Mission not armed");
         }
         switch(method){
+            case "roofnote":TestContextActions(["contextactions","roofnote","observe",..args.Skip(2)]);break;
             case "pillow":case "drown":case "lethal":
                 TestMealActions(challenge?["mealactions",method,"tray"]:["mealactions",method]);break;
             case "power":case "battery":case "door":case "cooler":case "water":case "spill":case "loose":case "shock":case "rival":
@@ -106,10 +107,10 @@ sealed partial class Player
             for(int i=0;i<260&&root.Int("Laughing")!=0;i++)LaughStep(root.Num("sanity")<54&&i%2==0,.05f);
         }
         int specific=!rival?0:method switch{
-            "fan"=>10,"pool"=>16,"drown" or "chair"=>7,"pillow"=>22,"lethal"=>15,
-            "rival"=>classic?5:20,"shelf"=>6,_=>throw new InvalidOperationException(method)
+            "roofnote"=>17,"fan"=>10,"pool"=>16,"drown" or "chair"=>7,"pillow"=>22,"lethal"=>15,
+            "rival"=>classic?5:20,"idol"=>8,"shelf"=>6,_=>throw new InvalidOperationException(method)
         };
-        int resultID=!rival?0:dispose?11:method=="drown"?1:12;
+        int resultID=!rival?0:dispose?11:method=="roofnote"&&!args.Contains("skip")?10:method is "drown" or "roofnote"?1:12;
         int day=I(Run("DateGlobals","get_Weekday",null));
         if(!dayEnded&&schoolClock.Num("HourTime")<15.5f)WaitForCampusTime(16,0,allowDayEnd:true);
         var next=ConcludeSchool();
@@ -132,6 +133,7 @@ sealed partial class Player
         Clock(6);PrepareRoutes(data.GetProperty("scan").GetBytesFromBase64());
         EventRequire(!people.ContainsKey(student)&&manager.Int("RivalEliminated")==I(rival)&&
             police.Int("Deaths")==0&&police.Int("Corpses")==0&&fallenStudents.Count==0,"Stale next-day state");
+        if(method=="roofnote")EventRequire(!RoofShoePairs.Any()&&police.Int("SuicideNote")==0,"Stale next-day rooftop state");
         Console.WriteLine($"Calendar verified {method} student={student} result={resultID}/{specific} cleared={dispose}");
     }
 

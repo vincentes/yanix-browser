@@ -33,16 +33,22 @@ def method_cases(classic, packets=()):
         "homeroutes natural", "homeroutes hardware", "homeroutes day",
         "mealactions save eyes", "mealactions save eyes pillow caught",
         "mealactions save eyes headache cabinet", "mealactions headache cabinet",
-        "mealactions save tray interrupt",
+        "mealactions save tray interrupt", "mealactions lethal skip", "contextactions roofnote save observe",
+        "incidentresults roofnote save", "incidentresults roofnote skip save", "incidentresults roofnote dispose save",
         "pool 4", "disposal", "cleanup", "bodies trail save", "bodies key save",
     ]
     cases += ["indirectactions " + mode for mode in (
         "fragile", "natural", "robot", "ruined", "reputation", "casehome",
-        "other", "counter", "assign",
+        "other", "counter", "assign", "frame", "declined", "service", "befriend", "betray",
     )]
     cases += ["mealactions save eyes " + mode for mode in (
         "lethal", "sedative", "drown", "headache", "tray", "tray lethal", "pillow",
     )]
+    cases += ["mealactions garden serve save " + station + kind
+              for station in ("", "lab ") for kind in ("", "headache", "lethal", "sedative")]
+    cases += ["mealactions garden serve save eyes " + mode for mode in ("drown", "pillow", "lab headache cabinet")]
+    cases += ["witnesses report landline", "witnesses report landline save",
+              "contextactions gate save", "contextactions gate class", "contextactions gate staff save"]
     cases += ["bodies save " + mode for mode in (
         "burn", "garden", "sewer", "acid", "kiln", "wood", "locker", "freezer",
         "chest", "coffin", "roof",
@@ -56,9 +62,20 @@ def method_cases(classic, packets=()):
     if classic:
         cases += ["mealactions save phone", "mealactions save week4",
                   "mealactions save week5 pillow", "incidentresults chair save",
-                  "incidentresults chair dispose save"]
+                  "incidentresults chair dispose save", "incidentresults idol save", "incidentresults idol dispose save"]
+        cases += ["indirectactions reputation week8", "indirectactions ruined week8"]
+        cases += ["classicmeet " + week + " 5" for week in ("4", "6", "7", "9")]
+        cases += ["contextactions idol " + mode for mode in (
+            "absent", "early", "watched", "save", "wait", "late", "friday retro save", "armed wait", "armed retro",
+        )]
     else:
-        cases += ["pool 4 solo weight resume", "pool 4 solo weight chase",
+        for day in ("monday", "tuesday", "wednesday", "thursday", "friday"):
+            cases += ["deviceactions rival " + day, "mealactions lethal week2bag " + day + " save"]
+        cases += ["contextactions gate " + mode for mode in (
+            "wait save", "retro save", "miss save", "miss wait", "pass", "pass retro", "wednesday save",
+        )]
+        cases += ["incidentresults gate save", "incidentresults gate save dispose"]
+        cases += ["contextactions idol", "pool 4 solo weight resume", "pool 4 solo weight chase",
                   "pool 4 alarm", "pool 4 fast", "pool 4 later", "pool 2",
                   "weaponmethods order mixed save", "mealactions save phone"]
         cases += ["mealactions save phone " + mode for mode in ("lethal", "headache", "sedative")]

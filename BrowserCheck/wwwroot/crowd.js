@@ -16,9 +16,14 @@ import {poolTrip} from './school-pool.js'
 import {paperModels} from './school-notes.js'
 import {deskWriting} from './school-desk.js'
 
+const concertProps={
+  f02_guitarPlayA_00:[{key:'Instruments2',spine:true,offset:[.275,-.16,.095],angles:[-22.5,30,60]}],
+  f02_guitarPlayB_00:[{key:'Instruments3',spine:true,offset:[.275,-.16,.095],angles:[-22.5,30,60]}],
+  f02_drumsPlay_00:[{key:'Drumsticks0'},{key:'Drumsticks1'}]
+}
 const motions=['stretch_00','stretch_01','stretch_02','poolDive_00','poolSwim_00','poolExit_00','Water']
 function staged(p,pose){
-  return (pose===20||p.staging?.sleuth&&(pose===1||pose===2)||(p.staging?.group||p.staging?.desk)&&(pose===1||pose===4))&&p.staging?.clip&&p.proto.clips[p.staging.clip]
+  return (pose===20||p.staging?.sleuth&&(pose===1||pose===2)||(p.staging?.group||p.staging?.desk||p.staging?.routine)&&(pose===1||pose===4))&&p.staging?.clip&&p.proto.clips[p.staging.clip]
 }
 
 export function studentMotion(p,pose,role,clock){
@@ -30,8 +35,12 @@ export function studentMotion(p,pose,role,clock){
   }
   const watering=p.info.water&&p.info.id>=72&&p.info.id<=75&&(pose===11||role==='Club')
   const handset=p.response?.phone??p.staging?.phone
+  const music=!p.response&&staged(p,pose)&&concertProps[p.staging.clip]
   if(p.episode)carryRivalProps(p)
-  else if(p.staging?.erasers){
+  else if(music){
+    if(p.holding!==p.staging.clip)rig.setProps(music)
+    p.holding=p.staging.clip
+  }else if(p.staging?.erasers){
     if(p.holding!=='Erasers')rig.setProps([{key:'Eraser'},{key:'Scrubber'}])
     p.holding='Erasers'
   }else if(p.staging?.writing){

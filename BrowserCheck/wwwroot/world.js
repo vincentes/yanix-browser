@@ -537,6 +537,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     chooseTarget:()=>pauseSchool(),
     updateProps:fixtures?.apply,
     updateRobot:state=>{robotState=state},
+    updateRoofShoes:rows=>actions?.roofShoes(rows),
     fallen(row){
       const person=crowd?.people.find(p=>p.info.id===row.id)
       if(person&&!person.fallen)actions?.restore([row])

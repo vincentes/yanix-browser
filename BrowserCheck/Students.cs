@@ -122,6 +122,13 @@ sealed partial class Player
         m["WeekLimit"]=m.Int("Eighties")!=0?10:3;
         m["RivalID"]=m.Int("Week")+10;
         m["MissionMode"]=Run("MissionModeGlobals","get_MissionMode",null);
+        // StudentManager.Start restores the weekly result and the clues
+        // used by the locker picker before the new day's routines start.
+        m["InitialSabotageProgress"]=m["SabotageProgress"]=Run("DatingGlobals","get_RivalSabotaged",null);
+        m["EmbarassingSecret"]=Run("SchemeGlobals","get_EmbarassingSecret",null);
+        endOfDay["LearnedAboutPhotographer"]=Run("EventGlobals","get_LearnedAboutPhotographer",null);
+        var learned=endOfDay.ArrayOf("LearnedRival2Info");
+        for(int i=1;i<learned.Length;i++)learned[i]=Run("EventGlobals","get_LearnedAmaiSecret"+i,null);
         // Set the day’s atmosphere before Student.Start computes each
         // student’s paranoia and sight range from the profile.
         ContactBlock("StudentManagerScript","SetAtmosphere",m,0,0x0053);

@@ -209,14 +209,15 @@ def motions(root,files,source,proto,gestures):
         wanted.add(prefix+name)
     for name in ("burning_00","electrocution_00","dodge_00","roofPushB_00","crushed_00",
                  "brokenIdle_00","brokenSit_00","brokenWalk_00","brokenStandUp_00","murderSuicide_00","murderSuicide_01",
-                 "brokenAttackFailA_00","brokenAttackFailB_00","suicide_00","carryDisposeB_00","robotKillB_00",
+                 "brokenAttackFailA_00","brokenAttackFailB_00","suicide_00","carryDisposeB_00","robotKillB_00","removeBoxCutter_00",
                  "kneelPhone_00","freezerMurder_B","smotherB_00","ClappingErasers_00","performing_00"):
         wanted.add(prefix+name)
     if actor["Male"]:
-        wanted.update(("fountainDrown_00_B","pushIntoIronMaiden_01_B",
+        wanted.update(("trip_00","runFeminine_00","fountainDrown_00_B","pushIntoIronMaiden_01_B",
                        "senpaiRivalCorpseReaction_00","senpaiRivalCorpseCry_00"))
     else:
-        wanted.update(("f02_waterPlant_00","f02_startFire_00","f02_inspectLoop_00",
+        wanted.update(("f02_vocalSingA_00","f02_guitarPlayA_00","f02_guitarPlayB_00","f02_drumsPlay_00","f02_keysPlay_00",
+                       "f02_waterPlant_00","f02_startFire_00","f02_inspectLoop_00",
                        "f02_fountainDrownB_00","f02_fanMurderB_00","f02_sunbatheSleep_00",
                        "f02_friendCorpseReaction_00","f02_friendCorpseCry_00",
                        "f02_pushIntoIronMaiden_00_B","f02_lockerPose_00"))

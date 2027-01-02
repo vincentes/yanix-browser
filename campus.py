@@ -7,6 +7,7 @@ or object paths from the tab. The two LRU caches are memory-only.
 
 from collections import defaultdict, OrderedDict
 from pathlib import Path
+from types import SimpleNamespace
 import json
 import struct
 import sys
@@ -156,6 +157,7 @@ class Campus(World):
             if settings.get("bakeSale"):grid.sale=Grid(settings)
         self.outlines={int(go):rgb for go,rgb in settings.get("vision",{}).items()}
         event_objects=set(settings.get("eventObjects",[]))
+        closed=settings.get("closedBox",{})
         moving=event_objects.union(settings.get("movingObjects",[]))
         portable=set(settings.get("portableObjects",[]))
         # Both robot hierarchies are enabled in the file. Their body and
@@ -237,6 +239,13 @@ class Campus(World):
                     else:
                         cell=(ix,iz,floor,large)
                     self.cells[cell].append((key,part,mid,transform,go))
+                    if go==closed.get("go") and part==first:
+                        ref=closed["mesh"]
+                        model=self.resolve(self.scene,SimpleNamespace(file_id=ref["m_FileID"],path_id=ref["m_PathID"]))
+                        # Swap visuals in the portable cell, keeping one collider.
+                        if model is not None:
+                            self.cells[cell].append((len(self.sources),0,mid,transform,closed["id"]))
+                            self.sources.append(model)
                     p,q=center-extent,center+extent
                     if cell not in self.bounds:self.bounds[cell]=(p,q)
                     else:

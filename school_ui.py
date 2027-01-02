@@ -91,6 +91,7 @@ def describe(root,level,records,script_for,schema_for):
     prompt=level.objects[controller('PortalScript')['Prompt']['m_PathID']]
     f=prompt.read_typetree(nodes=schema_for(script_for(prompt)),check_read=True)
     templates={'Portrait':controller('StudentInfoMenuScript')['StudentPortrait'],
+        "ServiceMessage":controller("TextMessageManagerScript")["Message"],
         'Notice':controller('NotificationManagerScript')['Notification'],
         'Prompt':f['ButtonObject'][0],'PromptB':f['ButtonObject'][1],'PromptX':f['ButtonObject'][2],'PromptY':f['ButtonObject'][3],'Caption':f['LabelObject'],'Circle':f['CircleObject']}
     files={Path(ref.path).name:i for i,ref in enumerate(level.externals,1)}

@@ -72,6 +72,20 @@ export function chart({fields,era}){
     rows.push(item)
   }
 }
+export function serviceReply(message){
+  return (nodes,rows,prefabs)=>{
+    const panel=nodes.find(n=>n.name==='TextMessage')
+    if(!panel)return
+    for(const source of prefabs.ServiceMessage??[]){
+      const item={...source,tag:'TextMessage',t:-source.t,parent:source.parent?-source.parent:panel.t}
+      if(!source.parent)item.p=message.at
+      item.widgets=source.widgets.map(w=>w.kind==='UILabel'?{...w,text:message.text,h:message.height-36}:{...w,h:message.height})
+      nodes.push(item)
+      rows.push(item)
+    }
+  }
+}
+
 export function portraits(s){
   return (nodes,rows,prefabs)=>{
     const grid=rows[nodes.findIndex(r=>r.name==='PortraitGrid')]
@@ -296,9 +310,10 @@ export function schoolPhone({call,sheet,cabinets,signal,transition,finished,erro
     const paper=sheet.show('phone',change,{
       touchPanel,tags:s.page==='Tutorial'?'Tutorial':'Pause,'+s.page+',Controls',state:s,hit:pauseHit,select,choose,student,adjust:phoneAdjust(s),
       advance:s.page==='Tutorial',pointer:s.page==='Settings'?settingsPointer:null,
-      expand:s.portraits?portraits(s):s.chart?chart(s.chart):null,
+      expand:s.portraits?portraits(s):s.chart?chart(s.chart):s.message?serviceReply(s.message):null,
     })
     element(paper,'h2',null,s.description||s.page)
+    if(s.message)element(paper,'p',null,s.message.text)
     for(let i=0;i<s.prompt.length;i++){
       const step=['A','B','X','Y','Down','Right','LB'][i]
       if(s.prompt[i])action(paper,s.prompt[i],()=>change(step))

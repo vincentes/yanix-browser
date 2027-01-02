@@ -3,6 +3,9 @@ using System.Text.Json;
 
 sealed partial class Player
 {
+    static int RivalTestDay(string[] args,int fallback) =>
+        args.Contains("monday")?1:args.Contains("tuesday")?2:args.Contains("wednesday")?3:
+        args.Contains("thursday")?4:args.Contains("friday")?5:fallback;
     public void TestDeviceActions(string[] args){
         bool classic=manager.Int("Eighties")!=0;
         void Check(bool valid,string step){
@@ -386,7 +389,8 @@ sealed partial class Player
             Missing("Cauterize",274327,81);
         }
         void Rival(){
-            Day(2,4);
+            int day=RivalTestDay(args,4);
+            Day(2,day);
             if(classic){
                 Can();Use("FillWateringCan",281266);
                 Missing("FillWateringCan",281266);Carry("Menu",1);Save();
@@ -430,6 +434,8 @@ sealed partial class Player
             Step(.1f);
             Check(campusLoss=="Dead","missing player explosion");
             SchoolResume(1,restore);
+            Check(campusLoss==null&&gasLeaks.Values.Single().Script.Child("gameObject").Int("active")!=0,"lost leak on reload");
+            if(day!=4)return; // The rival's scheduled baking event only runs on Thursday.
             EventClass();EventClass();
             for(int i=0;i<3900&&!people[12].Finished;i++){
                 Clock(6);Advance(.2f);
