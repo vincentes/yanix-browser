@@ -3,6 +3,29 @@ using System.Text.Json;
 
 sealed partial class Player
 {
+    Resident PrepareRivalWalk(bool classic){
+        var person=EarnFirstRivalTrust();
+        var actor=person.Script;
+        // Wait for the rival to finish changing shoes and visiting her desk.
+        bool Ready()=>actor.Int("Indoors")!=0&&actor.Read("CurrentDestination")!=actor.Read("Seat")&&
+            actor.Int("InEvent")==0&&actor.Int("Talking")==0&&person.Position.Y<.4f;
+        for(int i=0;i<1800&&!Ready();i++){Clock(6);AdvanceFrame(.2f);}
+        EventRequire(Ready(),"rival did not finish her morning routine");
+        if(!classic){
+            // The modern rival declines a favor while her companion follows.
+            var vendor=facilities[278288];
+            var at=At(vendor.Script.Child("transform"));
+            IndirectStand(nav!.Point(nav.Nearest(at)));
+            var purchase=IndirectRead(Facility(vendor.Key,0,[]));
+            EventRequire(purchase.GetProperty("purchases").GetArrayLength()==1,"missing snack sale");
+            EventRequire(IndirectRead(Carry("Take",-1)).GetProperty("snack").GetBoolean(),"snack pickup failed");
+            var companion=people[10];
+            AskStudent(companion,"Open A A");
+            EventRequire(companion.Script.Int("EatingSnack")==1&&!OfferingSnack,"companion did not take the snack");
+        }
+        return person;
+    }
+
     void TestStationWalk(string[] args){
         bool classic=manager.Int("Eighties")!=0;
         EventRequire(args.Contains("freezer")!=args.Contains("exhibit"),"choose freezer or exhibit");
@@ -15,11 +38,15 @@ sealed partial class Player
         EventRequire(lesson.Int("PhysicalGrade")>0,"grade not earned");
         TestFollowingMorning();
         EventRequire(root.Child("Class").Int("PhysicalGrade")>0,"grade reset");
-        int id=classic?22:4;
-        var person=people[id];
+        Resident person;
+        if(args.Contains("current"))person=PrepareRivalWalk(classic);
+        else{
+            person=people[classic?22:4];
+            for(int i=0;i<610;i++){Clock(6);AdvanceFrame(.2f);}
+            CompleteFriendTask(person);
+        }
+        int id=person.Id;
         var actor=person.Script;
-        for(int i=0;i<610;i++){Clock(6);AdvanceFrame(.2f);}
-        CompleteFriendTask(person);
         // Start the favor on a walkable tile. From this point on both actors
         // use the normal movement controllers, including stairs and doorways.
         var start=new[]{Vector3.UnitZ,-Vector3.UnitZ,Vector3.UnitX,-Vector3.UnitX}

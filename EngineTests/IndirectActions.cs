@@ -583,10 +583,9 @@ sealed partial class Player
         SchoolPhone("Close");
     }
 
-    void TestStoryPath(bool betray){
-        PrepareRoutes(data.GetProperty("scan").GetBytesFromBase64());
-        bool classic=manager.Int("Eighties")!=0;
+    Resident EarnFirstRivalTrust(){
         const int id=11;
+        EventRequire(manager.Int("RivalID")==id,"expected the first rival");
         var p=people[id];
         for(int i=0;i<610;i++){Clock(6);AdvanceFrame(.2f);}
         CompleteFirstRivalTask(p);
@@ -609,6 +608,14 @@ sealed partial class Player
         p=people[id];
         for(int i=0;i<610;i++){Clock(6);AdvanceFrame(.2f);}
         EventRequire(p.Script.Int("Friend")==1&&p.Script.Child("Reputation").Num("Reputation")>=10,"lost friendship or reputation");
+        return p;
+    }
+
+    void TestStoryPath(bool betray){
+        PrepareRoutes(data.GetProperty("scan").GetBytesFromBase64());
+        bool classic=manager.Int("Eighties")!=0;
+        var p=EarnFirstRivalTrust();
+        int id=p.Id;
         var actor=p.Script;
         if(classic){
             for(int k=0;k<2700&&!BagAvailable;k++){Clock(6);AdvanceFrame(.2f);}

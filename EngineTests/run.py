@@ -26,6 +26,7 @@ def method_cases(classic, packets=()):
     # resume inside a scene or follow the result into the next school day.
     cases = [
         "campusactions save", "campusactions walk exhibit", "campusactions walk freezer",
+        "campusactions walk exhibit current", "campusactions walk freezer current",
         "deviceactions", "contextactions all save observe",
         "contextactions all save observe wait", "contextactions all save observe retro",
         "weaponmethods displays save", "weaponmethods displays break save",
