@@ -54,9 +54,6 @@
 @media(orientation:portrait){
   .touchDeck.simple .touchSchoolBag{top:calc(var(--top) + 2*var(--step) + 6px)}
 }
-.simpleTouch #player.nativeTitle #view[data-touch-bar] .eras{
-  bottom:max(calc(env(safe-area-inset-bottom) + 60px),19dvh)!important
-}
 #view .touchDeparture{display:none}
 .simpleTouch #player #view canvas.hasDeparture{opacity:0;pointer-events:none}
 .simpleTouch #player #view .touchDeparture{
@@ -128,8 +125,8 @@
 @media (max-height:480px),(orientation:portrait){
   .simpleTouch #player.nativeTitle #view .stack.originalMenu{
     inset:0 4vw 0 auto!important;position:fixed!important;width:min(45vw,310px)!important;
-    height:min(392px,calc(100dvh - 66px - env(safe-area-inset-bottom)))!important;
-    max-height:100%;margin:auto 0!important;bottom:calc(54px + env(safe-area-inset-bottom))!important;
+    height:min(404px,calc(100dvh - 20px - env(safe-area-inset-bottom) - env(safe-area-inset-top)))!important;
+    max-height:100%;margin:auto 0!important;bottom:env(safe-area-inset-bottom)!important;
     transform:none!important;visibility:visible!important;
     display:flex!important;flex-direction:column;justify-content:center;align-items:stretch;gap:0;
     opacity:1;text-align:center;pointer-events:auto

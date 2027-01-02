@@ -58,8 +58,6 @@ def check(p, url):
     assert not p.locator(".eras img").count()
     assert not p.evaluate("document.body.scrollHeight>innerHeight")
     p.locator(".eras button").last.click()
-    assert selected() == "1989 / Ryoba Aishi"
-    p.locator(".eras button").last.click()
     assert attr("phase") == "2"
     keys("ArrowUp")
     assert selected() == "Exit"

@@ -105,7 +105,37 @@ def verify_restore(page, log):
     log("PASS school position and morning restored after reload", restored)
 
 
-def verify(base, school, restore=False):
+def verify_checkpoint(page, base, log):
+    """A checkpoint belongs to its current playthrough and stays off the bedroom HUD."""
+    view = page.locator("#view[data-recovered-at]")
+    view.wait_for(state="attached", timeout=180000)
+    stamp = view.get_attribute("data-recovered-at")
+    position = page.locator("canvas.world").get_attribute("data-position")
+    page.goto(base + "?play=1")
+    page.wait_for_selector('#view[data-scene="HomeScene"] canvas.world[data-triangles]', timeout=180000)
+    page.locator('#splash').wait_for(state="hidden")
+    assert not page.locator("#view .resumeSchool").count()
+    assert not page.get_by_text("Resume school").is_visible()
+    for attempt in range(2):
+        page.locator("#tools").click()
+        page.locator("#saveTools").click()
+        resume = page.locator(".saveDesk .saveResume")
+        resume.wait_for()
+        assert stamp in resume.inner_text()
+        if not attempt:
+            page.keyboard.press("Escape")
+            page.locator("dialog[open]").wait_for(state="hidden")
+        else:
+            resume.click()
+    world = page.locator('#view[data-scene="SchoolScene"] canvas.world[data-triangles]')
+    world.wait_for(timeout=180000)
+    page.wait_for_selector("canvas.schoolMinimap", timeout=20000)
+    restored = world.get_attribute("data-position")
+    assert max(abs(float(a) - float(b)) for a, b in zip(position.split(","), restored.split(","))) < .22
+    log("PASS checkpoint restored from Saves after reload", stamp, restored)
+
+
+def verify(base, school, restore=False, checkpoint=False):
     base = base.rstrip("/") + "/"
     assert urlsplit(base).scheme == "https" or base.startswith("http://127.0.0.1:")
     start = monotonic()
@@ -140,7 +170,7 @@ def verify(base, school, restore=False):
             assert page.locator("#splash").is_hidden(), page.inner_text("#issue")
             page.wait_for_selector('#view[data-scene="NewTitleScene"] .eras button')
             assert page.locator('.eras button small').all_text_contents() == ['2026', '1989']
-            assert not page.locator('.eras img').count()
+            assert not page.locator('.eras img, footer:visible, .nativeStrip').count()
             assert page.locator('.eras button').evaluate_all("""buttons=>buttons.every(b=>{
               const css=getComputedStyle(b),bounds=b.getBoundingClientRect()
               // The selection arrows intentionally sit outside the buttons.
@@ -161,6 +191,10 @@ def verify(base, school, restore=False):
             page.keyboard.press("ArrowRight")
             page.keyboard.press("e")
             page.wait_for_selector('#view[data-phase="2"]')
+            page.locator('.titleBack').click()
+            page.wait_for_selector('#view[data-phase="1"]')
+            page.locator('.eras button').first.click()
+            page.wait_for_selector('#view[data-phase="2"]')
             page.keyboard.press("q")
             page.wait_for_selector('#view[data-phase="1"]')
             log('PASS menu selection and back')
@@ -171,7 +205,7 @@ def verify(base, school, restore=False):
             assert int(canvas.get_attribute("data-triangles")) > 1000
             assert "MONDAY" in page.inner_text("#view")
             log('PASS direct quick start and room', canvas.get_attribute('data-triangles'), 'triangles')
-            if school or restore:
+            if school or restore or checkpoint:
                 def travel(key, condition):
                     page.keyboard.down(key)
                     try:
@@ -222,6 +256,8 @@ def verify(base, school, restore=False):
                     page.keyboard.up("ControlLeft")
                 page.wait_for_selector('canvas.world[data-vision=""]')
                 log("PASS speed up time before taking any photos")
+                if checkpoint:
+                    verify_checkpoint(page, base, log)
                 if restore:
                     verify_restore(page, log)
             records = page.evaluate("""()=>new Promise((resolve,reject)=>{
@@ -248,5 +284,6 @@ if __name__ == "__main__":
     cli.add_argument('site')
     cli.add_argument('--school', action="store_true")
     cli.add_argument('--restore', action="store_true", help="Also save at school and restore after a full reload (about four minutes)")
+    cli.add_argument('--checkpoint', action="store_true", help="Restore a real school checkpoint from the bedroom Saves menu")
     opts = cli.parse_args()
-    verify(opts.site, opts.school, opts.restore)
+    verify(opts.site, opts.school, opts.restore, opts.checkpoint)

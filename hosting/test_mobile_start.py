@@ -46,11 +46,8 @@ def check(page, base, retro=False):
 
     page.goto(base)
     scene("NewTitleScene", 1)
-    if retro:
-        page.locator(".eras button").last.tap()
-        page.locator(".eras button[aria-pressed=true]", has_text="1989").wait_for()
-        page.wait_for_timeout(500)
-    do("Confirm")
+    assert not page.locator("footer:visible, .touchRail button:visible").count()
+    page.locator(".eras button").nth(int(retro)).tap()
     scene("NewTitleScene", 2)
     for w, h in ((568, 320), (390, 844), (844, 390)):
         page.set_viewport_size(dict(width=w, height=h))
@@ -58,10 +55,10 @@ def check(page, base, retro=False):
         check_bar()
         assert page.locator(".originalMenu button").evaluate_all("""buttons=>buttons.length===8&&buttons.every(b=>{
           const r=b.getBoundingClientRect()
-          return r.y>=0&&r.height>=30&&r.bottom<=innerHeight-45&&
+          return r.y>=0&&r.height>=30&&r.bottom<=innerHeight+1&&
             b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
         })"""), (w, h)
-    do("Select")
+    page.locator(".originalMenu button").first.tap()
     scene("NewTitleScene", 3)
     for w, h in ((320, 568), (390, 844), (568, 320), (844, 390)):
         page.set_viewport_size(dict(width=w, height=h))

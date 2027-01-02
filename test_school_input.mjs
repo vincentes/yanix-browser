@@ -257,8 +257,8 @@ console.log('PASS school posture, vision, trail, moving targets, prompt timing, 
   }))})
   const next=bar(['A','Select'],['B','Back'],['Up'],['Down'])
   const title={scene:'NewTitleScene',phase:2,difficulty:true}
-  assert.deepEqual(JSON.parse(titleActions(title,next)),
-    [['KeyQ','Back'],['ArrowUp','Up'],['ArrowDown','Down'],['KeyE','Select']])
+  assert.equal(titleActions({...title,phase:1},next),'[]')
+  assert.equal(titleActions(title,next),'[]')
   assert.equal(titleActions({...title,next:true},next),'')
   assert.equal(titleActions({...title,phase:3},next),'')
   for(const scene of ['NewIntroScene','KokonaTutorialScene']){

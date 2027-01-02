@@ -230,7 +230,7 @@ function render(){
   if(mobile)releasePanels(s.scene)
   renderScene()
   showTouchBar(view,s,bar)
-  paintSkin({s,view,bar,files})
+  paintSkin({s,view,bar})
   if(!isStory(s)&&!s.arcade&&!s.side)showOriginal(s)
   if(s.scene==='SchoolScene'&&!s.arcade&&!s.next)loadingPanel(view,panels?.LoadingScene,call,resource)
   if(mobile)return
@@ -557,7 +557,7 @@ function renderScene() {
       const b = button(
         group,
         null,
-        () => (active ? send('A') : send(i ? 'Right' : 'Left')),
+        () => (active ? send('A') : send(i ? 'Right' : 'Left', 'A')),
         active,
       )
       const name = i ? 'Ryoba Aishi' : 'Ayano Aishi'

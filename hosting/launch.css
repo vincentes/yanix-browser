@@ -69,23 +69,13 @@ dialog.transferring form button,.saveDesk button{font:600 14px/1.2 system-ui,san
 .saveDesk input[type=checkbox]{accent-color:#a62259;width:19px;height:19px;margin:0}
 .saveDesk .saveExport,.saveDesk .replace{background:#991f55;color:white}
 .saveDesk .saveConfirm{margin-top:14px;padding-top:14px;border-top:1px solid #dbb1c4}
-#view .resumeSchool{
-  position:fixed;top:calc(env(safe-area-inset-top,0px) + 9dvh);
-  left:50%;transform:translateX(-50%);width:max-content;max-width:70vw;
-  background:#fff5fbf5;box-shadow:0 3px 13px #230e3259;border-radius:8px;
-  display:flex;align-items:stretch;pointer-events:auto;z-index:7
-}
-#view .resumeSchool button{
-  background:none;font:400 clamp(20px,3.3dvh,29px)/1.1 menuFont,sans-serif;
-  color:#801446;padding:7px 14px;min-height:44px;border:none;box-shadow:none
-}
-#view .resumeSchool button+button{font:500 20px/1 system-ui,sans-serif;color:#754560;min-width:42px;padding:0;border-left:1px solid #bf80a455}
-#view .resumeSchool button:is(:hover,:focus-visible){background:#ffd5ec}
+.saveDesk .saveResume{display:flex;align-items:center;justify-content:space-between;width:100%;margin:12px 0 0;background:#991f55;color:white}
+.saveDesk .saveResume time{font-weight:500;font-variant-numeric:tabular-nums}
+.saveDesk .saveResume[hidden]{display:none}
 @media(max-height:500px){
   dialog.transferring{max-height:93dvh;padding:14px 20px}
   .saveDesk .saveHint{font-size:13px;margin-bottom:7px}
   .saveDesk .saveOption{margin:7px 0}
-  #view .resumeSchool{top:calc(16dvh + env(safe-area-inset-top,0px))}
 }
 
 .saveDesk.review :is(.saveHint,.saveOption,.saveImport),.saveDesk.review:not(.hasBackup) .savePicker{display:none}
@@ -97,4 +87,3 @@ dialog.transferring form button,.saveDesk button{font:600 14px/1.2 system-ui,san
 }
 
 .touchEnabled #player .saveStatus:not([hidden]){left:50%;bottom:calc(5dvh + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:55vw;pointer-events:none}
-#view:has(dialog[open],.roomPanel:not([hidden])) .resumeSchool{display:none}

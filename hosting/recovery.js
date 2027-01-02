@@ -11,7 +11,7 @@ export function automatic(on){
 
 // Slot 1 is the format tag expected by the native snapshot reader. Checkpoints
 // have their own IndexedDB key and never go through a numbered save operation.
-export async function connectRecovery({files,call,home,host,signal,resume,ready,pose,label,notify}){
+export async function connectRecovery({files,call,home,host,signal,ready,pose,label,notify}){
   const {profile:id,owner}=call('SchoolFiles','')
   if(!profiles.includes(id))return
   const entry=await files.ready(id)
@@ -24,35 +24,15 @@ export async function connectRecovery({files,call,home,host,signal,resume,ready,
   if(signal.aborted)return
   if(home){
     if(!row.label)return
-    const prompt=document.createElement('div')
-    prompt.className='resumeSchool'
-    const action=document.createElement('button')
-    action.type='button'
-    action.textContent='Resume school at '+row.label
-    const hide=document.createElement('button')
-    hide.type='button'
-    hide.setAttribute('aria-label','Stay home')
-    hide.textContent='×'
-    prompt.append(action,hide)
-    host.append(prompt)
-    hide.onclick=()=>prompt.remove()
-    action.onclick=async()=>{
-      if(!ready())return
-      action.disabled=true
-      try{
-        const [latest,profile]=await load([key,'profiles/'+id])
-        if(signal.aborted)return
-        if(!ready()||profile.revision!==entry.revision||latest.revision!==row.revision||
-          !call('VerifySchoolFile',id,owner,1,latest.values.state)){
-          throw Error('This checkpoint changed or is unavailable. Your manual saves are untouched.')
-        }
-        resume({slot:1,data:latest.values.state,recovery:true})
-      }catch(e){
-        if(!signal.aborted){notify(e.message);action.disabled=false}
+    return {id,label:row.label,async read(){
+      const [latest,profile]=await load([key,'profiles/'+id])
+      if(signal.aborted)return
+      if(profile.revision!==entry.revision||latest.revision!==row.revision||
+        !call('VerifySchoolFile',id,owner,1,latest.values.state)){
+        throw Error('This checkpoint changed or is unavailable. Your manual saves are untouched.')
       }
-    }
-    signal.addEventListener('abort',()=>prompt.remove(),{once:true})
-    return
+      return {slot:1,data:latest.values.state,recovery:true}
+    }}
   }
 
   // Leave room for the opening crowd and scene assets. Avoid an allocation

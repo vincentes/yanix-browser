@@ -10,6 +10,8 @@ export function titleActions(state,bar){
     state.phase===3&&!state.difficulty&&!state.challenge)
   const cutscene=['NewIntroScene','KokonaTutorialScene','EightiesCutsceneScene','WalkToSchoolScene','VisualNovelScene'].includes(state.scene)
   if(state.next||!(mainTitle||calendar||setup||cutscene))return ''
+  // Mode cards and main menu entries accept a direct tap, including Back.
+  if(title&&state.phase<=2)return '[]'
   // The 1989 intro exposes its prompts during the fade, before it reads Y.
   if(state.scene==='EightiesCutsceneScene'&&!state.confirmSkip&&state.ready===false)return '[]'
   // The tutorial window already has two touch targets on its canvas.

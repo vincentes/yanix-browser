@@ -26,6 +26,7 @@ export function installSaves({files,call,scene,refresh,dialog}){
     <p class="saveHint">Download a file to continue on another device. It includes school saves, photos and the latest checkpoint. Custom editor settings stay here.</p>
     <div class="savePicker"><label>Playthrough<select aria-label="Playthrough"></select></label>
       <button type="button" class="saveExport">Download</button></div>
+    <button type="button" class="saveResume" hidden></button>
     <label class="saveOption"><input type="checkbox"> Automatic school checkpoints</label>
     <button type="button" class="saveImport">Import a save file</button>
     <input type="file" hidden accept=".yanix,application/octet-stream">
@@ -39,8 +40,12 @@ export function installSaves({files,call,scene,refresh,dialog}){
   const browse=q('.saveImport'),input=q('[type=file]'),confirm=q('.saveConfirm')
   const auto=q('[type=checkbox]'),accept=q('.replace')
   const title=()=>scene()==='NewTitleScene'
-  let choice,loading=false,cycle=0
+  const resume=q('.saveResume')
+  let choice,loading=false,cycle=0,home,checkpoint
+  picker.onchange=update
   function update(){
+    resume.hidden=!checkpoint||Number(picker.value)!==checkpoint.id
+    resume.disabled=loading
     download.disabled=loading||!picker.value
     browse.disabled=loading||!title()
     accept.disabled=loading
@@ -50,6 +55,7 @@ export function installSaves({files,call,scene,refresh,dialog}){
   }
   function clear(){
     choice=null
+    checkpoint=null
     confirm.hidden=true
     pane.classList.remove('review','hasBackup')
     update()
@@ -67,6 +73,8 @@ export function installSaves({files,call,scene,refresh,dialog}){
   auto.onchange=()=>automatic(auto.checked)
   open.onclick=async()=>{
     const token=++cycle
+    // Opening the dialog pauses the scene. Check eligibility before that happens.
+    const room=home?.ready()?home:null
     clear()
     dialog.classList.add('transferring')
     pane.hidden=false
@@ -83,6 +91,17 @@ export function installSaves({files,call,scene,refresh,dialog}){
         const id=profiles[i],prefix='Profile_'+id+'_'
         picker.add(new Option(nameOf(id)+' / '+dateOf((values[prefix+'Week']??1)+'/'+(values[prefix+'Weekday']??1)),id))
       }
+      if(room){
+        const saved=await room.checkpoint
+        if(token!==cycle)return
+        if(saved&&room===home){
+          checkpoint=saved
+          picker.value=String(saved.id)
+          const time=document.createElement('time')
+          time.textContent=saved.label
+          resume.replaceChildren('Resume school',time)
+        }
+      }
       if(!picker.length)picker.add(new Option('No saved files',''))
       const last=document.getElementById('view').dataset.recoveredAt
       output.textContent=[last?'Checkpoint at '+last+'.':'',!title()?'Return to the title to import.':'',
@@ -97,6 +116,21 @@ export function installSaves({files,call,scene,refresh,dialog}){
     pane.hidden=true
     dialog.classList.remove('transferring')
   })
+  resume.onclick=async()=>{
+    const token=cycle,room=home
+    if(loading||!room||!checkpoint||Number(picker.value)!==checkpoint.id)return
+    busy(true)
+    try{
+      const saved=await checkpoint.read()
+      if(token!==cycle||!dialog.open||!saved||home!==room)return
+      dialog.close()
+      if(room.ready())room.resume(saved)
+      else room.notify('Close the current activity before resuming school.')
+    }catch(e){
+      if(token===cycle&&dialog.open)failed(e)
+      else if(!room.signal.aborted)room.notify(e.message)
+    }finally{if(token===cycle)busy(false)}
+  }
   download.onclick=async()=>{
     const token=cycle,id=Number(picker.value)
     busy(true)
@@ -154,7 +188,14 @@ export function installSaves({files,call,scene,refresh,dialog}){
     }catch(e){clear();failed(e)}
     finally{busy(false)}
   }
-  return args=>{if(files.persistent)connectRecovery({files,call,...args}).catch(error=>{
-    if(!args.signal.aborted)console.warn('Recovery checkpoint unavailable',error.name)
-  })}
+  return args=>{
+    if(!files.persistent)return
+    const pending=connectRecovery({files,call,...args}).catch(error=>{
+      if(!args.signal.aborted)console.warn('Recovery checkpoint unavailable',error.name)
+    })
+    if(!args.home)return
+    const room={...args,checkpoint:pending}
+    home=room
+    args.signal.addEventListener('abort',()=>{if(room===home)home=null},{once:true})
+  }
 }

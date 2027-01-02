@@ -9,19 +9,16 @@
   margin:0;padding:0;background:none;box-shadow:none;border:0;border-radius:0;
   overflow:hidden;backdrop-filter:none;outline:none;user-select:none;
 }
-#player.nativeTitle footer {position:fixed;display:block;inset:0;pointer-events:none;background:none;padding:0;min-height:0;z-index:2}
-.nativeTitle :is(.nativeBase,.stack,.nativeWorld,.nativeStrip) {
+#player.nativeTitle footer {display:none}
+.nativeTitle :is(.nativeBase,.stack,.nativeWorld) {
   transform-origin:0 0;display:block!important;padding:0!important;margin:0!important;
   max-width:none!important;max-height:none!important;pointer-events:none;
 }
-#player.nativeTitle #view :is(.stack,.eras,.nativeFiles) button, #player.nativeTitle footer button {
+#player.nativeTitle #view :is(.stack,.eras,.nativeFiles) button {
   display:block;pointer-events:auto;min-height:0;max-width:none;padding:0;margin:0;box-shadow:none;
   border:0;border-radius:0;background:none;transform:none;transition:none;letter-spacing:normal;
 }
 #player.nativeTitle img {max-width:none;display:block;box-shadow:none;filter:none;pointer-events:none}
-#player.nativeTitle footer button {opacity:0}
-#player.nativeTitle footer button:focus-visible {outline:2px solid white;outline-offset:-3px;opacity:1}
-#player.nativeTitle footer button>* {opacity:0}
 #player.nativeTitle #view .eras {
   --unit:calc(var(--game-unit) * 1px);
   position:absolute;left:50%;transform:translateX(-50%);
@@ -106,22 +103,32 @@
 }
 #player.nativeTitle .fileDetails span {display:inline-block;margin-right:1em}
 #player.nativeTitle .fileDetails b {color:white;font-weight:650}
-#player.nativeTitle footer button[aria-controls=saveDetails] {
-  opacity:1;display:flex;justify-content:flex-start;gap:7px;
-  font:500 13px/1 system-ui,sans-serif;color:white;
+#player.nativeTitle .fileActions {
+  display:flex;gap:19px;justify-content:flex-start;transform-origin:0 0;
+  border-top:1px solid #ffdaed80
 }
-#player.nativeTitle footer button[aria-controls=saveDetails]::before {
-  content:'';height:13px;width:1px;background:#ffffff35;margin-right:10px;
+#player.nativeTitle #view :is(.titleBack,.fileActions button) {
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  min-height:44px;margin:0;padding:0 4px;pointer-events:auto;
+  color:white;background:none;box-shadow:none;border:0;
+  font:400 26px/1 menuFont,sans-serif;text-shadow:0 1px 4px #170d23;
+  -webkit-text-stroke:2px #482138;paint-order:stroke fill;letter-spacing:0;
 }
-#player.nativeTitle footer button[aria-controls=saveDetails]>* {opacity:1}
-#player.nativeTitle footer button[aria-controls=saveDetails] kbd {
-  display:grid;place-items:center;padding:0;width:21px;height:21px;margin:0;
-  color:#ffdce9;background:#ffffff0d;border:1px solid #ffdce9a8;
-  border-radius:4px;box-shadow:none;font:600 11px system-ui,sans-serif;
+#player.nativeTitle #view .titleBack {
+  position:absolute;left:calc(env(safe-area-inset-left) + 58px);
+  top:calc(env(safe-area-inset-top) + 4px);font-size:clamp(24px,3.8dvh,34px)
 }
-#player.nativeTitle footer button[aria-controls=saveDetails]:is(:hover,[aria-expanded=true]) kbd {
-  background:#ffdce9;color:#34223a;
+#player.nativeTitle #view .titleBack::before {
+  content:'';width:.35em;height:.35em;border:solid white;border-width:0 0 .105em .105em;
+  transform:rotate(45deg);filter:drop-shadow(0 1px 2px #3b182a)
 }
+#player.nativeTitle #view :is(.titleBack,.fileActions button) kbd {display:none}
+#player.nativeTitle #view :is(.titleBack,.fileActions button):is(:hover,:focus-visible,[aria-expanded=true]) {
+  color:#ffdfed;-webkit-text-stroke-color:#a11852
+}
+#player.nativeTitle .nativeFiles .fileDetails {margin-top:68px}
+.simpleTouch #player.nativeTitle #view[data-phase="3"] :is(.fileActions,.titleBack) {display:none}
+.simpleTouch #player.nativeTitle .nativeFiles .fileDetails {margin-top:18px}
 #player.nativeTitle #view .originalMenu button, #player.nativeTitle .primary {
   font:400 50px/75px menuFont,sans-serif;color:white;text-align:center;
   -webkit-text-stroke:4px #52263e;paint-order:stroke fill;
