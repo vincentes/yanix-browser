@@ -81,7 +81,8 @@ sealed partial class Player
                 options.Add(new(iron?"OpenExhibit":"OpenFreezer",entry.Key,0,spot,iron?"Open doors":"Open freezer",2f));
                 continue;
             }
-            if(iron&&s.Int("Bloody")!=0&&root.Read("Mop") is Slot mop&&mop.Int("Bleached")!=0&&mop.Num("Bloodiness")==0)
+            if(iron&&s.Int("Bloody")!=0&&root.Int("Mopping")==0&&root.Read("Mop") is Slot mop&&
+                root.Read("PickUp") is Slot held&&held.Read("Mop")==mop&&mop.Int("Bleached")!=0&&mop.Num("Bloodiness")==0)
                 options.Add(new("CleanExhibit",entry.Key,0,spot,"Clean exhibit",2f));
             if(root.Child("Class").Int("PhysicalGrade")+root.Child("Class").Int("PhysicalBonus")<=0)continue;
             if(Vector3.DistanceSquared(here,spot)>16)continue;
@@ -100,7 +101,14 @@ sealed partial class Player
         bool iron=station.Type=="IronMaidenScript";
         if(action.Key is "OpenExhibit" or "OpenFreezer" or "CleanExhibit"){
             var body=s.Read("Corpse") as Slot;
-            Press(s,station.Type,action.Key=="CleanExhibit"?0:2);
+            if(action.Key=="CleanExhibit"){
+                Press(s,station.Type,0);
+                // PromptScript normally refills this circle on release. Leaving
+                // it empty restarts FadeOut on every tick of FadeIn.
+                ((Slot)s.Child("Prompt").ArrayOf("Circle")[0]!)["fillAmount"]=1f;
+                return CleaningExhibit(s);
+            }
+            Press(s,station.Type,2);
             if(body!=null&&s.Read("Corpse")==null&&people.TryGetValue(body.Int("StudentID"),out var released)){
                 // SpitCorpseOut detaches the mesh. The original engine's
                 // activation callbacks also release the hidden-body count.
@@ -136,9 +144,16 @@ sealed partial class Player
         return true;
     }
 
+    bool CleaningExhibit(Slot station){
+        if(station.Int("FadeIn")==0&&station.Int("FadeOut")==0)return false;
+        root["CanMove"]=0;
+        SetCampusPose((string?)root.Read("IdleAnim")??"f02_idleShort_00",0,station.Child("CleanUpDarkness").Num("alpha"));
+        return true;
+    }
     void RestoreStationActions(){
         foreach(var entry in actionStations.Values){
             var s=entry.Script;
+            if(entry.Type=="IronMaidenScript"&&CleaningExhibit(s))continue;
             if(s.Int("StationActor")<=0)continue;
             // ExitPhone grants control while loading. The freezer has a
             // separate final phase where the player is already free to walk.
@@ -149,6 +164,7 @@ sealed partial class Player
     void StepStationActions(float dt){
         foreach(var entry in actionStations.Values){
             var s=entry.Script;
+            if(entry.Type=="IronMaidenScript"&&CleaningExhibit(s))continue;
             if(s.Int("StationActor")>0)StationStep(entry,dt);
             else if(s.Int("Open")!=0||s.Int("StationOpening")!=0)StationDoors(entry);
         }

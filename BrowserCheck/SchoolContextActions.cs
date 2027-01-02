@@ -33,7 +33,8 @@ sealed partial class Player
         };
         if(contextAction==null)return;
         root["CanMove"]=0;
-        SetCampusPose(ContextScene.Read("clip") as string,ContextScene.Num("time"));
+        SetCampusPose(ContextScene.Read("clip") as string,ContextScene.Num("time"),
+            contextAction=="DrainPool"?Node(0,ContextScene.Int("site")).Child("SubDarkness").Num("alpha"):0);
     }
 
     static bool ContextTarget(Resident p)=>!p.Finished&&p.Script.Int("DeathType")==0&&p.Script.Int("Dying")==0&&
@@ -578,7 +579,7 @@ sealed partial class Player
         current["time"]=time;
         var clip=(string)current["clip"]!;
         root.Child("CharacterAnimation").Child(clip)["time"]=time;
-        SetCampusPose(clip,time);
+        SetCampusPose(clip,time,contextAction=="DrainPool"?site.Child("SubDarkness").Num("alpha"):0);
         switch(contextAction){
             case "RoofPush":
             case "FountainDrown":

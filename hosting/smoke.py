@@ -164,7 +164,7 @@ def verify(base, school, restore=False, checkpoint=False):
         page.set_default_timeout(30000)
         try:
             page.goto(base)
-            assert page.title() == 'Yandere Simulator'
+            assert page.title() == 'Yandere Simulator Online — Play in Your Browser | Yanix'
             assert not page.locator('input[type="password"], #unlock, #lockGame').count()
             page.wait_for_selector("#splash[hidden], #retry:not([hidden])", state="attached", timeout=175000)
             assert page.locator("#splash").is_hidden(), page.inner_text("#issue")

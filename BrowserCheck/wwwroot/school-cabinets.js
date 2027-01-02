@@ -262,6 +262,12 @@ export function schoolCabinets({host,canvas,get,call,sheet,signal,notify,error,l
   signal.addEventListener('abort',()=>{if(mode)leave();art?.dispose();gym?.dispose()},{once:true})
   return {
     wait,draw,spar,counselor,holdKey:pocket.canHold,holdAction:()=>activities.canHold()||radio.ready()||desk.ready()||workbench.ready()||rival.ready()||water.ready(),nearby,
+    // These can share a location with a switch or another pickup. A
+    // running activity or animation stays exclusive.
+    reservedKeys(){
+      if(radio.ready())return ['KeyE','KeyR']
+      return water.reservedKeys()
+    },
     gameAction:dt=>desk.gameAction(dt)??workbench.gameAction(dt)??water.gameAction(),
     carryingBundle:workbench.carrying,throwCamera:workbench.throwCamera,bundleButton:workbench.button,
     waterKey:code=>water.key(code)||radio.key(code)||workbench.key(code)||rival.key(code),

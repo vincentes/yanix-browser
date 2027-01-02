@@ -1,6 +1,6 @@
 # Hosting the browser game
 
-[Play online](https://yanix-browser.vercel.app/) or [go straight to the bedroom](https://yanix-browser.vercel.app/?play=1). On macOS, double-click **Play Hosted Browser.command** in the repository root. Use a current desktop browser with WebGL 2, a keyboard and a mouse. Chrome, Firefox and WebKit have been tested. Use the arrow keys, **E** to confirm and **Q** to go back.
+[Play online](https://yanix.app/) or [go straight to the bedroom](https://yanix.app/?play=1). On macOS, double-click **Play Hosted Browser.command** in the repository root. Use a current desktop browser with WebGL 2, a keyboard and a mouse. See [the latest browser checks](https://yanix.app/compatibility) for test results. Use the arrow keys, **E** to confirm and **Q** to go back.
 
 The public site starts automatically. Each browser profile stores its own saves and photos in IndexedDB. Clearing site data removes that progress. If the browser blocks storage, the game displays a warning and lets you play until you reload or close the tab. The local Mac and Windows versions keep separate saves. Original recordings play first. Additional dialogue uses prerecorded ElevenLabs clips. Lines without an audio file keep their captions.
 
@@ -76,3 +76,16 @@ Set `VERCEL_PROJECT` to your own project name. Use the signed-in Vercel CLI from
 
 Set `DEPLOYED_URL` to your new production URL. The smoke test uses an empty Chrome profile. It checks startup, title controls, the bedroom, school, the minimap, browser saves and network requests. To exercise a full save and restore, use `--restore` in place of `--school`. This takes about four minutes because the game disables saving during the opening event. The test saves through the school phone, reloads the page and restores the character’s position through the home phone.
 
+
+## Player guides
+
+The build renders static articles from `hosting/guide/pages.mjs` and `translations.mjs`. Keep translated page keys in sync. Use a fresh output directory for each build. The public URLs, language links and sitemap come from the same entries. The local Python static file server needs an extension rewrite for these routes, so run the guide test against a Vercel deployment or equivalent server.
+
+```sh
+python hosting/test_guides.py https://yanix.app
+node hosting/guide/referrals.mjs 1d
+```
+
+The second command reads aggregate production requests with known assistant referral hosts using the signed-in Vercel CLI. Requests are not unique players. Search features that share a referrer with ordinary search cannot be distinguished here. Check the queries and pages in Google Search Console and Bing Webmaster Tools separately.
+
+Before publishing, check that the directory containing the verification files belongs to the site's owner. For a fork, change the origin, verification file and IndexNow key in the guide builder before deploying.

@@ -10,11 +10,12 @@ sealed partial class Player
     readonly List<CampusAction> campusOptions=[];
     readonly Dictionary<int,float[]> campusProps=[];
     string? campusPose,campusLoss;
-    float campusTime;
+    float campusTime,campusDarkness;
     int campusRevision,deliveredRevision;
     bool changedProp,wasPosed;
 
-    void SetCampusPose(string? clip,float time){
+    void SetCampusPose(string? clip,float time,float darkness=0){
+        campusDarkness=Math.Clamp(darkness,0,1);
         campusPose=clip;
         campusTime=time;
     }
@@ -142,7 +143,7 @@ sealed partial class Player
             carried=objects&&root.Read("PickUp") is Slot held&&devicePickups.TryGetValue(held.Int("DeviceId"),out var prop)?prop.Tid:0,
             parts=objects?ChecklistPartsView():null,
             roofShoes=objects?RoofShoeView():null,robot=RobotView(),mecha=MechaView(),
-            pose=campusPose==null?null:new{clip=campusPose,time=campusTime,
+            pose=campusPose==null?null:new{clip=campusPose,time=campusTime,darkness=campusDarkness,
                 position=Coordinates(At(root.Child("transform"))),yaw=Angle(root.Child("transform"))},
             fallen=full?fallenStudents.Select(r=>new{id=r.Id,clip=r.Script.Read("FallMotion"),time=r.Script.Num("FallTime"),
                 position=Coordinates(r.Position),yaw=r.Yaw}):null

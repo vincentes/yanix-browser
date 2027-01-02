@@ -1,8 +1,16 @@
 # Yanix Browser
 
-[Play Yandere Simulator](https://yanix-browser.vercel.app/)
+[Play Yandere Simulator online](https://yanix.app/) or [start in the bedroom](https://yanix.app/?play=1). See the [player guide](https://yanix.app/about).
 
-[Quick start in the bedroom](https://yanix-browser.vercel.app/?play=1)
+Yanix is an independent browser version of Yandere Simulator. Choose 2026 or 1980s Mode and play with a keyboard, mouse or touchscreen. No account or installer is required. YandereDev publishes the [original Windows game](https://yanderesimulator.com/download/) separately.
+
+[![The first morning at school in Yanix](hosting/guide/media/school.jpg)](https://yanix.app/about)
+
+- [Mobile controls](https://yanix.app/mobile), [Mac](https://yanix.app/mac) and [Chromebook](https://yanix.app/chromebook)
+- [Browser check and measured performance](https://yanix.app/compatibility)
+- [Search the controls](https://yanix.app/controls), [move a save](https://yanix.app/saves) or get [loading help](https://yanix.app/troubleshooting)
+- [Guía en español](https://yanix.app/es/about) and [Guia em português](https://yanix.app/pt-br/about)
+- [Updates](https://yanix.app/updates) and [FAQ](https://yanix.app/faq)
 
 Open the game in a browser with WebGL 2 enabled. On phones, landscape gives you the most room for the controls. Choose a year, select **New Game / Load Game**, then choose a save file. There is no sign-in or access key.
 

@@ -97,6 +97,7 @@ sealed partial class Player
             EventRequire(Use(action),$"Failed action {command} {notification}");
             EventRequire(!Use(action),"Stale prompt accepted "+command);
             Tick();Resume();
+            if(command=="DrainPool")EventRequire(campusDarkness is >0 and <1,"missing pool transition");
             if(command=="RoofPush"){
                 Until(()=>people[action.Target].Finished,22,"Push animation never released the body");
                 EventRequire(contextAction!=null&&root.Int("CanMove")==0,"Player left before completing gesture");

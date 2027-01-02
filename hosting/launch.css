@@ -87,3 +87,10 @@ dialog.transferring form button,.saveDesk button{font:600 14px/1.2 system-ui,san
 }
 
 .touchEnabled #player .saveStatus:not([hidden]){left:50%;bottom:calc(5dvh + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:55vw;pointer-events:none}
+
+#splash h1{font:700 clamp(27px,4vw,36px)/1.15 Georgia,serif;letter-spacing:-.04em;margin:15px 0 6px}
+#splash .intro{font-size:14px;max-width:44ch;margin:24px auto 6px;color:#674459}
+#splash nav{display:flex;justify-content:center;gap:17px;flex-wrap:wrap;font-size:14px}
+#splash nav a,#toolmenu .guideLink{color:#931448;text-underline-offset:3px;padding:9px 0}
+#toolmenu .guideLink{align-self:center;font-weight:600;padding:8px 11px}
+@media(max-height:420px){#splash{padding:10px}#splash .intro{margin-top:10px}}

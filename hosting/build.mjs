@@ -1,4 +1,5 @@
 // Assemble the compiled WebAssembly site separately from installed game content.
+import { guides } from './guide/build.mjs'
 import { build } from 'esbuild'
 import { readFileSync, readdirSync, writeFileSync, copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { resolve, join, basename, dirname } from 'node:path'
@@ -75,12 +76,10 @@ if (cutoff === -1 || !page.includes('id="toolmenu"')) throw Error('Player markup
 const splash = read(join(here, 'launch.html'))
 const html = page.slice(0, cutoff)
   .replace('<body>', '<link rel="stylesheet" href="/launch.css"><body>')
-writeFileSync(join(folder, 'index.html'), html + splash + '<script type="module" src="/' + entry + '"></script></body></html>')
-writeFileSync(join(folder, 'robots.txt'), 'User-agent: *\nDisallow: /\n')
+const guideRoutes = guides(folder, html + splash + '<script type="module" src="/' + entry + '"></script></body></html>')
 
 const headers = {
   'X-Content-Type-Options': 'nosniff',
-  'X-Robots-Tag': 'noindex, nofollow, noarchive',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
   'Cross-Origin-Resource-Policy': 'same-origin',
@@ -97,6 +96,8 @@ writeFileSync(join(output, 'config.json'), JSON.stringify({
     { src: '/voices/(.*)', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
     { src: '/assets/(.*)', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
     { src: '/catalog.bin', headers: { 'Cache-Control': 'no-cache' }, continue: true },
+    { src: '/(?:assets|voices|_framework)/(.*)', headers: { 'X-Robots-Tag': 'noindex' }, continue: true },
+    ...guideRoutes,
     { handle: 'filesystem' },
   ],
 }, null, 2))

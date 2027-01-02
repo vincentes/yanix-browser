@@ -153,5 +153,9 @@ export function schoolWater({view,call,keys,signal,get,error,level,ids}){
   signal.addEventListener('abort',()=>{
     if(previous?.sweeping)effect('sweepMop',{active:false})
   },{once:true})
-  return {attach,inspect,key,gameAction,ready:()=>!!active||!!previous?.dip?.busy}
+  function reservedKeys(){
+    if(!active||previous?.dip?.busy||previous?.sweeping)return
+    return extra?['Key'+active,'KeyE']:['Key'+active]
+  }
+  return {attach,inspect,key,gameAction,reservedKeys,ready:()=>!!active||!!previous?.dip?.busy}
 }

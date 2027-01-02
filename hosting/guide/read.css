@@ -1,0 +1,62 @@
+:root{--paper:#fffcfa;--ink:#2e202b;--sub:#6c5762;--rose:#a7144e;--rule:#e6d9dc;--blush:#fce7ed}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{border-bottom:1px solid var(--rule)}
+header>div,.layout{width:min(1050px,91vw);margin:auto}
+header>div{display:flex;align-items:center;gap:21px;min-height:82px}
+a{color:var(--rose);text-decoration-thickness:1px;text-underline-offset:3px}
+a:hover{text-decoration-thickness:2px}
+a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #bb3168;outline-offset:4px}
+.wordmark{display:flex;align-items:center;gap:9px;color:var(--ink);font:bold 29px/1 Georgia,serif;letter-spacing:-1.1px;text-decoration:none}
+.subtitle{color:var(--sub);font-size:15px;border-left:1px solid var(--rule);padding-left:21px}
+.languages{display:flex;gap:12px;font:600 13px/1.35 system-ui,sans-serif;margin-left:auto}
+.languages a{color:var(--sub);text-decoration:none}
+.languages [aria-current],.languages a:hover{color:var(--rose);text-decoration:underline}
+.play,button{font:650 15px/1.4 system-ui,sans-serif;display:inline-block;color:white;background:var(--rose);padding:10px 19px;text-decoration:none;border:none;border-radius:6px;cursor:pointer}
+.play:hover,button:hover{background:#81133f}
+.play:before{content:'';display:inline-block;border:5px solid transparent;border-left:8px solid white;margin-right:4px}
+.subtitle+.play{margin-left:auto}
+.layout{display:grid;grid-template-columns:194px minmax(0,740px);gap:clamp(38px,7vw,92px);padding:48px 0 40px}
+aside>nav{position:sticky;top:28px;display:grid;gap:2px}
+aside a{display:block;font-size:15px;font-weight:520;color:var(--sub);padding:7px 13px;text-decoration:none;border-left:3px solid transparent}
+aside a:hover{color:var(--rose)}
+aside [aria-current]{color:var(--rose);background:var(--blush);border-color:currentColor;font-weight:670}
+details{display:none}
+h1,h2{font:700 clamp(37px,5vw,57px)/1.06 Georgia,serif;letter-spacing:-.045em;margin:0 0 16px;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,29px);line-height:1.19;letter-spacing:-.025em;margin:36px 0 9px}
+.intro{font-size:clamp(18px,2vw,21px);line-height:1.55;color:#543c4a;margin-bottom:27px}
+p{margin:0 0 15px;text-wrap:pretty}
+figure{margin:24px 0 34px}
+figure img,video{display:block;width:100%;height:auto;border-radius:6px;box-shadow:0 0 0 1px #2d122223;background:#211820}
+video{aspect-ratio:16/9;object-fit:contain}
+figcaption,footer,.check p{font-size:14px;color:var(--sub);line-height:1.5;margin-top:10px}
+footer{border-top:1px solid var(--rule);margin-top:52px;padding:20px 0}
+footer a{float:right;padding-left:13px}
+ol,ul{padding-left:25px;margin:12px 0}
+li{margin-top:10px;padding-left:4px}
+li::marker{color:var(--rose);font-weight:700}
+kbd{font:600 .86em ui-monospace,monospace;border:1px solid var(--rule);box-shadow:0 1px var(--rule);border-radius:4px;background:#fff;padding:1px 5px}
+table{border-collapse:collapse;width:100%;font-size:16px;margin:20px 0;line-height:1.4}
+th,td{text-align:left;vertical-align:top;padding:12px 10px;border-bottom:1px solid var(--rule)}
+th{font-weight:600}
+thead{color:var(--rose);background:var(--blush)}
+.check{border-block:1px solid var(--rule);padding:19px 0}
+.check p{margin-bottom:0}
+.search{font-weight:600;font-size:15px}
+input{width:100%;margin-top:6px;padding:10px 12px;border-radius:5px;font:inherit;font-weight:400;border:1px solid #b096a0;color:var(--ink)}
+@media(max-width:760px){
+  header>div{min-height:66px;gap:14px}
+  .wordmark{font-size:24px;gap:6px}
+  .wordmark img{width:23px;height:23px}
+  .languages{font-size:12px;gap:8px}
+  .play{padding:10px 13px;font-size:14px}
+  .layout{display:block;padding:0 0 24px}
+  .subtitle,aside>nav{display:none}
+  details{display:block;border-bottom:1px solid var(--rule);margin-bottom:27px}
+  summary{cursor:pointer;font-weight:600;color:var(--rose);padding:11px 0;font-size:15px}
+  details nav{padding-bottom:12px;display:grid;grid-template-columns:1fr 1fr}
+  h2{margin-top:29px}
+  th,td{padding:10px 5px;overflow-wrap:anywhere}
+  table{font-size:14px}
+}
+@media(max-width:380px){.play:before{display:none}header>div{gap:7px}.play{padding:9px}.languages{gap:6px}.wordmark{font-size:21px}}

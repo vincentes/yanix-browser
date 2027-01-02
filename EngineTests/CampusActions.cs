@@ -181,6 +181,32 @@ sealed partial class Player
                 for(int i=0;i<60;i++)Tick();
                 EventRequire(Station().Int("Shut")==0&&Station().Int("Open")==0,"Station stuck");
                 EventRequire(fallenStudents.Count==1&&Guest().Script.Child("Ragdoll").Int("Hidden")==0&&police.Int("HiddenCorpses")==0,"Lost guest on reopen");
+                if(iron&&args.Contains("save")&&!args.Contains("current")){
+                    bool CanClean()=>CurrentCampusActions().Any(a=>a.Key=="CleanExhibit");
+                    EventRequire(Station().Int("Bloody")!=0&&!CanClean(),"premature exhibit prompt");
+                    int bucket=cleanupBuckets.Keys.First();
+                    cleanupBuckets[bucket]["Full"]=1;
+                    SchoolCleanup("Take",additives.Values.First(a=>a.Script.Int("Bleach")==1).Key);
+                    SchoolCleanup("Pour",bucket);
+                    SchoolCleanup("Drop");
+                    SchoolCleanup("Take",mops.Keys.First());
+                    EventRequire(!CanClean(),"unprepared mop accepted");
+                    SchoolCleanup("Dip",bucket);
+                    Stand(player);
+                    EventRequire(CanClean()&&Use("CleanExhibit",entry.Key,0),"missing exhibit cleanup");
+                    EventRequire(root.Int("CanMove")==0&&!CanClean(),"repeated exhibit cleanup");
+                    for(int i=0;i<35;i++){
+                        if(i==4||i==14){
+                            Save();
+                            EventRequire(campusPose!=null&&root.Int("CanMove")==0,"exhibit cleanup lost its pose");
+                            EventRequire(campusDarkness is >0 and <1,"missing exhibit fade");
+                        }
+                        Tick();
+                    }
+                    EventRequire(Station().Int("Bloody")==0&&campusPose==null&&root.Int("CanMove")==1&&!CanClean(),"exhibit cleanup stuck");
+                    EventRequire(root.Child("Mop").Num("Bloodiness")==100f,"mop state lost");
+                    EventRequire(fallenStudents.Count==1&&police.Int("Deaths")==1,"exhibit cleanup duplicated outcome");
+                }
                 Console.WriteLine($"{key} student={id} male={Guest().Script.Int("Male")} passed");
             }
         }

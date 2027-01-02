@@ -780,7 +780,12 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     if(!mission&&school && hour<15.5 && pos.distanceTo(desk)<1.45){
       return {label:'Attend class',caption:'Go To Class',at:[desk.x,desk.y+1,desk.z],action:attend}
     }
-    if(cabinets?.holdAction()||cabinets?.holdKey()&&keys.has('KeyR'))return
+    if(cabinets?.holdAction()){
+      const reserved=cabinets.reservedKeys()
+      if(reserved&&!events?.active)return activity?.nearest(pos,look,null,reserved)
+      return
+    }
+    if(cabinets?.holdKey()&&keys.has('KeyR'))return
     const machine=cabinets?.nearest(pos)
     if(machine)return machine
     if(events?.active)return

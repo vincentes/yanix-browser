@@ -101,7 +101,7 @@ export function campusActions({call,clear,invoke,refresh,updateProps,updateRobot
     if(result?.message)notify(result.message)
     else if(!result?.ok)notify('No longer available',1000)
   }
-  function nearest(pos,look,normal){
+  function nearest(pos,look,normal,reserved){
     if(pose)return
     const now=performance.now()
     if(now>=until||!anchor||Math.hypot(pos.x-anchor.x,pos.y-anchor.y,pos.z-anchor.z)>1){
@@ -109,7 +109,7 @@ export function campusActions({call,clear,invoke,refresh,updateProps,updateRobot
       anchor={x:pos.x,y:pos.y,z:pos.z}
       until=now+180
     }
-    if(!options.length)return normal()
+    if(!options.length)return normal?.()
     const {site,hand}=selectCampusOptions(options,pos,look,clear)
     const rows=[]
     function add(o,key){
@@ -118,10 +118,10 @@ export function campusActions({call,clear,invoke,refresh,updateProps,updateRobot
       rows.push({key,button:buttons[key],hold:o.hold,at,label:o.label,caption:o.label,
         target:identity(o),campus:true,action:()=>use(o)})
     }
-    const available=['KeyE','KeyF','KeyR','KeyQ']
-    for(const o of site.slice(0,4))add(o,available.shift())
+    const available=['KeyE','KeyF','KeyR','KeyQ'].filter(key=>!reserved?.includes(key))
+    for(const o of site.slice(0,available.length))add(o,available.shift())
     if(!rows.length){
-      const original=normal()
+      const original=normal?.()
       if(!hand.length)return original
       if(original){
         rows.push(original,...original.alternates??[])

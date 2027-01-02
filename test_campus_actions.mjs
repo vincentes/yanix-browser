@@ -73,6 +73,14 @@ const campus=campusActions({
 const prompt=(normal=()=>{})=>campus.nearest(player,0,normal)
 const first=prompt()
 assert.deepEqual([first,...first.alternates].map(o=>o.key),['KeyE','KeyF','KeyQ','KeyR'])
+// The radio uses E and R, and nearby cleaning supplies use R. Neither
+// should remove the other equipment nor trigger two actions on one hold.
+const keysFor=reserved=>{
+  const choice=campus.nearest(player,0,null,reserved)
+  return [choice,...choice.alternates].map(row=>[row.label,row.key])
+}
+assert.deepEqual(keysFor(['KeyE','KeyR']),[['DisplayUnlock','KeyF'],['DisplayBreak','KeyQ']])
+assert.deepEqual(keysFor(['KeyR']),[['DisplayUnlock','KeyE'],['DisplayBreak','KeyF'],['DropDevice','KeyQ']])
 assert(requiresHold(first))
 assert(samePrompt(first,prompt()))
 assert(!samePrompt(first,{...first,target:'DisplayUnlock/22/0'}))
