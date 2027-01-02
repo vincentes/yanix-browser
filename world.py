@@ -477,6 +477,11 @@ class World:
                 continue
             o = obj.read()
             if kind == "GameObject":
+                # Both roots are active in the serialized school. Tag them
+                # before descending into the child meshes and colliders.
+                if self.level==12 and grid:
+                    if o.m_Name=="SchoolNewspaperBoard":self.variants[i]=2
+                    elif o.m_Name=="MetalDetectors":self.variants[i]=4
                 g[i] = (o.m_Name, self.visibility.get(i,o.m_IsActive), o.m_Layer)
             elif kind == "Transform":
                 tr[i] = o
@@ -560,6 +565,9 @@ class World:
         def grids(key):
             if classic is None:return (grid,)
             era=self.variants.get(key)
+            # The optional detector posts are outside the student navigation
+            # mask. Do not bake them into either year's permanent paths.
+            if era==4:return ()
             if era==3 and sale is not None:return (sale,)
             return modern if era==1 else (classic,) if era==2 else (*modern,classic)
 

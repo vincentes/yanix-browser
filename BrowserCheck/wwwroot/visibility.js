@@ -105,7 +105,7 @@ export function visibility(boxes,geometry,mask,props={}){
   // DoorScript.Start puts panels on layer 26, even when their serialized
   // layer differs. The panel is still visible when opened as a trigger.
   for(const box of boxes){
-    if(box.acousticDoor||box.sale){
+    if(box.acousticDoor||box.sale||box.detector){
       live.add(box.id)
       add(box,box.acousticDoor?26:box.layer)
     }else if(live.has(box.id))add(box,box.layer,true)

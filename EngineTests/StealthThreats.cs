@@ -25,6 +25,23 @@ sealed partial class Player
         Require(counts.GetProperty("snapped").GetInt32()==1,"Expected SnappedYandereScript");
         Require(counts.GetProperty("lowRep").GetInt32()==1,"Expected LowRepGameOverScript");
 
+        Require(SchoolDetectors()=="false"&&st.GetProperty("security").GetProperty("enabledDetectors").GetInt32()==0,
+            "Normal school day must start without metal detectors");
+        Require(!Call("MetalDetect").GetProperty("yandere").GetProperty("sprayed").GetBoolean(),
+            "Inactive detectors should ignore metal");
+        manager["MissionMode"]=1;
+        mission["MetalDetectors"]=1;
+        ConfigureDetectors();
+        Require(SchoolDetectors()=="true","Mission detector condition did not enable security");
+        manager["MissionMode"]=0;
+        mission["MetalDetectors"]=0;
+        ConfigureDetectors();
+        Require(SchoolDetectors()=="false","Mission security leaked into normal play");
+        Run("SchoolGlobals","set_HighSecurity",null,1);
+        ConfigureDetectors();
+        Require(SchoolDetectors()=="true"&&Call("State").GetProperty("security").GetProperty("enabledDetectors").GetInt32()==12,
+            "High security must activate all twelve detector sets");
+
         // 2. SecurityCamera -> MetalDetector (spray + screwdriver sabotage) -> SecuritySystem shutdown!
         var cam1=Call("CameraDetect",0,0);
         Require(cam1.GetProperty("security").GetProperty("evidence").GetBoolean(),"SecurityCamera should record evidence when Yandere is bloody");
@@ -36,6 +53,10 @@ sealed partial class Player
         int firstDetId=metalDetectors.Keys.First();
         Call("SabotageDetector",firstDetId);
         Require(metalDetectors[firstDetId].Script.Int("enabled")==0,"Screwdriver should disable MetalDetector");
+
+        ConfigureDetectors(restoring:true);
+        Require(SchoolDetectors()=="true"&&metalDetectors[firstDetId].Script.Int("enabled")==0,
+            "Restoring a sabotaged detector should retain the arch but leave it disabled");
 
         var noId=Call("ShutdownSecurity",0,0);
         Require(!noId.GetProperty("security").GetProperty("shutDown").GetBoolean(),"SecuritySystem should refuse shutdown without ID card");

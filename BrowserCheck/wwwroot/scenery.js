@@ -100,7 +100,7 @@ function addObjects(root,{data,read},mats,joints){
   }
 }
 
-export async function scenery(bytes,night=false,classic=false,sale=false){
+export async function scenery(bytes,night=false,classic=false,sale=false,detectors=false){
   const source=await packet(bytes)
   const {data,images,texture,read}=source
   const root=new T.Group()
@@ -113,7 +113,9 @@ export async function scenery(bytes,night=false,classic=false,sale=false){
     return {root,data,source,pedestrians,dispose:()=>release(root)}
   }
   const era=classic?2:1
-  const visible=item=>!item[5]||item[5]===era||item[5]===3&&!classic
+  // Variants 3 and 4 can change on checkpoint load. Retain their nodes
+  // so a different saved day can show or hide them without reloading cells.
+  const visible=item=>!item[5]||item[5]===era||item[5]===3&&!classic||item[5]===4
   data.boxes=data.boxes.filter(visible)
   const base=read(classic&&data.classicGrid?data.classicGrid:data.grid)
   const samples=base.slice()
@@ -130,8 +132,15 @@ export async function scenery(bytes,night=false,classic=false,sale=false){
     }
     return true
   }
+  function setDetectors(value){
+    if(detectors===value)return false
+    detectors=value
+    root.traverse(o=>{if(o.userData.era===4)o.visible=value})
+    return true
+  }
   setSale(sale)
-  return {root,data,samples,source,era,visible,setSale,get sale(){return open}}
+  return {root,data,samples,source,era,visible,setSale,get sale(){return open},
+    setDetectors,get detectors(){return detectors}}
 }
 
 function unload(group){
@@ -213,7 +222,10 @@ export function stream(campus,fetchBytes,canvas,onError,joints,prefs={}) {
       const group=new T.Group()
       if(mobile)group.userData.materials=new Set(chunks[k].data.objects.map(row=>row[2]))
       addObjects(group,chunks[k],mats,joints)
-      if(!campus.sale)for(const child of group.children)if(child.userData.era===3)child.visible=false
+      for(const child of group.children){
+        if(child.userData.era===3)child.visible=campus.sale
+        if(child.userData.era===4)child.visible=campus.detectors
+      }
       air.add(group)
       root.add(group)
       loaded.set(ids[k],group)

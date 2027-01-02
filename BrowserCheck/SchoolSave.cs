@@ -248,6 +248,7 @@ sealed partial class Player
         PrepareClassicMeetings(true);
         RestoreDialogue();
         RestoreOffice();
+        ConfigureDetectors(restoring:true);
         ClassicLine(ClassicMeetingAt(schoolClock.Num("HourTime")));
         ApplySchoolStance(root.Child("Stance").Int("current"));
         return CampusView(view);

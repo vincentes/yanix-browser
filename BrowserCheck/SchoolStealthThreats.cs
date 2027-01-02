@@ -198,6 +198,25 @@ sealed partial class Player
         }finally{fuel=savedFuel;}
     }
 
+    // MissionModeScript.Start handles condition 12 before we bind the
+    // scenery. A detector can be installed but sabotaged or switched off.
+    bool DetectorsInstalled=>manager.Int("MetalDetectors")!=0;
+    public string SchoolDetectors()=>JsonSerializer.Serialize(scene=="SchoolScene"&&DetectorsInstalled);
+    void ConfigureDetectors(bool restoring=false){
+        bool installed=Truth(Run("SchoolGlobals","get_HighSecurity",null))||
+            manager.Int("MissionMode")!=0&&mission.Int("MetalDetectors")!=0;
+        manager["MetalDetectors"]=I(installed);
+        mission.Child("MetalDetectorGroup")["active"]=I(installed);
+        foreach(var detector in metalDetectors.Values){
+            var s=detector.Script;
+            s.Child("gameObject")["active"]=I(installed);
+            if(!restoring||!installed){
+                s["enabled"]=s.Child("MyCollider")["enabled"]=I(installed);
+                s.Child("Prompt")["enabled"]=0;
+            }
+        }
+    }
+
     void TickStealthThreats(float dt){
         if(scene!="SchoolScene")return;
         var savedDelta=delta;delta=dt;
@@ -292,6 +311,7 @@ sealed partial class Player
                 }
                 case "MetalDetect":{
                     var det=id>0&&metalDetectors.TryGetValue(id,out var dp)?dp.Script:metalDetectors.Values.First().Script;
+                    if(!DetectorsInstalled||det.Int("enabled")==0)break;
                     det.Child("MissionMode")["enabled"]=0;
                     det.Child("MissionMode")["GameOverID"]=0;
                     root["enabled"]=1;root["Sprayed"]=0;
@@ -309,6 +329,7 @@ sealed partial class Player
                 }
                 case "SabotageDetector":{
                     var det=id>0&&metalDetectors.TryGetValue(id,out var dp)?dp.Script:metalDetectors.Values.First().Script;
+                    if(!DetectorsInstalled||det.Int("enabled")==0)break;
                     var screw=new Slot{{"WeaponID",6},{"Metal",1}};
                     root["Armed"]=1;root["Equipped"]=1;root.ArrayOf("Weapon")[1]=screw;root["EquippedWeapon"]=screw;
                     Press(det,"MetalDetectorScript",0);
@@ -512,5 +533,6 @@ sealed partial class Player
 
 public static partial class BrowserPlayer
 {
+    [JSInvokable] public static string SchoolDetectors()=>live!.SchoolDetectors();
     [JSInvokable] public static string SchoolStealth(string cmd,int id,int arg,float val)=>live!.SchoolStealth(cmd,id,arg,val);
 }

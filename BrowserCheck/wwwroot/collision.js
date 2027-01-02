@@ -12,7 +12,7 @@ export function collisionBoxes(boxes,slabs=false){
     const x=Math.abs(m[4]),y=Math.abs(m[5]),z=Math.abs(m[6]),dy=(x+y+z)*.5
     const tilted=2*dy-Math.max(x,y,z)>1e-5
     if(tilted&&!slabs&&y<dy&&/ramp|stair/i.test(name))continue
-    const box={name,layer,id,sale:variant===3,m,tilted,round}
+    const box={name,layer,id,sale:variant===3,detector:variant===4,m,tilted,round}
     if(projectBox(null,box,m[3],m[7],m[11],dy,m[0],m[8],m[1],m[9],m[2],m[10]))result.push(box)
   }
   return result

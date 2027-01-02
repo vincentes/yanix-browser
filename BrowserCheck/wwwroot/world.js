@@ -393,13 +393,18 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     return {view:currentView(),thumbnail:preview(canvas,subject)}
   }
   let campus,weekday=0
-  function saleCollisions(){
-    for(const box of boxes)if(box.sale)box.disabled=!campus.sale
+  function schoolCollisions(){
+    for(const box of boxes){
+      if(box.sale)box.disabled=!campus.sale
+      if(box.detector)box.disabled=!campus.detectors
+    }
   }
   async function restoreDay(){
     const day=call('SchoolWeekday')
-    if(campus.setSale(call('SchoolSale'))){
-      saleCollisions()
+    const saleChanged=campus.setSale(call('SchoolSale'))
+    const securityChanged=campus.setDetectors(call('SchoolDetectors'))
+    if(saleChanged||securityChanged)schoolCollisions()
+    if(saleChanged){
       height=ground(settings.grid,campus.samples)
       canvas.dataset.connected=call('RefreshSchoolGrid',campus.samples)
     }
@@ -1523,7 +1528,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     status.textContent=school?'Loading school grounds…':town?'Loading shopping street…':'Loading home…'
     try {
       const setup=async()=>{
-        const result=await scenery(await fetchBytes('world/'+(town?(classic?'Eighties':'')+'Street'+(night?'Night':''):classic&&!school?'EightiesHome':scene)),home&&night,classic,school&&call('SchoolSale'))
+        const result=await scenery(await fetchBytes('world/'+(town?(classic?'Eighties':'')+'Street'+(night?'Night':''):classic&&!school?'EightiesHome':scene)),home&&night,classic,school&&call('SchoolSale'),school&&call('SchoolDetectors'))
         if(done){result.dispose?.();return}
         const {root,data,samples}=result
         const markers=new Map(data.markers)
@@ -1533,7 +1538,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
         canvas.dataset.meshes=data.meshCount??data.meshes.length
         if(school){
           campus=result
-          saleCollisions()
+          schoolCollisions()
           height=ground(settings.grid,samples)
           doorSet=doors(settings.doors,boxes,call,canvas,classic,data.emergencyExit)
           sight=visibility(boxes,data.boxes,settings.templates[0].StudentScript.Mask.m_Bits,settings.props)

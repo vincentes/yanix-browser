@@ -50,6 +50,7 @@ sealed partial class Player
         PrepareFacilities();
         PrepareHandling();
         if(manager.Int("MissionMode")!=0)PrepareMission();
+        ConfigureDetectors();
         PrepareClubs();
         StartSchoolScreens();
         PrepareSchemeGuide();
