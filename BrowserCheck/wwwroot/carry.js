@@ -253,10 +253,22 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
     clearGuide()
     apply(call('SchoolWeight',true,0,weight.duration),'Lift')
   }
+  function pickupOption(item,index=item.button){
+    return {...prompt(index),at:item.at,label:item.prompt||'Pick up '+item.name,action(){clearGuide();change('Take',item.id)}}
+  }
   function nearest(pos,look){
     let best,score=2.8
     const scene=geometry?.()
     const options=display?.nearby(pos,scene)
+    for(const item of bag.props){
+      const meta=settings.props[item.id]
+      if(!item.active||item.stocked||item.locked||models.get(item.id)?.falling||!pickupReach(scene,pos,item,meta?.reachIds??meta?.ids,legacyLid))continue
+      const [x,,z]=item.at,dx=x-pos.x,dz=z-pos.z
+      const dist=Math.hypot(dx,dz)
+      const aim=(Math.sin(look)*dx+Math.cos(look)*dz)/(dist||1)
+      const d=dist+.46*(1-aim)
+      if(d<score){score=d;best=item}
+    }
     if(options){
       const [first,...alternates]=options.map(({id,button,at,label})=>({
         ...prompt(button),at,label,caption:label,action(){
@@ -266,16 +278,10 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
           if(id!==0&&bag.weaponCase.open)effect('open',{at})
         }
       }))
+      // Two of the office tapes share the key's reach. Taking a tape
+      // shouldn't require stealing the key first.
+      if(options[0].id===0&&best?.type==='CollectibleScript')alternates.push(pickupOption(best,3))
       return {...first,alternates}
-    }
-    for(const item of bag.props){
-      const meta=settings.props[item.id]
-      if(!item.active||item.stocked||item.locked||models.get(item.id)?.falling||!pickupReach(scene,pos,item,meta?.reachIds??meta?.ids,legacyLid))continue
-      const [x,,z]=item.at,dx=x-pos.x,dz=z-pos.z
-      const dist=Math.hypot(dx,dz)
-      const aim=(Math.sin(look)*dx+Math.cos(look)*dz)/(dist||1)
-      const d=dist+.46*(1-aim)
-      if(d<score){score=d;best=item}
     }
     for(const item of bag.purchases){
       if(item.carried)continue
@@ -323,7 +329,7 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
       const action=best===bag.weight?lift:()=>{clearGuide();change('Take',best.id)}
       return {...prompt(3),at,caption:best.caption,label:best.caption,action}
     }
-    if(best)return {...prompt(best.button),at:best.at,label:best.prompt||'Pick up '+best.name,action(){clearGuide();change('Take',best.id)}}
+    if(best)return pickupOption(best)
     let choice
     for(const p of bag.work){
       const [x,y,z]=p.at,dx=x-pos.x,dz=z-pos.z

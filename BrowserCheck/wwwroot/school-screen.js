@@ -211,12 +211,13 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
     }:null
     record(screen,entries,handset)
   }
-  let closeup=false,chaseInset=0
-  function cinematic(value,chase=false){
+  let closeup=false,chaseInset=0,interrupted=false
+  function cinematic(value,chase=false,blocked=false){
     // Preserve the right margin inside the playable viewport while the
     // reporter's camera occupies the right edge of the screen.
     const inset=chase?2048*definition.reaction.chase.rect.w:0
-    if(closeup===value&&inset===chaseInset)return
+    if(closeup===value&&inset===chaseInset&&interrupted===blocked)return
+    interrupted=blocked
     closeup=value
     chaseInset=inset
     paintHud()
@@ -323,7 +324,7 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
     const clockFont=entries.find(e=>e.node.id===134290)?.widget.font||noticeFont
     const face=art.fonts.get(clockFont)
     const retro=clockFont!==noticeFont
-    const hint=!modal&&!hidingHud&&!watching&&!policeCalled&&!weaponPanels&&!visionAlpha&&!chaseInset&&hints.current(performance.now())
+    const hint=!modal&&!interrupted&&!hidingHud&&!watching&&!policeCalled&&!weaponPanels&&!visionAlpha&&!chaseInset&&hints.current(performance.now())
     const lines=itemLines(hint,touch(),padMode())
     const message=lines.join('\n')
     if(itemStatus.textContent!==message)itemStatus.textContent=message
@@ -521,7 +522,7 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
     },
     resetItems(){hints.reset();itemStatus.textContent=''},
     ready,clock,notify,item,pickup,option,cinematic,struggle,weapons,holdPrompt,get holding(){return pressed},get secondaryHolding(){return secondaryHolding},thumbnail,photograph,aim,texture,drawLabel,drawSprite,speech,eventCaption,get lesson(){return modal?.state?.view},
-    get navigation(){return !hud.hidden&&!viewfinder&&!closeup&&!hidingHud&&!watching&&!weaponPanels},
+    get navigation(){return !hud.hidden&&!interrupted&&!viewfinder&&!closeup&&!hidingHud&&!watching&&!weaponPanels},
     hide(){hud.hidden=true}}
 
 }

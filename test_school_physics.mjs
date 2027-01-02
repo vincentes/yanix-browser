@@ -398,6 +398,7 @@ if(process.argv[2]){
   const {readFile}=await import('node:fs/promises')
   const {gunzipSync}=await import('node:zlib')
   const {unpack}=await source('packet.js')
+  const {pickupReach}=await source('school-item-physics.js')
   const root=process.argv[2]
   const index=JSON.parse(await readFile(root+'/index.json'))
   async function asset(path){
@@ -410,9 +411,24 @@ if(process.argv[2]){
   const {data,read}=unpack(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length))
   const furniture=read(data.furniture,Float32Array)
   for(const era of [1,2]){
-    const solids=collisionBoxes(data.boxes.filter(r=>!r[5]||r[5]===era))
+    const layout=data.boxes.filter(r=>!r[5]||r[5]===era)
+    const solids=collisionBoxes(layout)
     const height=ground(settings.grid,read(era===1?data.grid:data.classicGrid))
     const gate=doors(settings.doors,solids,()=>assert.fail('Unexpected manual door'),{dataset:{}},era===2,data.emergencyExit)
+    // The open face of each cabinet must be reachable from a standing
+    // position. Its back wall must stop the same pickup at the same range.
+    const scene={boxes:solids,slabs:collisionBoxes(layout,true)}
+    for(const [id,at,front,back] of [
+      [275504,[27.94,4.86,-6.635],point(27.94,-7.435,4),point(27.94,-5.835,4)],
+      [282270,[24.06,4.86,-6.65],point(24.06,-7.45,4),point(24.06,-5.85,4)],
+      [279416,[29.46,1.18,-17.4957],point(29.46,-16.6957),point(29.46,-18.2957)]
+    ]){
+      const item={id,at,type:'CraftableItemScript',distance:1}
+      const ids=settings.props[id].reachIds??settings.props[id].ids
+      assert.ok(canOccupy(front,solids,stand,height),'Standing at supply '+id)
+      assert.ok(pickupReach(scene,front,item,ids),'Open shelf '+id)
+      assert.ok(!pickupReach(scene,back,item,ids),'Wall behind '+id)
+    }
     // Solid divider in the locker building, with a clear path around its end.
     for(const sign of [-1,1]){
       const p=point(-22+sign,46)

@@ -62,6 +62,23 @@ const target={at:[0,.82,.47],distance:.5}
 const desk={...wall,disabled:false,z:.55,y:.4,dy:.4,d:.25,id:31}
 const own={...desk,layer:15,y:.87,dy:.08,id:32}
 const view={boxes:[desk,own,wall]},pos=scene.pos
+for(const [id,support] of [[275504,104053],[282270,103869],[279416,104398]]){
+  const material={id,type:'CraftableItemScript',at:[0,1,.65],distance:1}
+  const shelf={...wall,id:support,disabled:false,z:.65,d:.2}
+  const store={boxes:[shelf]}
+  assert.equal(pickupReach(store,pos,material),true)
+  assert.equal(pickupReach(store,pos,{...material,id:0}),false)
+  assert.equal(pickupReach(store,pos,{...material,type:'WeaponScript'}),false)
+  assert.equal(pickupReach(store,pos,{...material,at:[0,1,1.1]}),false)
+  assert.ok(shot(.02,10,[0,1,0],[0,0,5],store).t>0)
+  store.boxes.push({...wall,disabled:false})
+  assert.equal(pickupReach(store,pos,material),false)
+}
+const book={name:'Manga 14',type:'CollectibleScript',at:[0,.76,1.3],distance:1}
+assert.equal(pickupReach({boxes:[]},pos,book),true)
+assert.equal(pickupReach({boxes:[]},pos,{...book,name:'Cassette 4'}),false)
+assert.equal(pickupReach({boxes:[{...wall,disabled:false}]},pos,book),false)
+assert.equal(pickupReach({boxes:[]},pos,{...book,at:[0,.76,1.5]}),false)
 assert.equal(pickupReach(view,pos,target,[32]),true)
 assert.equal(pickupReach(view,pos,target,[]),false)
 assert.equal(pickupReach(view,pos,{...target,at:[0,.82,.51]},[32]),false)

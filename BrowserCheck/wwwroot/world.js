@@ -305,7 +305,8 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       contact={...activity.pose,freeze:true,stopAiming:true,scripted:true}
     }
     confrontation=result.notice
-    schoolView?.cinematic(!!confrontation,!!result.ui?.chase)
+    const interrupted=!!result.loss||!!(contact?.freeze&&!contact.scripted)
+    schoolView?.cinematic(!!confrontation,!!result.ui?.chase,interrupted)
     if(confrontation){
       if(!canvas.dataset.confrontation){
         bag.refresh()

@@ -66,17 +66,26 @@ function contact(b,x,y,z,dx,dy,dz,r){
   return Infinity
 }
 
+// The open lab and Home Ec cabinets each have a single solid box enclosing
+// their shelves. Only the pickup inside can target that box. Other colliders
+// still occlude it, including the wall directly behind each cabinet.
+const shelfByItem=new Map([[275504,104053],[282270,103869],[279416,104398]])
+
 // PromptScript tests the horizontal distance to the object, then casts
 // from the eyes. The item's own compound collider is a successful hit.
 export function pickupReach(scene,pos,item,ids,legacyLid){
   if(scene?.stance)return false
   const [x,y,z]=item.at,dx=x-pos.x,dz=z-pos.z
-  const radius=item.distance||1
+  // The books sit on tables flanked by chairs. The player capsule can be
+  // more than a metre away even when pressed against the edge.
+  const tableBook=item.type==='CollectibleScript'&&item.name?.startsWith('Manga ')
+  const radius=tableBook?Math.max(1.45,item.distance||0):item.distance||1
   if(dx*dx+dz*dz>=radius*radius||y-pos.y>2.14||pos.y-y>.85)return false
   if(!scene)return true
   const eye=pos.y+1.52
+  const shelf=item.type==='CraftableItemScript'?shelfByItem.get(item.id):undefined
   for(const box of candidates(scene,x,z,radius,false)){
-    if(box===legacyLid||ids?.includes(box.id))continue
+    if(box===legacyLid||ids?.includes(box.id)||shelf!==undefined&&box.id===shelf)continue
     if(contact(box,pos.x,eye,pos.z,dx,y+.04-eye,dz,0)<1)return false
   }
   return true
