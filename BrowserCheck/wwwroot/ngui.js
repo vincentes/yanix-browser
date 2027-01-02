@@ -1,6 +1,7 @@
 // Renderer for the recovered NGUI components. Layout, visibility and text
 // are taken from the same component references that the CIL controller sees.
 import {touchReplacesFooter} from './touch-menus.js'
+import {touchCalendar} from './ngui-calendar.js'
 import {padMode} from './controller.js'
 import {theme,art} from './skin.js'
 import {liveStoryPanel,attachStoryPanel} from './story-panel.js'
@@ -365,6 +366,8 @@ function draw(record){
     const size=Math.min(width*.48,height*.866,Math.max(1,height-rail-16))
     frame={sx:size/1000,sy:size/1000,y:size*.05-rail/2}
   }
+  const fitCalendar=directFooter&&scene==='CalendarScene'?
+    touchCalendar(s,width,height,document.querySelector('.touchRail')?.offsetHeight??0):null
   const project=projection(s,width,height,frame)
   const hits=record.hits=[]
   const controls=[],interactive=Object.keys(bindings??{}).length>0
@@ -382,7 +385,7 @@ function draw(record){
     if(footer&&(directFooter||widget.kind==='UISprite'))continue
     const w={...widget}
     const transform=project(node)
-    if(!transform)continue
+    if(!transform||fitCalendar&&!fitCalendar(node,w,transform))continue
     const [a,b,c,d,x,y]=transform
     const sx=Math.hypot(a,b),sy=Math.hypot(c,d)
     if(sx<.0001||sy<.0001)continue

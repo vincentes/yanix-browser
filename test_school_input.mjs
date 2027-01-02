@@ -251,6 +251,32 @@ console.log('PASS school posture, vision, trail, moving targets, prompt timing, 
 }
 
 {
+  const {touchCalendar}=await script('ngui-calendar')
+  for(const era of [0,1])for(const [width,height,rail] of [[320,568,54],[390,844,75],[768,1024,60],[568,320,54],[844,390,72]]){
+    const fit=touchCalendar({era,confirmSkip:true},width,height,rail)
+    const panel={name:'SkipConfirmationWindow'}
+    const modal={},at=[]
+    assert(fit({name:'ConfirmationBG',parent:panel},modal,at))
+    assert.equal(fit({name:'YesButton',parent:panel},{},[]),false)
+    assert.equal(fit({name:'ConfirmationYes',parent:panel},{},[]),false)
+    assert(at[5]+modal.h/2<height-rail)
+    const tile={h:0},t=[1,0,0,1,width/2,height*.625]
+    const elements=[]
+    elements[12]=-.5+(era?0:1/60)
+    fit({name:'Highlight',m:{elements}},tile,t)
+    assert(t[5]+tile.h/2<at[5]-modal.h/2)
+    if(width<height){
+      const day={text:'MONDAY'},pos=[]
+      elements[12]=-.5
+      fit({name:'DayName',parent:{name:'Day'},m:{elements}},day,pos)
+      assert(Math.abs(pos[4]-t[4])<.1)
+      assert(day.size>=18)
+      assert.equal(day.text,era||width<650?'MON':'MONDAY')
+    }
+  }
+  console.log('PASS touch calendar day alignment and confirmation spacing in both eras')
+}
+{
   const {titleActions,departureOptions,touchReplacesFooter,schemeActions}=await script('touch-menus')
   const bar=(...hints)=>({querySelectorAll:()=>hints.map(([action,textContent])=>({
     dataset:{action},querySelector:()=>({textContent}),
