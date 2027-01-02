@@ -1,6 +1,6 @@
 # Yanix Browser
 
-[Play Yandere Simulator online](https://yanix.app/) or [start in the bedroom](https://yanix.app/?play=1). See the [player guide](https://yanix.app/about).
+[Play Yandere Simulator online](https://yanix.app/) or [start in the bedroom](https://yanix.app/?play=1). See the [player guide](https://yanix.app/about) or [watch a minute of gameplay](https://www.youtube.com/watch?v=16M6gnOcmZw).
 
 Yanix is an independent browser version of Yandere Simulator. Choose 2026 or 1980s Mode and play with a keyboard, mouse or touchscreen. No account or installer is required. YandereDev publishes the [original Windows game](https://yanderesimulator.com/download/) separately.
 

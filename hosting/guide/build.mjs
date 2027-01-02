@@ -6,6 +6,8 @@ import {es,pt} from './translations.mjs'
 
 const here=fileURLToPath(new URL('.',import.meta.url))
 const origin='https://yanix.app'
+const trailer='https://www.youtube.com/watch?v=16M6gnOcmZw'
+const watchLabel={en:'Watch on YouTube',es:'Ver en YouTube','pt-BR':'Assistir no YouTube'}
 const title='Yandere Simulator Online — Play in Your Browser | Yanix'
 const description='Play Yandere Simulator in your browser on a computer or phone. Choose 2026 or 1980s Mode, with touch controls and local saves. No installer or account required.'
 const game={ '@type':['VideoGame','WebApplication'],'@id':origin+'/#game',name:'Yanix',alternateName:'Yandere Simulator Online',
@@ -24,7 +26,8 @@ function metadata(lang,key,path,name,desc,image){
   const url=origin+path
   const page={'@type':'WebPage','@id':url+'#page',url,name,description:desc,inLanguage:lang,about:{'@id':game['@id']}}
   if(key==='about')page.video={'@type':'VideoObject',name:'Yandere Simulator in your browser',description:locales[lang].pages[key].caption,
-    thumbnailUrl:origin+'/guide/school.jpg',contentUrl:origin+'/guide/launch.mp4',duration:'PT1M',uploadDate:'2027-01-01T20:43:00-03:00'}
+    thumbnailUrl:origin+'/guide/school.jpg',contentUrl:origin+'/guide/launch.mp4',sameAs:trailer,
+    duration:'PT1M',uploadDate:'2027-01-02T00:55:00-03:00',inLanguage:'en'}
   const variants=langs(key)
   return `<title>${esc(name)}</title>
 <meta name="description" content="${esc(desc)}">
@@ -78,7 +81,7 @@ ${p.controls||p.check?'<script defer src="/guide/help.js"></script>':''}
 <span class="subtitle">${guide}</span>${languages}<a class="play" href="/">${play}</a></div></header>
 <div class="layout"><aside><nav aria-label="${guide}">${links}</nav><details><summary>${guide}</summary><nav>${links}</nav></details></aside>
 <main><article><h1>${esc(p.heading)}</h1><p class="intro">${esc(p.intro)}</p>
-${media?`<figure>${media}<figcaption>${esc(p.caption)}</figcaption></figure>`:''}
+${media?`<figure>${media}<figcaption>${esc(p.caption)}${p.video?` <a href="${trailer}">${watchLabel[lang]}</a>`:''}</figcaption></figure>`:''}
 ${p.controls?controls:''}${p.check?check:''}${p.body}
 </article><footer><a href="https://github.com/vincentes/yanix-browser">GitHub</a>${note}</footer></main></div>
 </body></html>`
@@ -109,7 +112,8 @@ export function guides(folder,html){
   write(verification,'google-site-verification: '+verification)
   const indexKey='2e28a7302637490ba1c990fe6de893a1'
   write(indexKey+'.txt',indexKey)
-  write('index.html',html.replace('<title>Yandere Simulator</title>',metadata('en','', '/',title,description,'school'))
+  const bing='<meta name="msvalidate.01" content="A87478AC80605D3B755B939FF251DC68">'
+  write('index.html',html.replace('<title>Yandere Simulator</title>',bing+'\n'+metadata('en','', '/',title,description,'school'))
     .replace('<button id="inspect"','<a class="guideLink" href="/about" target="_blank" rel="noopener">Player guide</a>\n          <button id="inspect"'))
   return routes
 }

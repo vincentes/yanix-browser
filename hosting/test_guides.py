@@ -26,6 +26,12 @@ def test(site):
             assert page.locator('meta[name=description]').get_attribute('content')
             graph = json.loads(page.locator('script[type="application/ld+json"]').text_content())['@graph']
             assert graph[1]['url'] == url and 'VideoGame' in graph[0]['@type']
+            if path == '/':
+                assert page.locator('head meta[name="msvalidate.01"]').get_attribute('content')
+            if path.endswith('/about'):
+                video = graph[1]['video']
+                assert home + page.locator('video source').get_attribute('src') == video['contentUrl']
+                assert page.locator('figcaption a').get_attribute('href') == video['sameAs']
             for link in page.locator('a[href^="/"]').all():
                 assert home + urlsplit(link.get_attribute('href')).path in urls, url
             for width in [320, 390, 768, 1280]:
@@ -45,6 +51,8 @@ def test(site):
         p.evaluate('document.querySelector("video").play()')
         p.wait_for_function('document.querySelector("video").currentTime > 0')
         assert p.locator('track').count() == 1
+        p.evaluate('document.querySelector("video").textTracks[0].mode = "hidden"')
+        p.wait_for_function('document.querySelector("video").textTracks[0].cues?.length === 6')
         print('PASS controls filter, browser check and captioned video playback')
         browser.close()
 
