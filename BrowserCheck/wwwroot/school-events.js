@@ -69,8 +69,8 @@ export function schoolEvents({settings,call,view,refresh,witnesses,...options}){
       })
     }
   }
-  function tick(dt,crowd){
-    if((remaining-=dt)>0)return
+  function tick(dt,crowd,action=false){
+    if(!action&&(remaining-=dt)>0)return
     const event=call('SchoolEvents')
     notes.update(event.locker,event.help)
     crowd.displayLocker(event.locker)

@@ -125,6 +125,7 @@ export function bedroom({host,model,definition,renderer,get,call,transition,sign
   }
   function close(){
     display(null)
+    canvas.style.background=''
     record=state=null
     canvas.remove()
     departure.clear()
@@ -147,6 +148,16 @@ export function bedroom({host,model,definition,renderer,get,call,transition,sign
       })
     }
     const next=record={s,scene,canvas,entries:[],send,bindings,hits:[]}
+    if(tag==='Hardware'||tag==='Prisoner'){
+      const index=tag==='Hardware'?state.choice:state.selected
+      const labels=tag==='Hardware'?nodes.filter(n=>n.name==='Label'&&n.widgets[0]?.text).slice(1,11):[]
+      next.hit=node=>{
+        if(s.confirming||s.playing)return
+        const n=tag==='Hardware'?labels.findIndex(label=>label.t===node.id)+1:
+          Number(/^Option(\d+)Label$/.exec(node.name)?.[1])
+        if(n)return ()=>n===index?send('A'):send(...Array(Math.abs(n-index)).fill(n>index?'Down':'Up'))
+      }
+    }
     if(s.homePhone)next.hit=(node,widget)=>pauseHit({node,widget},{
       state:s,input:send,select:n=>choose(n,3,'A'),
       choose:n=>choose(n,s.album||s.files?5:1),
@@ -227,6 +238,22 @@ export function bedroom({host,model,definition,renderer,get,call,transition,sign
         }
       }
       if(state.homePhone){paint();return}
+      // The downstairs room isn't part of the bedroom mesh. Keep its
+      // controller and menu active over the existing home camera.
+      if(state.tag==='Prisoner'){
+        if(state.playing){
+          departure.clear()
+          record=null
+          canvas.dataset.tag=state.tag
+          canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height)
+          canvas.style.background='#170e1b'
+        }else{
+          canvas.style.background=''
+          paint()
+        }
+        return
+      }
+      canvas.style.background=''
       const [x,y,z]=state.camera
       target.set(x,y,-z)
       if(state.tag==='Scheme'){
@@ -260,6 +287,11 @@ export function bedroom({host,model,definition,renderer,get,call,transition,sign
     decor?.update(state,dt)
     if(!state)return false
     if(state.homePhone)return true
+    if(state.tag==='Prisoner'&&state.playing){
+      clock+=dt
+      if(clock>=.08){clock-=.08;send('Step:30')}
+      return true
+    }
     const intro=state.tag==='Scheme'
     if(intro&&!waiting&&(settling>0||![5,7].includes(state.phase))){
       settling-=dt

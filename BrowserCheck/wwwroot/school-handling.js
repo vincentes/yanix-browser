@@ -3,7 +3,7 @@ import {FallenRig} from './fallen-motion.js'
 
 // School geometry is streamed in world space. Transform each original mesh
 // around its own hinge and apply the current pose to late-arriving chunks.
-function joint(){
+export function joint(){
   const nodes=new Map(),change=new T.Matrix4()
   let visible=true
   function apply(node,base){
@@ -13,6 +13,7 @@ function joint(){
   }
   return {
     attach(node){
+      node.matrixAutoUpdate=false
       nodes.set(node,node.matrix.clone())
       apply(node,nodes.get(node))
       node.userData.unregister=()=>nodes.delete(node)
@@ -284,5 +285,5 @@ export function schoolHandling({settings,classic,bag,call,canvas,geometry,clearG
     hand=actor.joint(settings.hands[0].joint)
     armed=new T.Matrix4().set(...settings.hands[0].offset)
   }
-  return {bind,init,restore,step,draw,nearest,get busy(){return !!active?.action}}
+  return {bind,init,restore,step,draw,nearest,refresh(pos){sync(invoke(0,-1,0,pos))},get busy(){return !!active?.action}}
 }

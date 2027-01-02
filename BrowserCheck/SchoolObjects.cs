@@ -8,6 +8,7 @@ sealed partial class Player
     // inputs. Send the changed transforms without driving the inventory menu.
     readonly Dictionary<int,(bool active,bool ground,int holder,int slot,Vector3 at)> toolState=[];
     static int ToolHolder(Slot item){
+        if(item.Int("AssignmentOwner")>0)return item.Int("AssignmentOwner");
         if(item.Read("Returner") is Slot student&&student.Read("RightHand") is Slot hand&&
            item.Child("transform").Read("parent")==hand)return student.Int("StudentID");
         return 0;

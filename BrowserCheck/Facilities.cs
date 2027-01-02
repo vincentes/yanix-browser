@@ -69,6 +69,7 @@ sealed partial class Player{
         if(Equipped!=null)Run("YandereScript","Unequip",root);
         // A single off-screen change. The renderer keeps the regular school outfit.
         var outfit=root["Schoolwear"];
+        bool cleanUniform=root.Int("Schoolwear")>0&&root.Int("WearingRaincoat")==0&&police.Int("BloodyClothing")>0;
         root["Schoolwear"]=0;
         try{
             s.Child("BatheSpot")["position"]=root.Child("transform").Child("position");
@@ -80,6 +81,15 @@ sealed partial class Player{
                 if(root.Int("Bathing")!=0)PlayerAction("Bathing");
             }
         }finally{root["Schoolwear"]=outfit;}
+        // This changing room replaces the whole outfit off screen. No dropped
+        // clothing object exists to account for the worn uniform afterwards.
+        if(cleanUniform&&root.Num("bloodiness")==0){
+            police["BloodyClothing"]=police.Int("BloodyClothing")-1;
+            if(root.Int("ClubAttire")==0&&root.Int("Schoolwear")!=2){
+                string stock=root.Int("CurrentUniformOrigin")==1?"OriginalUniforms":"NewUniforms";
+                manager[stock]=manager.Int(stock)+1;
+            }
+        }
     }
     void Press(Slot s,string kind,int index){
         var prompt=s.Child("Prompt");
@@ -109,7 +119,8 @@ sealed partial class Player{
                 float before=inventory.Num("Money");
                 Press(s,p.Type,0);
                 if(inventory.Num("Money")<before){
-                    if(s.Int("SnackMachine")!=0)snacks++;
+                    if(s.Int("Sabotaged")!=0)note="The machine is jammed.";
+                    else if(s.Int("SnackMachine")!=0)snacks++;
                     else drinks++;
                 }
                 break;

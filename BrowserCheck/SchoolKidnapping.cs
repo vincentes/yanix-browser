@@ -83,6 +83,24 @@ sealed partial class Player
         }finally{fuel=savedFuel;}
     }
 
+    void PrepareCaseRagdoll(Slot rag){
+        var st=rag.Child("Student");
+        EnsureStudentEliminationFields(st);
+        st.Child("OsanaHairL").Child("transform")["localScale"]=Vec(1,1,1);
+        st.Child("OsanaHairR").Child("transform")["localScale"]=Vec(1,1,1);
+        var cos=st.Child("Cosmetic");
+        int hs=cos.Int("Hairstyle");
+        if(cos.Read("FemaleHair") is not object?[] fh||fh.Length<=hs){
+            var arr=new object?[Math.Max(hs+1,10)];
+            for(int i=0;i<arr.Length;i++)arr[i]=new Slot{{"active",1}};
+            cos["FemaleHair"]=arr;
+        }
+        if(st.Read("InstrumentBag") is not object?[] ib||ib.Length<=st.Int("ClubMemberID")){
+            var arr=new object?[Math.Max(st.Int("ClubMemberID")+1,6)];
+            st["InstrumentBag"]=arr;
+        }
+    }
+
     void TickKidnapping(float dt){
         if(scene!="SchoolScene")return;
         var savedDelta=delta;
@@ -165,21 +183,7 @@ sealed partial class Player
                 case "StoreVictim":{
                     if(tranqCase==null)throw new InvalidOperationException("No TranqCaseScript");
                     var rag=EnsureCorpse(arg);
-                    var st=rag.Child("Student");
-                    EnsureStudentEliminationFields(st);
-                    st.Child("OsanaHairL").Child("transform")["localScale"]=Vec(1,1,1);
-                    st.Child("OsanaHairR").Child("transform")["localScale"]=Vec(1,1,1);
-                    var cos=st.Child("Cosmetic");
-                    int hs=cos.Int("Hairstyle");
-                    if(cos.Read("FemaleHair") is not object?[] fh||fh.Length<=hs){
-                        var arr=new object?[Math.Max(hs+1,10)];
-                        for(int i=0;i<arr.Length;i++)arr[i]=new Slot{{"active",1}};
-                        cos["FemaleHair"]=arr;
-                    }
-                    if(st.Read("InstrumentBag") is not object?[] ib||ib.Length<=st.Int("ClubMemberID")){
-                        var arr=new object?[Math.Max(st.Int("ClubMemberID")+1,6)];
-                        st["InstrumentBag"]=arr;
-                    }
+                    PrepareCaseRagdoll(rag);
                     rag["Tranquil"]=1;
                     root["Dragging"]=1;
                     root["Ragdoll"]=rag.Child("gameObject");

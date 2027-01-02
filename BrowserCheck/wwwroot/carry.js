@@ -191,15 +191,10 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
       if(p.ready)return ['Activate incinerator',0]
     }
     if(p.type==='VendingMachineScript')return [p.caption,0]
-    if(p.type==='BentoScript'&&!p.used&&hour()<13){
-      const keys=['Emetic','Lethal','Sedative','Headache']
-      const i=keys.findIndex(k=>bag.supplies[k]>0)
-      if(i!==-1)return [p.name+'   '+keys[i],i]
-    }
   }
   function use(p,index){
     clearGuide()
-    bag=inventory(call('Facility',p.id,index,p.type==='BentoScript'?witnesses():[]))
+    bag=inventory(call('Facility',p.id,index,[]))
     if(bag.message)notify(bag.message)
     sync()
   }
@@ -255,7 +250,7 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
       return {...first,alternates}
     }
     for(const item of bag.props){
-      if(!item.active||models.get(item.id)?.falling||!pickupReach(scene,pos,item,settings.props[item.id]?.ids,legacyLid))continue
+      if(!item.active||item.locked||models.get(item.id)?.falling||!pickupReach(scene,pos,item,settings.props[item.id]?.ids,legacyLid))continue
       const [x,,z]=item.at,dx=x-pos.x,dz=z-pos.z
       const dist=Math.hypot(dx,dz)
       const aim=(Math.sin(look)*dx+Math.cos(look)*dz)/(dist||1)
@@ -434,7 +429,7 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
         else change('Menu',number)
       }
     },
-    tick,tickMenu,weightEvent,get wheelOpen(){return !!(panels&1)},get working(){return !!work||bag.degloving||bag.weight.lifting},get boxed(){return !!box},
+    tick,tickMenu,weightEvent,weightDrop:frame=>weight?.flight(frame),get wheelOpen(){return !!(panels&1)},get working(){return !!work||bag.degloving||bag.weight.lifting},get boxed(){return !!box},
     get weapon(){return inHand()?.group},
     animateTool(tool,complete){inHand()?.animate(tool,complete)},
     get snack(){return bag.snack},get equipped(){return bag.equipped},get name(){return bag.slots[bag.equipped]},

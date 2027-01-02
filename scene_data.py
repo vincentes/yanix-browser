@@ -97,6 +97,8 @@ CONTROLLERS[12].update({'MopScript','MopHeadScript'})
 CONTROLLERS[12].update({'ManholeScript','DumpsterHandleScript','FallCheckerScript','TarpScript','MechaScript'})
 CONTROLLERS[12].update({
     'PowerSwitchScript','PowerOutletScript','ElectrifiedPuddleScript','WaterCoolerScript',
+    'MaskingTapeScript','GenericPromptScript','StringTrapScript','SabotageAirUnitScript','InstantDeathColliderScript',
+    'BucketPourScript','DeathColliderScript','PillowScript','DisplayCaseScript',
     'MatchTriggerScript','BlowtorchScript','GasLeakScript','BarrelScript',
     'FallingObjectScript','StudentCrusherScript','FanCoverScript','CutRopeScript','RooftopScript',
     'DrainPoolScript','PoolSwitchScript','PoolSignScript','ToiletEventScript','BatheEventScript'

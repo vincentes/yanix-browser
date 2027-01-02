@@ -142,7 +142,7 @@ sealed partial class Player
             fuel = 300000; Run("ClockScript", "Update", c);
             FacilityTick();
             SchoolHudTick();
-            if(challenge)Run("MissionModeScript","Update",mission);
+            if(challenge)UpdateMission();
         }
         fuel=100000;
         float atmosphere=Truth(Run("SchoolGlobals","get_SchoolAtmosphereSet",null))

@@ -34,7 +34,7 @@ PANELS={
     9:{237:'Calendar',206:'Stats'},
     10:{24888:'Directory',21953:'Directory',23637:'Exit',23479:'Anime',25735:'Sleep',22368:'Internet',22530:'Internet',23853:'Cyberstalk',
         22396:'Corkboard',22403:'Corkboard',23376:'Corkboard',26081:'Corkboard',25145:'Games',22046:'Games',23546:'Scheme',23327:'Scheme',33120:'Scheme',21577:'Shrine',25156:'Manga',21614:'BringItem',
-        25785:'PartTime',23524:'Cooking',22553:'Carrot',35481:'Hardware'},
+        25785:'PartTime',23524:'Cooking',22553:'Carrot',35481:'Hardware',23842:'Prisoner'},
     15:{3035:'Tea',3099:'Subtitles',3576:'Elimination',3587:'Intro',4831:'Skip'},
     19:{16:'Credits'},
     45:{638:'TrueEnding',695:'Timeline'},

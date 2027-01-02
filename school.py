@@ -413,6 +413,10 @@ def bindings(root,level,controllers,script_for,schema_for):
         go=level.objects[path_id(f["m_GameObject"])].read()
         t=go.m_Component[0].component.path_id
         props[key]={"ids":list(prop_parts(t)),"pivot":flat(coords.transform(t)),"left":bool(f.get("LeftHand"))}
+        # The garden tool shares its original pickup pivot with the tree.
+        # Match the adjusted spawn in Items.cs and keep the original angle.
+        if str(key) == "280017":
+            props[key]["pivot"][3] += .18
         if f.get("Sign") and entry["type"]=="PickUpScript":
             from school_pool_sign import trigger
             props[key]["closure"]=trigger(level,coords,f,script_for,schema_for)

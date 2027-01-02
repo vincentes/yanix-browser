@@ -90,5 +90,14 @@ export function weightArt({settings,source,actor,root,canvas}){
     anchor.removeFromParent()
     release(body)
   }
-  return {sync,tick,event,dispose,duration,lift}
+  function flight(frame){
+    if(eventActive||current?.held||current?.lifting)return
+    if(!frame){if(current)sync(current);return}
+    drop=null
+    if(body.parent!==root)root.add(body)
+    body.visible=!!frame[4]
+    body.position.fromArray(frame)
+    body.rotation.set(0,frame[3],0)
+  }
+  return {sync,tick,event,flight,dispose,duration,lift}
 }

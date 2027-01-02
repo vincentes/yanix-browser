@@ -245,7 +245,7 @@ export function stream(campus,fetchBytes,canvas,onError,joints,prefs={}) {
       const d=Math.hypot(Math.max(0,c.x-x,x-c.x2),Math.max(0,c.z-z,z-c.z2))
       const h=Math.max(0,c.y-y,y-c.y2)
       const old=loaded.get(c.id)
-      const keep=retainCell(c.exterior,d,h,!!old,mobile)
+      const keep=c.id===data.portableCell||retainCell(c.exterior,d,h,!!old,mobile)
       if(old&&!keep){
         air.remove(old)
         unload(old)

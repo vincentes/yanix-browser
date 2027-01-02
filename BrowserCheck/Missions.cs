@@ -3,6 +3,18 @@ using Microsoft.JSInterop;
 
 sealed partial class Player{
     Slot mission=>items["MissionModeScript"];
+    void UpdateMission(){
+        // Freezer and pillow set DeathCause to a method number (12 or 13).
+        // The objective controller reads that same field as a weapon ID.
+        // Keep its native failure path without changing the saved incident.
+        if(mission.Int("RequiredWeaponID")>0&&people.TryGetValue(mission.Int("TargetID"),out var target)&&
+            target.Script.Int("DeathType") is not (0 or 8)&&target.Script.Int("DeathCause")!=0){
+            var cause=target.Script["DeathCause"];
+            target.Script["DeathCause"]=0;
+            try{Run("MissionModeScript","Update",mission);}
+            finally{target.Script["DeathCause"]=cause;}
+        }else Run("MissionModeScript","Update",mission);
+    }
     void PrepareMission(){
         fuel=800000;
         mission.Child("MissionModeMenu")["JSON"]=manager["JSON"];
@@ -15,10 +27,10 @@ sealed partial class Player{
         delta=1f/30;
         for(int i=0;i<180&&mission.Int("Phase")<2;i++){
             key="A";
-            Run("MissionModeScript","Update",mission);
+            UpdateMission();
         }
         key="";
-        Run("MissionModeScript","Update",mission);
+        UpdateMission();
     }
     bool PendingMissionLine=>mission.Int("Phase")==4&&mission.Int("GameOverPhase")==1&&
         mission.Int("Chastise")!=0&&mission.Read("InfoFailure") is Slot take&&take.Int("recording")>0;
@@ -31,19 +43,19 @@ sealed partial class Player{
             // Let the native failure branch deliver its own delayed line.
             for(int n=0;n<125&&PendingMissionLine;n++){
                 fuel=400000;
-                Run("MissionModeScript","Update",mission);
+                UpdateMission();
             }
         }else if(cmd=="Exit"&&mission.Int("Phase")==2&&mission.Child("ExitPortal").Int("active")!=0){
             ((Slot)mission.Child("ExitPortalPrompt").ArrayOf("Circle")[0]!)["fillAmount"]=0f;
             for(int n=0;n<185&&mission.Int("Phase")<4;n++){
                 fuel=400000;
-                Run("MissionModeScript","Update",mission);
+                UpdateMission();
                 if(mission.Int("Phase")==2)break;
             }
         }else if(cmd is "A" or "B" or "X" && mission.Int("Phase")==4){
             for(int n=0;n<225&&requested=="";n++){
                 key=n==94?cmd:"";fuel=800000;
-                Run("MissionModeScript","Update",mission);
+                UpdateMission();
             }
             if(requested!=""){scale=1;return SettleTransition();}
         }

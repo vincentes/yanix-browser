@@ -44,7 +44,7 @@ export function schoolActions(source,{actor,crowd,bag,call,level,canvas,signal,n
     const rig=crowd.show(person)
     rig.extend(source,data.poses[1+Number(person.info.male)])
     const result=call('EncounterMotion',person.info.id,witnesses,durations)
-    if(result.blocked){notify('Out of reach.');return}
+    if(result.blocked){notify(result.message||'Out of reach.');return}
     if(result.defended)return
     const {clip,reply,spacing}=result.motion
     const yaw=Math.atan2(person.x-pos.x,person.z-pos.z)
@@ -61,14 +61,20 @@ export function schoolActions(source,{actor,crowd,bag,call,level,canvas,signal,n
     actor.group.visible=true
     actor.root.position.copy(pos)
     actor.root.rotation.y=yaw
-    rig.root.rotation.y=yaw+Math.PI
+    rig.root.rotation.y=yaw+(result.motion.rear?0:Math.PI)
     canvas.dataset.clip=clip
     canvas.dataset.reaction=reply
     canvas.dataset.impacts=0
     camera.fov=56
     camera.updateProjectionMatrix()
-    return dt=>{
-      const {age,time,impacts,complete,tool}=call('EncounterStep',dt)
+    let repeat=false
+    const again={key:'KeyF',button:'X',label:'Repeat',caption:'Repeat',hold:0,target:person.info.id,
+      at:[focus.x,focus.y+.25,focus.z],action:()=>{repeat=true}}
+    function step(dt){
+      const {age,time,impacts,complete,tool,repeatAvailable}=repeat?
+        call('EncounterStepInput',dt,true):call('EncounterStep',dt)
+      repeat=false
+      step.prompt=repeatAvailable?again:undefined
       rig.root.visible=true
       rig.root.position.lerpVectors(target,end,T.MathUtils.smoothstep(age,0,.2))
       actor.seek(clip,time)
@@ -96,17 +102,18 @@ export function schoolActions(source,{actor,crowd,bag,call,level,canvas,signal,n
       finish(complete,yaw)
       return true
     }
+    return step
   }
   function restore(fallen){
     for(const {id,position:[x,y,z],yaw,clip,time} of fallen??[]){
       const person=crowd.people.find(p=>p.info.id===id)
-      if(!person||!clip)continue
+      if(!person)continue
       const rig=crowd.show(person)
       rig.extend(source,data.poses[1+Number(person.info.male)])
       rig.setProps([])
       rig.root.position.set(x,y,z)
       rig.root.rotation.y=yaw
-      rig.seek(clip,time)
+      if(clip)rig.seek(clip,time)
       Object.assign(person,{x,y,z,angle:yaw,finished:true,fallen:true})
     }
   }

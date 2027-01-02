@@ -80,7 +80,8 @@ sealed partial class Player
             int id=info.GetProperty("id").GetInt32();
             if(!RoomWindows.ContainsKey(id))continue;
             var trigger=Node(0,long.Parse(entry.Name));
-            if(room.ArrayOf("Triggers")[id]!=trigger||trigger.Child("gameObject").Int("active")==0)continue;
+            if(room.ArrayOf("Triggers")[id]!=trigger)continue;
+            if(id==10?HomePrisonerSlot().id==0:trigger.Child("gameObject").Int("active")==0)continue;
             roomSites[id]=(trigger,info);
         }
     }
@@ -122,7 +123,7 @@ sealed partial class Player
             if(id is 5 or 6 or 7 or 9 or 10){
                 PrepareHomeExtras();
                 if(id==7)EnsurePantyBindings(controller);
-                if(id==10)EnsurePrisonerBindings(controller);
+                if(id==10)BindHomePrisoner(controller);
                 Run(details.Type,"Start",controller);
             }
         }
@@ -176,7 +177,8 @@ sealed partial class Player
             return JsonSerializer.Serialize(new{eye=Coords(destination.Child("position")),focus=Coords(target.Child("localPosition"))});
         }
         if(input=="Sites"){
-            return JsonSerializer.Serialize(roomSites.Select(pair=>new{
+            return JsonSerializer.Serialize(roomSites.Where(pair=>pair.Value.descriptor.TryGetProperty("center",out _)&&
+                pair.Value.descriptor.TryGetProperty("radius",out _)).Select(pair=>new{
                 id=pair.Key,meta=pair.Value.descriptor,tag=RoomWindows[pair.Key].Tag,
                 text=pair.Value.trigger.Child("Label").Read("text")
             }));
@@ -209,17 +211,29 @@ sealed partial class Player
         }
         if(roomId==0)return "{}";
         var current=OpenedWindow();
+        // The browser models the bedroom, not the separate downstairs
+        // level. Use the existing Basement destination to reach its window.
+        if(current.tag=="Exit"&&input=="A"&&current.controller.Int("ID")==3&&roomSites.ContainsKey(10)){
+            Run("HomeExitScript","Exit",current.controller);
+            Run("HomeTriggerScript","OnTriggerExit",roomSites[1].trigger,new Slot{{"tag","Player"}});
+            OpenRoom(10);
+            current=OpenedWindow();
+            input="";
+        }
         if(current.tag=="BringItem"&&input=="Y"&&started.Add("HardwareMenuScript"))
             Run("HardwareMenuScript","Start",items["HardwareMenuScript"]);
         Slot controller=current.controller;
         var bar=room.Child("PromptBar");
+        bool advancing=current.tag=="Prisoner"&&controller.Int("ZoomIn")!=0;
+        int frames=advancing?30:40;
+        if(advancing)input="";
         if(current.tag=="Corkboard"){
             PrepareBoard();
             delta=.1f;
             if(current.window!=null)Run("HomeWindowScript","Update",current.window);
             delta=input is "X" or "Y" or "LB" or "RB" ? .1f : 1f/30;
             BoardInput(input);
-        }else for(int frame=0;frame<40&&requested=="";frame++){
+        }else for(int frame=0;frame<frames&&requested=="";frame++){
             Control(controller,frame==0?input:"");
             if(current.window!=null)Run("HomeWindowScript","Update",current.window);
             if(darkness.Int("FadeOut")!=0){
@@ -239,6 +253,7 @@ sealed partial class Player
             }
             if(controller.Int("enabled")!=0||current.tag is "BringItem" or "PartTime" or "Hardware")Run(current.type,"Update",controller);
             if(roomId==1){current=OpenedWindow();controller=current.controller;}
+            if(!advancing&&roomId==10&&controller.Int("ZoomIn")!=0)break;
             if(resident.Int("CanMove")!=0)break;
         }
         key="";
@@ -260,6 +275,8 @@ sealed partial class Player
             page=Browsing?AtProfile?"Student":"Students":null,portraits=Browsing&&!AtProfile?PortraitState():null,
             sideways=Browsing&&phone.Int("Sideways")!=0,chart=Browsing&&AtProfile?StudentChart():null,
             board=current.tag=="Corkboard"?BoardState():null,
+            playing=roomId==10&&controller.Int("ZoomIn")!=0,
+            confirming=(current.tag is "Hardware" or "Prisoner")&&controller.Child("ConfirmationWindow").Int("active")!=0,
             shelf=roomId==6?Array.IndexOf(controller.ArrayOf("Destinations"),room.Read("Destination")):-1,
             angle=roomId==6?controller.Num("Rotation"):roomId==9?controller.Num("TargetRotation"):0f,
             camera=Coords(room.Child("Destination").Child("position")),focus=Coords(room.Child("Target").Child("position")),

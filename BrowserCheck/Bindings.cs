@@ -10,26 +10,40 @@ sealed partial class Player
     int width = 1280, height = 720, quality;
     bool fullscreen;
     readonly HashSet<string> skipped = [];
+    sealed class CallInfo{public string Type="",Name="",Id="",Member="";public int Arity;public bool HasThis,IsVoid,IsToString,Audio,DeleteAll,ObjectOperator,Engine,Setter,Getter;public MethodDefinition? Definition;}
+    readonly Dictionary<MethodReference,CallInfo> callCache=new(ReferenceEqualityComparer.Instance as IEqualityComparer<MethodReference>);
+    CallInfo DescribeCall(MethodReference fn){
+        if(callCache.TryGetValue(fn,out var c))return c;
+        string type=fn.DeclaringType.Name,name=fn.Name,id=type+"."+name;
+        var def=fn is GenericInstanceMethod gi?gi.ElementMethod as MethodDefinition:fn as MethodDefinition;
+        return callCache[fn]=new(){Type=type,Name=name,Id=id,Member=name.Length>4?name[4..]:"",Arity=fn.Parameters.Count,HasThis=fn.HasThis,
+            IsVoid=fn.ReturnType.MetadataType==MetadataType.Void,IsToString=name=="ToString",
+            Audio=type=="AudioSource",DeleteAll=name=="DeleteAll",ObjectOperator=type=="Object"&&name.StartsWith("op_"),
+            Engine=type.StartsWith("UI")||fn.DeclaringType.FullName.StartsWith("UnityEngine.")||type is "Behaviour" or "AIPath" or "AIBase",
+            Setter=name.StartsWith("set_"),Getter=name.StartsWith("get_"),Definition=def!=null&&def.Module==module&&def.HasBody?def:null};
+    }
     object? Invoke(MethodReference fn, object? obj, object?[] args)
     {
-        var type = fn.DeclaringType.Name;
-        string name = fn.Name, id = type + "." + name;
+        var call=DescribeCall(fn);
+        string type=call.Type,name=call.Name,id=call.Id;
         if(obj is LocalAddress lv) obj=lv.Values[lv.Index];
         if(obj is FieldAddress fv) obj=fv.Target.Read(fv.Key);
         var self = obj as Slot;
-        object? a = args.ElementAtOrDefault(0), b = args.ElementAtOrDefault(1), c = args.ElementAtOrDefault(2);
-        var first = a?.ToString() ?? "";
-        if(type=="AudioSource")HearController(name,self,a,b,c);
+        object? a=args.Length>0?args[0]:null,b=args.Length>1?args[1]:null,c=args.Length>2?args[2]:null;
+        // Format lazily. Most engine calls never read their first argument as text.
+        object? source0=a;string? firstText=null;
+        string First()=>firstText??=source0?.ToString()??"";
+        if(call.Audio)HearController(name,self,a,b,c);
         if(script=="YandereScript"&&(reacting!=null||id=="StudentScript.CanSeeObject")){
             var observed=ReactionBinding(id,obj,self,a,b);
             if(!ReferenceEquals(observed,unbound))return observed;
         }
-        if (name == "DeleteAll" && type != "Globals" && type.EndsWith("Globals"))
+        if (call.DeleteAll && type != "Globals" && type.EndsWith("Globals"))
         {
             // The outer initializer still runs the game's default settings and week setup.
             skipped.Add(id); return null;
         }
-        if(type=="Object"&&name.StartsWith("op_")){
+        if(call.ObjectOperator){
             if(a is Slot left && left.Int("destroyed")!=0)a=null;
             if(b is Slot right && right.Int("destroyed")!=0)b=null;
         }
@@ -82,12 +96,12 @@ sealed partial class Player
             case "StudentManagerScript.ForgetAboutSunbathing" when checkingPool:
                 TurnBackFromPool(I(a));return null;
             case "NotificationManagerScript.DisplayNotification":return ShowNotification(self!,I(a));
-            case "JsonData.Deserialize" when first=="/JSON/CustomTopics.json":
-                return Decode(System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(ReadCustom(first)));
-            case "JsonConvert.DeserializeObject":return CustomDeserialize(fn,first);
+            case "JsonData.Deserialize" when First()=="/JSON/CustomTopics.json":
+                return Decode(System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(ReadCustom(First())));
+            case "JsonConvert.DeserializeObject":return CustomDeserialize(fn,First());
             case "JsonConvert.SerializeObject" when script=="CustomModeScript":return CustomSerialize(a);
-            case "File.Exists" or "File.ReadAllText" or "File.ReadAllLines" when script!="EightiesCutsceneScript" && first.StartsWith("/CustomMode/",StringComparison.Ordinal):
-                string path=first.Replace("//","/",StringComparison.Ordinal);
+            case "File.Exists" or "File.ReadAllText" or "File.ReadAllLines" when script!="EightiesCutsceneScript" && First().StartsWith("/CustomMode/",StringComparison.Ordinal):
+                string path=First().Replace("//","/",StringComparison.Ordinal);
                 bool presentText=data.GetProperty("customText").TryGetProperty(path,out var text);
                 if(id=="File.Exists")return I(presentText);
                 if(!presentText)throw new FileNotFoundException("Missing local dialogue "+path);
@@ -97,18 +111,18 @@ sealed partial class Player
                     while(reader.ReadLine() is string line)rows.Add(line);
                 }
                 return rows.ToArray();
-            case "File.ReadAllText" when CustomPath(first):return ReadCustom(first);
-            case "File.WriteAllText" when script=="CustomModeScript"&&CustomPath(first):
-                WriteCustom(first,(string)b!);return null;
+            case "File.ReadAllText" when CustomPath(First()):return ReadCustom(First());
+            case "File.WriteAllText" when script=="CustomModeScript"&&CustomPath(First()):
+                WriteCustom(First(),(string)b!);return null;
             case "Char.ToString":return ((char)I(obj)).ToString();
             case "Object.FindObjectOfType" when scene=="SchoolScene"&&fn is GenericInstanceMethod find:
                 return items.GetValueOrDefault(find.GenericArguments[0].Name);
-            case "JsonData.Deserialize": return ReadRoster(first);
+            case "JsonData.Deserialize": return ReadRoster(First());
             case "TFUtils.LoadString": return ((Slot)a!).Read((string)b!)?.ToString()??"";
             case "TFUtils.LoadInt": return int.TryParse(((Slot)a!).Read((string)b!)?.ToString(),out var num)?num:0;
             case "TFUtils.LoadFloat": return float.TryParse(((Slot)a!).Read((string)b!)?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var amount)?amount:0f;
             case "Single.TryParse" when args[^1] is LocalAddress reference:
-                var valid=float.TryParse(first,System.Globalization.CultureInfo.InvariantCulture,out var parsed);
+                var valid=float.TryParse(First(),System.Globalization.CultureInfo.InvariantCulture,out var parsed);
                 reference.Values[reference.Index]=parsed;
                 return I(valid);
             case "StudentManagerScript.CanAnyoneSeeYandere" when checkingSight:return null;
@@ -125,9 +139,9 @@ sealed partial class Player
                 return ReadSchoolImages(thumbnails,"SaveLoadMenuScript","GetThumbnails");
             case "ScreenCapture.CaptureScreenshot" when script=="YandereScript"&&fileMenu.Int("Saving")!=0:return null;
             case "Physics.OverlapSphere" when pinCheck:return pinColliders.ToArray();
-            case "LayerMask.NameToLayer" when pinCheck&&first=="Default":return 0;
+            case "LayerMask.NameToLayer" when pinCheck&&First()=="Default":return 0;
             case "Collider.ClosestPoint" when pinCheck&&self?.Read("pinClosest") is Slot point:return point;
-            case "LayerMask.NameToLayer" when testingPhoto&&first=="Miyuki":return 24;
+            case "LayerMask.NameToLayer" when testingPhoto&&First()=="Miyuki":return 24;
             case "Application.get_targetFrameRate" when inStruggle:return 60;
             case "JukeboxScript.GameOver" when CounterProbe:return null;
             case "Transform.get_worldToLocalMatrix" when CounterProbe&&self==reacting?.Transform:
@@ -138,6 +152,8 @@ sealed partial class Player
                 return CounterDirection((Slot)a!);
             case "Transform.get_position" when CounterProbe&&self==reacting?.Script.Read("Hips"):
                 return CounterHips();
+            case "StudentScript.CheckForWallInFront" when self?.Int("IndirectMotion")==1:
+                CheckAssignmentWall(self,Convert.ToSingle(a));return null;
             case "Debug.DrawRay":
             case "Debug.DrawLine":return null;
             case "Physics.Raycast" when CounterProbe&&args.Length==5:
@@ -337,24 +353,24 @@ sealed partial class Player
                 PlaceReturningTool(self);break;
             case "StudentScript.EmptyHands": skipped.Add(id);return null;
             case "NumberFormatInfo.get_InvariantInfo": return System.Globalization.NumberFormatInfo.InvariantInfo;
-            case "Single.ToString": return Convert.ToSingle(obj).ToString(first, b as IFormatProvider);
+            case "Single.ToString": return Convert.ToSingle(obj).ToString(First(), b as IFormatProvider);
             case "DateTime.get_Now": return DateTime.Now;
             case "DateTime.ToString" when script=="YandereScript":return ((DateTime)obj!).ToString();
             case "DateTime.get_Ticks": return ((DateTime)obj!).Ticks;
             case "Int64.GetHashCode": return obj!.GetHashCode();
             case "DateTime.op_Subtraction": return (DateTime)a! - (DateTime)b!;
             case "TimeSpan.get_TotalSeconds": return ((TimeSpan)obj!).TotalSeconds;
-            case "String.Format": return string.Format(first, args.Length==2&&b is object?[] argsToFormat?argsToFormat:args[1..]);
-            case "YanSave.SaveData":WeekSave(first,false);return null;
-            case "YanSave.LoadData":WeekSave(first,true);return null;
+            case "String.Format": return string.Format(First(), args.Length==2&&b is object?[] argsToFormat?argsToFormat:args[1..]);
+            case "YanSave.SaveData":WeekSave(First(),false);return null;
+            case "YanSave.LoadData":WeekSave(First(),true);return null;
             case "YanSave.LoadPrefs":return null;
             case "CalendarScript.SetVignettePink": skipped.Add(id); return null;
-            case "GameObject.Find" when first=="YandereChan":return PlayerObject();
-            case "GameObject.Find" when first=="BloodParent"&&scene=="SchoolScene":return BloodFloor.Child("gameObject");
-            case "GameObject.Find" when first=="StudentManager"&&scene=="SchoolScene":return new Slot{{"StudentManagerScript",manager}};
-            case "GameObject.Find" when first=="WitnessCamera"&&scene=="SchoolScene":return new Slot{{"WitnessCameraScript",items.TryGetValue("WitnessCameraScript",out var wc)?wc:new Slot()}};
-            case "GameObject.Find" when first=="Police"&&scene=="SchoolScene":return new Slot{{"PoliceScript",police}};
-            case "GameObject.Find" when first=="JSON"&&scene=="SchoolScene":return new Slot{{"JsonScript",manager.Child("JSON")}};
+            case "GameObject.Find" when First()=="YandereChan":return PlayerObject();
+            case "GameObject.Find" when First()=="BloodParent"&&scene=="SchoolScene":return BloodFloor.Child("gameObject");
+            case "GameObject.Find" when First()=="StudentManager"&&scene=="SchoolScene":return new Slot{{"StudentManagerScript",manager}};
+            case "GameObject.Find" when First()=="WitnessCamera"&&scene=="SchoolScene":return new Slot{{"WitnessCameraScript",items.TryGetValue("WitnessCameraScript",out var wc)?wc:new Slot()}};
+            case "GameObject.Find" when First()=="Police"&&scene=="SchoolScene":return new Slot{{"PoliceScript",police}};
+            case "GameObject.Find" when First()=="JSON"&&scene=="SchoolScene":return new Slot{{"JsonScript",manager.Child("JSON")}};
             case "Application.get_loadedLevelName":return scene;
             case "Transform.LookAt" when scene=="SchoolScene"&&self==manager.Read("BloodLocation")&&a is Slot targetPoint:{
                 var offset=Pos(targetPoint)-At(self!);
@@ -364,7 +380,7 @@ sealed partial class Player
             case "Transform.get_childCount":return (self!.Read("children") as Array)?.Length??0;
             case "GameObject..ctor":{
                 var created=self??new Slot();
-                created["name"]=first;created["active"]=1;
+                created["name"]=First();created["active"]=1;
                 var tr=created.Child("transform");
                 tr["gameObject"]=created;tr["transform"]=tr;
                 return created;
@@ -424,14 +440,14 @@ sealed partial class Player
                 if(self?.Read("gameObject") is Slot go&&go.ContainsKey("panelId")&&component is "UITexture" or "UISprite" or "UILabel" or "UIPanel" or "Transform")
                     return go.Read(component=="Transform"?"transform":component);
                 return self!.Child(component);
-            case "Input.GetAxis" when wearFrame&&first=="DpadY":return key=="49"?-1f:0f;
-            case "Input.GetKeyUp" when wearFrame&&first=="49":return I(key=="");
+            case "Input.GetAxis" when wearFrame&&First()=="DpadY":return key=="49"?-1f:0f;
+            case "Input.GetKeyUp" when wearFrame&&First()=="49":return I(key=="");
             case "Input.GetAxis" when inSchoolMap:
-                return first switch{"Mouse ScrollWheel" or "Joystick Y"=>mapAxes.Z,"Mouse X" or "Horizontal"=>mapAxes.X,_=>mapAxes.Y};
+                return First() switch{"Mouse ScrollWheel" or "Joystick Y"=>mapAxes.Z,"Mouse X" or "Horizontal"=>mapAxes.X,_=>mapAxes.Y};
             case "Input.GetAxis" when inObservationOrbit:
-                return first=="Mouse ScrollWheel"?orbitZoom:first=="Mouse X"?orbitHorizontal:orbitVertical;
+                return First()=="Mouse ScrollWheel"?orbitZoom:First()=="Mouse X"?orbitHorizontal:orbitVertical;
             case "Input.GetAxisRaw":
-            case "Input.GetAxis": return first == "Vertical" ? vertical : first == "Horizontal" ? horizontal : 0f;
+            case "Input.GetAxis": return First() == "Vertical" ? vertical : First() == "Horizontal" ? horizontal : 0f;
             case "TypewriterEffect.ResetToBeginning":self!["mCurrentOffset"]=0;return null;
             case "TypewriterEffect.Finish":self!["mCurrentOffset"]=self.Read("mFullText")?.ToString()?.Length??0;return null;
             case "CosmeticScript.Start" when scene is "WalkToSchoolScene" or "VisualNovelScene" or "LivingRoomScene":
@@ -441,8 +457,8 @@ sealed partial class Player
                 var load = module.GetType("SceneLoader").NestedTypes.Single(t => t.Name.StartsWith("<LoadNewScene>"));
                 Execute(load.Methods.Single(m => m.Name == "MoveNext"), a, []);
                 return new Slot();
-            case "SceneManager.LoadSceneAsync": requested = first; return new Slot { { "isDone", 1 } };
-            case "SceneUtility.GetBuildIndexByScenePath": return Array.IndexOf(data.GetProperty("scenes").EnumerateArray().Select(e => e.GetString()).ToArray(), first);
+            case "SceneManager.LoadSceneAsync": requested = First(); return new Slot { { "isDone", 1 } };
+            case "SceneUtility.GetBuildIndexByScenePath": return Array.IndexOf(data.GetProperty("scenes").EnumerateArray().Select(e => e.GetString()).ToArray(), First());
             case "Camera.get_main": return camera;
             case "Physics.get_gravity": return Vec(0, -9.81f, 0);
             case "Vector3.get_one": return Vec(1,1,1);
@@ -502,33 +518,33 @@ sealed partial class Player
             case "CharacterController.Move":
                 dx += ((Slot)a!).Num("x"); dz += ((Slot)a).Num("z"); return 0;
             // The seated conversation layer must not replace the upper-body gesture.
-            case "Animation.Play" when inSchoolEvent&&self?.Read(first) is Slot layer&&layer.Int("layer")==99:
+            case "Animation.Play" when inSchoolEvent&&self?.Read(First()) is Slot layer&&layer.Int("layer")==99:
                 return 1;
             case "Animation.CrossFade":
             case "Animation.Play":
                 if(!inConfession&&self?.Read("defaultClip") is string original){
-                    if(first.Length==0)first=original;
+                    if(First().Length==0)firstText=original;
                     if(Stealth||script is "BusStopScript" or "VisualNovelScript" or "ThanksForPlayingScript" or "AlternateConfessionScript"||
-                       script=="IntroScript"&&self.Child(first).Int("layer")>0){
-                        StoryAction(self,first,name=="Play"?0f:Convert.ToSingle(b??.3f));
+                       script=="IntroScript"&&self.Child(First()).Int("layer")>0){
+                        StoryAction(self,First(),name=="Play"?0f:Convert.ToSingle(b??.3f));
                         return name=="Play"?1:null;
                     }
-                    var clip=self.Child(first);
-                    if(self.Read("clip") as string!=first)clip["time"]=0f;
+                    var clip=self.Child(First());
+                    if(self.Read("clip") as string!=First())clip["time"]=0f;
                     if(clip.Int("layer")>0){
                         clip["isPlaying"]=1;playing.Add(clip);
                         return name=="Play"?1:null;
                     }
-                    self["clip"]=first;
+                    self["clip"]=First();
                     self["blend"]=name=="Play"?0f:b??.3f;
                     return name=="Play"?1:null;
                 }
-                if(inSchoolEvent&&self!.Read("clip") as string!=first&&!VendingSeek)self.Child(first)["time"]=0f;
+                if(inSchoolEvent&&self!.Read("clip") as string!=First()&&!VendingSeek)self.Child(First())["time"]=0f;
                 if(scene is "ConfessionScene" or "TrueEndingScene" or "AbductionScene" or "GenocideScene" or "KokonaTutorialScene" or "NewIntroScene" or "BusStopScene" or "VisualNovelScene" or "PostCreditsScene" ||script=="SundayRivalCutsceneScript"|| inConfession){
-                    var state=self!.Child(first);if(self.Read("clip") as string!=first)state["time"]=0f;
+                    var state=self!.Child(First());if(self.Read("clip") as string!=First())state["time"]=0f;
                     state["isPlaying"]=1;playing.Add(state);
                 }
-                self!["clip"] = first;
+                self!["clip"] = First();
                 self["blend"] = name == "Play" ? 0f : b ?? .3f;
                 return name=="Play" ? 1 : null;
             case "MonoBehaviour.StartCoroutine" when scene == "HomeScene":
@@ -565,9 +581,9 @@ sealed partial class Player
             case "StudentScript.SetSplashes":
             case "StudentScript.ChangeSchoolwear":skipped.Add(id);return null;
             case "Mesh.get_blendShapeCount":return self!.Int("blendShapeCount");
-            case "SkinnedMeshRenderer.GetBlendShapeWeight":return self!.Child("shapes").Num(first);
+            case "SkinnedMeshRenderer.GetBlendShapeWeight":return self!.Child("shapes").Num(First());
             case "SkinnedMeshRenderer.SetBlendShapeWeight":
-                self!.Child("shapes")[first]=b;
+                self!.Child("shapes")[First()]=b;
                 var shapeModel=self.Child("sharedMesh");
                 shapeModel["blendShapeCount"]=Math.Max(shapeModel.Int("blendShapeCount"),I(a)+1);
                 return null;
@@ -631,29 +647,29 @@ sealed partial class Player
             case "Time.get_deltaTime": return delta * scale;
             case "Time.get_unscaledDeltaTime": return delta;
             case "Time.get_timeScale": return scale;
-            case "WWW..ctor" when script is "YandereScript" or "HomeClockScript"&&first.Contains("/Photographs/Profile_"):
-                MapPhotograph(self!,first);
+            case "WWW..ctor" when script is "YandereScript" or "HomeClockScript"&&First().Contains("/Photographs/Profile_"):
+                MapPhotograph(self!,First());
                 return null;
             case "WWW.get_error" when script=="HomeClockScript":return self!.Read("error");
-            case "WWW..ctor" when script=="YandereScript"&&first.Contains("/SaveData/Profile_"):
-                var thumbnail=System.Text.RegularExpressions.Regex.Match(first,@"^file:/+SaveData/Profile_([0-9]{1,2})Slot_([1-9]|10)_Thumbnail\.png$");
+            case "WWW..ctor" when script=="YandereScript"&&First().Contains("/SaveData/Profile_"):
+                var thumbnail=System.Text.RegularExpressions.Regex.Match(First(),@"^file:/+SaveData/Profile_([0-9]{1,2})Slot_([1-9]|10)_Thumbnail\.png$");
                 if(thumbnail.Success&&thumbnail.Groups[1].Value==SchoolProfile.ToString())
                     guiResources[self!.Child("texture")]="school-thumb/"+thumbnail.Groups[2].Value;
                 else self!["error"]="Thumbnail unavailable";
                 return null;
-            case "WWW..ctor" when (script=="YandereScript"||script=="HomeClockScript")&&first.EndsWith("/SenpaiPortrait.png",StringComparison.Ordinal):
+            case "WWW..ctor" when (script=="YandereScript"||script=="HomeClockScript")&&First().EndsWith("/SenpaiPortrait.png",StringComparison.Ordinal):
                 guiResources[self!.Child("texture")]="portrait/Live/1";
                 return null;
             case "WWW.get_error" when script=="YandereScript":return self!.Read("error");
-            case "WWW..ctor" when script is "HomeClockScript" or "StreetManagerScript" or "CourtroomScript" or "NextRivalCutsceneScript" or "MissionModeMenuScript" || script=="YandereScript"&&first.Contains("/Portraits"):
+            case "WWW..ctor" when script is "HomeClockScript" or "StreetManagerScript" or "CourtroomScript" or "NextRivalCutsceneScript" or "MissionModeMenuScript" || script=="YandereScript"&&First().Contains("/Portraits"):
                 // The browser keeps Custom Mode portraits with the roster.
-                var portrait=System.Text.RegularExpressions.Regex.Match(first,@"^file:/+Portraits(1989|Custom)?/Student_([0-9]{1,3})\.png$");
+                var portrait=System.Text.RegularExpressions.Regex.Match(First(),@"^file:/+Portraits(1989|Custom)?/Student_([0-9]{1,3})\.png$");
                 if(portrait.Success&&int.TryParse(portrait.Groups[2].Value,out int student)&&student is >=1 and <=100){
                     guiResources[self!.Child("texture")]="portrait/"+(portrait.Groups[1].Success?portrait.Groups[1].Value:"2026")+"/"+student;
                 }
                 return null;
-            case "File.ReadAllLines" when script=="EightiesCutsceneScript":return ChapterLines(first);
-            case "WWW..ctor" when script=="EightiesCutsceneScript":ChapterTexture(self!,first);return null;
+            case "File.ReadAllLines" when script=="EightiesCutsceneScript":return ChapterLines(First());
+            case "WWW..ctor" when script=="EightiesCutsceneScript":ChapterTexture(self!,First());return null;
             case "MonoBehaviour.StartCoroutine" when script=="EightiesCutsceneScript":
                 // Both optional custom clip downloads are silent.
                 return new Slot();
@@ -663,8 +679,8 @@ sealed partial class Player
             case "YandereScript.UpdateBust" when script=="AlternateConfessionScript":
             case "YandereScript.UpdateEyeColor" when script=="AlternateConfessionScript":
             case "YandereScript.UpdateStockings" when script=="AlternateConfessionScript":
-            case "Int32.Parse":return int.Parse(first,System.Globalization.CultureInfo.InvariantCulture);
-            case "Single.Parse":return float.Parse(first,System.Globalization.CultureInfo.InvariantCulture);
+            case "Int32.Parse":return int.Parse(First(),System.Globalization.CultureInfo.InvariantCulture);
+            case "Single.Parse":return float.Parse(First(),System.Globalization.CultureInfo.InvariantCulture);
             case "YandereScript.LoadOriginalTextures" or "YandereScript.SaveOriginalTextures" or "YandereScript.GrabCustomTextures"
               or "YandereScript.UpdateHair" or "YandereScript.UpdateHairColor" or "YandereScript.UpdateEyeType"
               or "YandereScript.UpdateEyeColor" or "YandereScript.UpdateEyewear" or "YandereScript.UpdateAccessory"
@@ -680,12 +696,12 @@ sealed partial class Player
             case "Input.get_anyKey":
             case "Input.get_anyKeyDown": return I(key != "");
             case "Input.GetKeyUp" when trailInput:return 0;
-            case "Input.GetKeyDown": case "Input.GetKey": return I(key != "" && key == first);
-            case "Input.GetButton" when schemeStepHeld&&first=="A":return 1;
+            case "Input.GetKeyDown": case "Input.GetKey": return I(key != "" && key == First());
+            case "Input.GetButton" when schemeStepHeld&&First()=="A":return 1;
             case "Input.GetButtonDown":
             case "Input.GetButtonUp":
             case "Input.GetButton":
-                return I(key == first && key != "");
+                return I(key == First() && key != "");
             case "Screen.get_width": return width;
             case "Screen.get_height": return height;
             case "Screen.set_fullScreen":fullscreen=Truth(a);return null;
@@ -760,10 +776,10 @@ sealed partial class Player
                 self!["Eighties"]=1;
                 return null;
             case "String.Insert":return ((string)obj!).Insert(I(a),b?.ToString()??"");
-            case "String.Contains":return I(((string)obj!).Contains(first));
+            case "String.Contains":return I(((string)obj!).Contains(First()));
             case "String.Replace" when fn.Parameters[0].ParameterType.MetadataType==MetadataType.Char:
                 return ((string)obj!).Replace((char)I(a),(char)I(b));
-            case "String.Replace":return ((string)obj!).Replace(first,b?.ToString()??"");
+            case "String.Replace":return ((string)obj!).Replace(First(),b?.ToString()??"");
             case "Char.GetNumericValue":return char.GetNumericValue((char)I(a));
             case "String.get_Chars":return (int)((string)obj!)[I(a)];
             case "String.get_Length": return ((string)obj!).Length;
@@ -787,17 +803,17 @@ sealed partial class Player
                 return 0;
             case "Array.IndexOf": return Array.IndexOf((object[])a!, b);
             case "String.Concat": return string.Concat(args.Length==1 && a is object?[] parts?parts:args);
-            case "String.IsNullOrEmpty": return I(first.Length == 0);
+            case "String.IsNullOrEmpty": return I(First().Length == 0);
             case "Int32.ToString":
             case "Boolean.ToString":
             case "Object.ToString":
                 return obj?.ToString() ?? "";
-            case "PlayerPrefs.SetInt": case "PlayerPrefs.SetFloat": case "PlayerPrefs.SetString": preferences[first] = b; return null;
-            case "PlayerPrefs.GetInt": return preferences.Read(first) ?? b ?? 0;
-            case "PlayerPrefs.GetFloat": return Convert.ToSingle(preferences.Read(first) ?? b ?? 0f);
-            case "PlayerPrefs.GetString": return preferences.Read(first) ?? b ?? "";
-            case "PlayerPrefs.HasKey": return I(preferences.ContainsKey(first));
-            case "PlayerPrefs.DeleteKey": preferences.Remove(first); return null;
+            case "PlayerPrefs.SetInt": case "PlayerPrefs.SetFloat": case "PlayerPrefs.SetString": preferences[First()] = b; return null;
+            case "PlayerPrefs.GetInt": return preferences.Read(First()) ?? b ?? 0;
+            case "PlayerPrefs.GetFloat": return Convert.ToSingle(preferences.Read(First()) ?? b ?? 0f);
+            case "PlayerPrefs.GetString": return preferences.Read(First()) ?? b ?? "";
+            case "PlayerPrefs.HasKey": return I(preferences.ContainsKey(First()));
+            case "PlayerPrefs.DeleteKey": preferences.Remove(First()); return null;
             case "PlayerPrefs.DeleteAll": preferences.Clear(); return null;
             case "Globals.DeleteAll":
                 // Fresh sandbox session. No existing campaign files or native preferences.
@@ -812,22 +828,22 @@ sealed partial class Player
             case "GameObject.get_activeSelf":
             case "GameObject.get_activeInHierarchy":
                 return self!.Int("active");
-            case "SceneManager.LoadScene": requested = first; return null;
+            case "SceneManager.LoadScene": requested = First(); return null;
             case "Application.get_loadedLevel" when script=="FunScript":return scene=="FunScene"?17:18;
             case "Application.LoadLevel" when script=="FunScript":requested=a is string level ? level : scene;return null;
             case "Application.Quit": requested = "Exit"; return null;
-            case "Application.CanStreamedLevelBeLoaded": return I(buildScenes.Contains(first));
+            case "Application.CanStreamedLevelBeLoaded": return I(buildScenes.Contains(First()));
             case "Application.get_streamingAssetsPath": return "";
-            case "Path.Combine": return first + "/" + b;
-            case "File.Exists" when first=="/Fun.txt"&&script is "WelcomeScript" or "FunScript":return I(FunSelector()!=null);
-            case "File.ReadAllText" when first=="/Fun.txt"&&script is "WelcomeScript" or "FunScript":return FunSelector()??"";
-            case "File.Exists": return I(HasWeek(first));
+            case "Path.Combine": return First() + "/" + b;
+            case "File.Exists" when First()=="/Fun.txt"&&script is "WelcomeScript" or "FunScript":return I(FunSelector()!=null);
+            case "File.ReadAllText" when First()=="/Fun.txt"&&script is "WelcomeScript" or "FunScript":return FunSelector()??"";
+            case "File.Exists": return I(HasWeek(First()));
             case "PromptBarScript.ClearButtons" or "PromptBarScript.UpdateButtons" when script is "YandereScript" or "StreetManagerScript":
                 return Run(type,name,self);
             case "PromptBarScript.ClearButtons":
                 foreach (var o in self!.ArrayOf("Label")) if (o is Slot l) l["text"] = "";
                 return null;
-            case "Animation.get_Item": return self!.Child(first);
+            case "Animation.get_Item": return self!.Child(First());
             case "Type.GetTypeFromHandle":return a;
             case "RuntimeHelpers.InitializeArray" when a is object?[] array && b is FieldDefinition field && field.Module==module:
                 var initial=field.InitialValue;
@@ -889,9 +905,9 @@ sealed partial class Player
                 skipped.Add(id); return null;
         }
         // Browser objects hold the non-rendering portion of the engine property state.
-        if (type.StartsWith("UI") || fn.DeclaringType.FullName.StartsWith("UnityEngine.") || type is "Behaviour" or "AIPath" or "AIBase")
+        if (call.Engine)
         {
-            if (self != null && name.StartsWith("set_"))
+            if (self != null && call.Setter)
             {
                 if(name=="set_text"&&script=="YandereScript"){
                     if(self==dialogueSubtitle.Read("Label"))subtitleWrites++;
@@ -903,11 +919,11 @@ sealed partial class Player
                 if(type=="Transform"&&self.Int("story")==1&&a is Slot vector&&name is "set_position" or "set_localPosition" or "set_eulerAngles" or "set_localEulerAngles" or "set_rotation" or "set_localRotation"){
                     MovePart(self,name[4..],vector);return null;
                 }
-                self[name[4..]] = a; return null;
+                self[call.Member] = a; return null;
             }
-            if (self != null && name.StartsWith("get_"))
+            if (self != null && call.Getter)
             {
-                var field = name[4..];
+                var field = call.Member;
                 if (self.TryGetValue(field, out var found)) return found;
                 if (field is "depth" or "loop" or "isPlaying") return 0;
                 if (field is "text" or "name") return "";
@@ -919,8 +935,8 @@ sealed partial class Player
             }
         }
         // Dispatch calls back into the original managed assembly, including global accessors.
-        var def = fn is GenericInstanceMethod gi ? gi.ElementMethod as MethodDefinition : fn as MethodDefinition;
-        if (def != null && def.Module == module && def.HasBody) return Execute(def, obj, args);
+        var def=call.Definition;
+        if (def != null) return Execute(def, obj, args);
         throw new NotSupportedException(fn.FullName);
     }
 }

@@ -10,15 +10,18 @@ from world import flat, geometry, matrix, xyz
 def fixtures(settings):
     scene = settings["data"]["SchoolScene"]
     places = settings["locations"]["SchoolScene"]
-    # Match PrepareItems. The alternate puzzle, NPC and home instances stay
-    # under their own scene controllers.
+    # Only the selected piece of hardware enters play. Its geometry must
+    # be available even when that scene instance starts out inactive.
+    hardware = next((row["fields"]["Hardware"] for row in scene.values()
+                     if row["type"] == "HardwareManagerScript"), [])
+    from_home = {str(ref["m_PathID"]) for ref in hardware[1:] if ref.get("m_PathID")}
     def in_inventory(meta):
         name = meta["name"]
         return (meta["type"] == "WeaponScript" and meta["active"] and
                 "From Home" not in name and "Delinquent" not in name and
                 name not in {"Fragile Knife", "KitchenKnifeInBlock"})
 
-    return {k: scene[k]["fields"] for k, meta in places.items() if in_inventory(meta)}
+    return {k: scene[k]["fields"] for k, meta in places.items() if k in from_home or in_inventory(meta)}
 
 
 def rest_pose(points):

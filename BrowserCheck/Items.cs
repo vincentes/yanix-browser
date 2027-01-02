@@ -10,18 +10,29 @@ sealed partial class Player {
     void PrepareItems(){
         props.Clear();
         fuel=1000000;
+        // HardwareMenuScript and MissionModeMenuScript store one selected
+        // hardware slot. All other From Home objects stay inactive.
+        int selected=I(Run("PlayerGlobals","get_BringingHardware",null));
+        if(manager.Int("MissionMode")!=0){
+            int required=I(Run("MissionModeGlobals","get_MissionRequiredWeapon",null));
+            selected=required switch{31=>9,44=>2,45=>6,46=>8,47=>10,_=>selected};
+        }
+        var hardware=items.TryGetValue("HardwareManagerScript",out var source)?source.ArrayOf("Hardware"):[];
+        var chosen=selected>0&&selected<hardware.Length?hardware[selected] as Slot:null;
         root.Child("WeaponMenu")["Yandere"]=root;
         root.Child("WeaponManager")["Yandere"]=root;
         foreach(var entry in data.GetProperty("locations").GetProperty("SchoolScene").EnumerateObject()){
             var meta=entry.Value;
-            if(!meta.GetProperty("active").GetBoolean())continue;
             var type=meta.GetProperty("type").GetString()!;
             var label=meta.GetProperty("name").GetString()!;
             var id=int.Parse(entry.Name);
+            bool fromHome=type=="WeaponScript"&&label.Contains("From Home");
+            if(!fromHome&&!meta.GetProperty("active").GetBoolean())continue;
             var s=Node(0,id);
+            if(fromHome&&s!=chosen)continue;
             switch(type){
                 case "WeaponScript":
-                    if(label.Contains("From Home")||label.Contains("Delinquent")||label is "Fragile Knife" or "KitchenKnifeInBlock")continue;
+                    if(label.Contains("Delinquent")||label is "Fragile Knife" or "KitchenKnifeInBlock")continue;
                     if(s.Read("Name") is string name&&name.Length>0)label=name;
                     // Restore the original Innocent flag and approach distance
                     // before pickup calls SuspicionCheck or a resident finds it.
@@ -36,7 +47,7 @@ sealed partial class Player {
                     label=s.Child("Prompt").ArrayOf("Text")[s.Int("ButtonID")]?.ToString()?.Trim()??label;
                     break;
                 case "CraftableItemScript":
-                    if(s.Int("ID") is not (1 or 2 or 5 or 7 or 8 or 9 or 19 or 20))continue;
+                    if(s.Int("ID") is not (1 or 2 or 5 or 7 or 8 or 9 or >=11 and <=20))continue;
                     label=s.Child("Prompt").ArrayOf("Text")[0]?.ToString()?.Trim()??label;
                     break;
                 case "PoisonBottleScript": break;
@@ -54,8 +65,13 @@ sealed partial class Player {
             s["gameObject"]=s.Read("m_GameObject")??new Slot();
             var go=s.Child("gameObject");go["transform"]=t;go["name"]=label;
             if(type!="TaskPickupScript")go["active"]=1;
+            // The dedicated garrote is item 15 in the modern drop menu.
+            // Its initial transform is a staging position inside a desk.
+            if(id==GarroteDelivery)go["active"]=0;
             t["gameObject"]=go;
             t["position"]=Vec(a[0].GetSingle(),a[1].GetSingle(),a[2].GetSingle());
+            if(id==280017&&a[0].GetSingle()<8.25f)
+                t["position"]=Vec(8.294f,a[1].GetSingle(),a[2].GetSingle());
             t["rotation"]=Rotation(a[3].GetSingle());
             s["StartingPosition"]=t["position"];s["StartingRotation"]=Vec(0,a[3].GetSingle()*180/MathF.PI,0);
             var p=PreparePrompt(s.Child("Prompt"));
@@ -77,11 +93,18 @@ sealed partial class Player {
         BindRoomTriggers();
         PrepareWeight();
         PreparePoolSign();
+        if(selected==1&&chosen!=null){
+            // Clock.GivePlayerBroughtWeapon starts the pocket-sized item
+            // unequipped. Larger hardware stays at the entrance rack.
+            fuel=500000;
+            chosen["UnequipImmediately"]=1;
+            Run("WeaponScript","Equip",chosen);
+        }
     }
     bool InHand(Slot item)=>root.ArrayOf("Weapon").Contains(item);
     bool OnFloor(Prop p){
         var s=p.Script;
-        return s.Child("gameObject").Int("active")!=0&&s.Child("gameObject").Int("destroyed")==0&&s.Int("Disposed")==0&&!InHand(s)&&!Bagged(s)&&ToolHolder(s)==0;
+        return s.Child("gameObject").Int("active")!=0&&s.Child("gameObject").Int("destroyed")==0&&s.Int("Disposed")==0&&!InHand(s)&&!Bagged(s)&&ToolHolder(s)==0&&s.Read("AssignmentOwner")==null;
     }
     static float[] PropXYZ(Slot s){
         var v=s.Child("transform").Child("position");
@@ -118,7 +141,7 @@ sealed partial class Player {
             facilities=FacilityViews(),work=WorkViews(),snacks=PurchaseCount(),drinks=I(inventory.ArrayOf("ItemsCollected").ElementAtOrDefault(5)),dirty=Equipped?.Int("Bloody")==1,evidence=Equipped?.Int("MurderWeapon")==1,
             slots=slots.Select(slot=>(slot as Slot)?.Read("Name")),
             supplies=Consumables.ToDictionary(k=>k,k=>inventory.Int(k+"Poisons")),
-            props=props.Values.Select(p=>new{id=p.Key,tid=p.Tid,name=p.Name,prompt=WeaponPrompt(p),button=GrabButton(p),distance=p.Script.Child("Prompt").Num("MinimumDistance"),at=PropXYZ(p.Script),active=OnFloor(p),ground=p.Type=="WeaponScript"&&Detectable(p),holder=ToolHolder(p.Script),slot=Array.IndexOf(slots,p.Script),type=p.Type,turn=p.Script.Int("Type")==3})
+            props=props.Values.Select(p=>new{id=p.Key,tid=p.Tid,name=p.Name,prompt=WeaponPrompt(p),button=GrabButton(p),distance=p.Script.Child("Prompt").Num("MinimumDistance"),at=PropXYZ(p.Script),active=OnFloor(p),locked=LockedExhibit(p.Key),ground=p.Type=="WeaponScript"&&Detectable(p),holder=ToolHolder(p.Script),slot=Array.IndexOf(slots,p.Script),type=p.Type,turn=p.Script.Int("Type")==3})
         });
     }
     public string WeaponHold(int slot,float elapsed){
@@ -222,7 +245,7 @@ sealed partial class Player {
                 Run("PickUpScript","LateUpdate",PoolNotice);
                 break;
             case "Take":
-                if(!props.TryGetValue(id,out var p)||!OnFloor(p)||p.Script.Read("Returner")!=null)return Pack("Item unavailable");
+                if(!props.TryGetValue(id,out var p)||!OnFloor(p)||LockedExhibit(id)||p.Script.Read("Returner")!=null)return Pack("Item unavailable");
                 var s=p.Script;
                 switch(p.Type){
                     case "WeaponScript":Run(p.Type,"Equip",s);break;

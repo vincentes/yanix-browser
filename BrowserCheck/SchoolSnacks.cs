@@ -144,6 +144,11 @@ sealed partial class Player
             // StudentScript.UpdateRoutine covers the ten second eating timer,
             // nearest unoccupied fountain, approach, drink and routine reset.
             ContactBlock("StudentScript","UpdateRoutine",actor,0x1b049,0x1b3ac);
+            if(actor.Read("DrinkingFountain") is Slot wet&&wet.Child("WaterBlast").Int("isPlaying")!=0){
+                wet.Child("WaterBlast")["isPlaying"]=0;
+                SplashFromDevice(p);
+                if(actor.Int("WaterRoute")!=0)return true;
+            }
             if(actor.Int("EatingSnack")==0){
                 if(actor.Read("DrinkingFountain") is Slot water)water.Child("WaterStream")["isPlaying"]=0;
                 ResumeStudent(p);

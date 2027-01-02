@@ -68,7 +68,12 @@ sealed partial class Player
         var collider=hit.Child("collider");
         var face=collider.Child("gameObject");
         face["name"]=photoSubject<0?"NotFace":"Face";
-        face["tag"]="Untagged";
+        // OnlyPhotography includes the temporary volume enabled by the
+        // student controller while a qualifying conversation is in progress.
+        bool conversation=testingPhoto&&person.Int("Distracting")!=0&&
+            person.Read("DistractionTarget") is Slot partner&&partner.Int("StudentID")>1&&
+            person.Read("BullyPhotoCollider") is Slot volume&&volume.Int("active")!=0;
+        face["tag"]=conversation?"Bully":"Untagged";
         // Both hit.collider.transform and hit.collider.gameObject.transform
         // must reach the same student through Transform.root.
         var transform=face.Child("transform");

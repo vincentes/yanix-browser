@@ -156,6 +156,9 @@ class Campus(World):
             if settings.get("bakeSale"):grid.sale=Grid(settings)
         self.outlines={int(go):rgb for go,rgb in settings.get("vision",{}).items()}
         event_objects=set(settings.get("eventObjects",[]))
+        moving=event_objects.union(settings.get("movingObjects",[]))
+        portable=set(settings.get("portableObjects",[]))
+        pickup_cell=(0,0,-102,False)
         grouped=self.read(grid,index_only=True)
         import school_display
         school_display.bind(self,settings.get("display"))
@@ -180,7 +183,7 @@ class Campus(World):
                 first=batch.firstSubMesh if baked else 0
                 stop=first+batch.subMeshCount if baked else len(parts)
                 transform=None if baked else flat(matrix)
-                if baked and (go==settings.get('danceMachine') or go in event_objects):transform=flat(np.eye(4))
+                if baked and (go==settings.get('danceMachine') or go in moving):transform=flat(np.eye(4))
                 for part in range(first,min(stop,len(parts))):
                     entry=parts[part]
                     center=entry['center']
@@ -221,7 +224,9 @@ class Campus(World):
                         if keypart not in extra:
                             volumes=room_obstacles(name,go,self.variants.get(go,0),center,extent,baked)
                             if volumes:extra[keypart]=volumes
-                    if silhouette(name):
+                    if go in portable:
+                        cell=pickup_cell
+                    elif silhouette(name):
                         cell=(round(x/(2*self.step)),round(z/(2*self.step)),-100,False)
                     elif corridor(name):
                         cell=(ix,iz,-101,large)
@@ -246,7 +251,9 @@ class Campus(World):
         self.out['furniture']=self.add(np.asarray(list(contacts.values()),dtype='<f4').tobytes())
         # Keep small corridor packets adjacent in the content packs. Loading
         # these first should never pull in an unrelated room's geometry.
-        self.keys=sorted(self.cells,key=lambda k:k[2]!=-101)
+        self.keys=sorted(self.cells,key=lambda k:(k==pickup_cell,k[2]!=-101))
+        if pickup_cell in self.cells:
+            self.out["portableCell"]=self.keys.index(pickup_cell)
         self.out["facades"]=[i for i,k in enumerate(self.keys) if k[2] in (-100,-101)]
         self.out["cells"]=[[*(self.bounds[k][0].round(3).tolist()),*(self.bounds[k][1].round(3).tolist()),len(self.cells[k])] for k in self.keys]
         self.out['textures']=[]

@@ -68,6 +68,7 @@ sealed partial class Player
         if(actor.Num("WaterTimer")<15f)return true;
         communal["Student"]=null;
         actor["WaterAway"]=actor["WaterRoute"]=actor["Wet"]=actor["Distracted"]=0;
+        actor["Gas"]=actor["Bloody"]=actor["DyedBrown"]=0;
         actor["Routine"]=1;
         actor.Child("LiquidProjector").Child("gameObject")["active"]=0;
         foreach(var part in actor.ArrayOf("LiquidEmitters").OfType<Slot>())part.Child("gameObject")["active"]=0;
@@ -104,7 +105,9 @@ sealed partial class Player
                 return;
             }
             Reparent(t,null,true);
-            waterEmitter=bucket.Read("SpillEffect") as Slot;
+            // Update clears the bucket before its spawned collider reaches a student.
+            bool gas=bucket.Int("Gasoline")!=0,brown=bucket.Int("DyedBrown")!=0,blood=bucket.Num("Bloodiness")>=50;
+            waterEmitter=bucket.Read(gas?"GasSpillEffect":brown?"BrownSpillEffect":blood?"BloodSpillEffect":"SpillEffect") as Slot;
             Call("BucketScript","Update",bucket);
             waterEmitter=null;
             if(bucket.Read("Effect") is not Slot effect)return;
@@ -115,6 +118,7 @@ sealed partial class Player
             var go=new Slot{{"active",1},{"transform",volume}};
             var collider=new Slot{{"gameObject",go},{"transform",volume}};
             foreach(var p in metadata.GetProperty("shape").EnumerateObject())collider[p.Name]=player.Decode(p.Value);
+            collider["Gas"]=I(gas);collider["Brown"]=I(brown);collider["Blood"]=I(blood);
             collider["Splash"]=new Slot();
             bucket["WaterCollider"]=collider;
             WetContact(bucket,collider,person);

@@ -43,6 +43,8 @@ import {clubScene} from './club-scene.js'
 import {schoolComputer} from './school-computer.js'
 import {schoolFollowers} from './school-followers.js'
 import {schoolEvents} from './school-events.js'
+import {campusActions,portableOption} from './campus-actions.js'
+import {campusProps} from './campus-props.js'
 import {schoolOffice} from './school-office.js'
 import {friday} from './cinema.js'
 import {passTime} from './clock.js'
@@ -283,6 +285,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     const groundItems=pools?.items.length?[...(bag?.ground??[]),...pools.items]:bag?.ground
     const obstructed=sight.blindSpots(pos,stance,crowd.people,player,groundItems)
     const result=call('ReactionFrame',dt,player,obstructed)
+    activity?.apply(result.campus)
     pools?.update(result.pools)
     office?.(result.office,dt,pos)
     nearSenpai=!!result.nearSenpai
@@ -293,6 +296,9 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     actor.expression(passing.gesture(result.faces?.find(f=>f.id===0)))
     if(result.contact?.struggle||contact?.struggle)struggle.update(result,crowd,bag)
     contact=result.contact
+    if(activity?.pose&&!contact?.freeze){
+      contact={...activity.pose,freeze:true,stopAiming:true,scripted:true}
+    }
     confrontation=result.notice
     schoolView?.cinematic(!!confrontation,!!result.ui?.chase)
     if(confrontation){
@@ -317,7 +323,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     if(contact?.stopAiming&&shutter?.active)shutter.close()
     if(contact?.position&&!encounter&&!events?.active&&!computer?.active&&!bag?.working){
       const [x,y,z]=contact.position
-      if(Math.abs(y-pos.y)<.3&&Math.hypot(x-pos.x,z-pos.z)<1)
+      if(!contact.scripted&&Math.abs(y-pos.y)<.3&&Math.hypot(x-pos.x,z-pos.z)<1)
         slide(pos,boxes,x-pos.x,z-pos.z,height,bodyShape())
       else pos.set(x,y,z)
       actor.root.position.copy(pos)
@@ -433,6 +439,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     schoolView?.cinematic(false)
     delete canvas.dataset.confrontation
     crowd.reset(call('Students'))
+    activity?.reset(state.fallen)
     actions?.restore(state.fallen)
     handling?.restore(pos)
     followers?.refresh()
@@ -501,7 +508,40 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     }
   }):null
   const handling=school?schoolHandling({settings,classic,bag,call,canvas,clearGuide,notify,geometry}):null
-  const available=()=>!!pos&&!!actions&&!handling?.busy&&!paused()&&!contact?.freeze&&!bag?.working&&!bag?.wheelOpen&&
+  const fixtures=school?campusProps(settings.handling?.fixtures,bag):null
+  const activity=school?campusActions({
+    call,notify,
+    clear(o){
+      if(!pos)return false
+      if(portableOption(o))return true
+      const dx=o.at[0]-pos.x,dz=o.at[2]-pos.z,d=Math.hypot(dx,dz)
+      if(Math.abs(o.at[1]-pos.y)>=2.25||d>o.range)return false
+      // Aim for the front of the interactive object, not through its own
+      // collider. Closed doors and room walls still intercept this check.
+      if(d<=.24)return true
+      const k=(d-.24)/d
+      return !blocked(dx*k,dz*k,d-.24)
+    },
+    invoke(){
+      clearGuide()
+      for(const key of ['KeyE','KeyF','KeyR','KeyQ'])keys.delete(key)
+      witnesses()
+      dirty=true
+    },
+    refresh(){
+      bag.refresh()
+      if(crowd&&pos)handling?.refresh(pos)
+      clockText=''
+      dirty=true
+    },
+    chooseTarget:()=>pauseSchool(),
+    updateProps:fixtures?.apply,
+    fallen(row){
+      const person=crowd?.people.find(p=>p.info.id===row.id)
+      if(person&&!person.fallen)actions?.restore([row])
+    }
+  }):null
+  const available=()=>!!pos&&!!actions&&!activity?.busy&&!handling?.busy&&!paused()&&!contact?.freeze&&!bag?.working&&!bag?.wheelOpen&&
     !computer?.active&&!showing&&!speaker&&!clubShot&&!shutter?.active&&!laugh&&!events?.active
   const radialOpen=()=>sheet.open&&speaker&&host.querySelector('dialog.sheet[open] [data-mode="Wheel"]')
   padOwner(()=>{
@@ -687,7 +727,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     else result(first)
   }
   function nearest(){
-    if(bag?.wheelOpen||handling?.busy||campusMap?.active)return
+    if(bag?.wheelOpen||handling?.busy||campusMap?.active||activity?.busy)return
     if(vision?.active){
       const p=attackTarget()
       if(p)return {key:'KeyF',button:'X',hold:0,target:p.info.id,at:[p.x,p.y+1.5,p.z],
@@ -711,6 +751,9 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     if(lookout)return lookout
     const game=computer?.nearest(pos)
     if(game)return game
+    return activity?activity.nearest(pos,look,regularPrompt):regularPrompt()
+  }
+  function regularPrompt(){
     const found=handling?.nearest(pos)??bag?.nearest(pos,look)
     if(found)return found
     const door=doorSet?.nearest(pos)
@@ -848,6 +891,9 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       return target===context?group:group?.alternates?.[Number(target.dataset.alternate)]
     }
     on(host,'pointerdown',e=>{
+      if(e.button===0&&encounter?.prompt&&e.target.closest?.('button.context')===context){
+        encounter.prompt.action();return
+      }
       if(e.button!==0||paused()||pointerButton)return
       const target=e.target.closest?.('button.context')
       if(!target)return
@@ -888,6 +934,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   }
   let visibleChoice
   function touchChoice(refresh=false){
+    if(encounter&&!dialog.open&&!document.hidden)return encounter.prompt
     if(!started||paused()||contact?.freeze||laugh||!pos||bag?.working||
        computer?.active||shutter?.active||bedroomMenu?.active)return
     if(context.hidden)return vision?.timePrompt()
@@ -906,7 +953,12 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   if(shopButton){shopButton.hidden=true;bar.prepend(button,shopButton)}
   on(button,'click',interact)
   on(window, 'keydown', (e) => {
-    if (paused() || handling?.busy || bag?.working || computer?.active || e.metaKey || e.altKey) return
+    if(encounter?.prompt&&e.code==='KeyF'&&!dialog.open&&!e.repeat&&!e.metaKey&&!e.altKey){
+      e.preventDefault()
+      encounter.prompt.action()
+      return
+    }
+    if (paused() || handling?.busy || activity?.busy || bag?.working || computer?.active || e.metaKey || e.altKey) return
     if(!started){
       // A direction held through the loading panel may never auto-repeat.
       // Share the live set so keyup and blur still cancel it before spawn.
@@ -1218,6 +1270,17 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
         crowd.update(dt,pos,look,react)
         doorSet.update(dt,crowd.people,pos)
         if(encounter(dt))encounter=null
+        const prompt=encounter?.prompt
+        context.hidden=!prompt
+        if(prompt){
+          context.disabled=false
+          if(context.dataset.target!==prompt.label){
+            context.dataset.target=prompt.label
+            context.setAttribute('aria-label','F '+prompt.label)
+            setHint(context,'F    '+prompt.label)
+          }
+        }
+        schoolView?.option(prompt,camera)
       }
       present()
       reactions?.witness(renderer,level)
@@ -1347,7 +1410,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       actor.update(dt)
     }
     if(crowd&&!paused()){
-      events?.tick(dt,crowd)
+      events?.tick(dt,crowd,activity?.busy)
       canvas.dataset.shown=crowd.update(dt,pos,look,react)
       handling?.draw(dt)
       const closed=doorSet.update(dt,crowd.people,pos)
@@ -1569,6 +1632,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
           handling?.bind(doorSet.joints)
           cabinets?.attach(doorSet.joints)
           events?.bind(doorSet.joints)
+          fixtures?.bind(doorSet.joints,boxes,root)
           const counts=call('PrepareRoutes',samples)
           canvas.dataset.connected=counts[1]
           active=stream(result,fetchBytes,canvas,()=>notify('Campus download interrupted. Retrying…'),doorSet.joints,prefs)
@@ -1719,6 +1783,7 @@ weekday?fetchBytes('weekday/'+weekday):undefined])
     showing?.dispose()
     abort.abort()
     cancelAnimationFrame(frame)
+    fixtures?.dispose()
     reactions?.dispose()
     struggle?.dispose()
     bag?.dispose()

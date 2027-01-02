@@ -1,0 +1,112 @@
+import {promptCode} from './school-input.js'
+
+const portable=new Set(['DropDevice','TossBattery','SpillWater','BurnerOn','BurnerOff'])
+export const portableOption=o=>portable.has(o.key)
+const buttons={KeyE:'',KeyF:'X',KeyR:'Y',KeyQ:'B'}
+const identity=o=>o.key+'/'+o.site+'/'+o.target
+
+// Keep all variants at one desk together. A carried object's drop action
+// follows the player and must never mask the room or the person in front.
+export function selectCampusOptions(options,pos,look,clear){
+  const hand=[]
+  let best,score=Infinity
+  for(const o of options){
+    if(portableOption(o)){
+      if(o.key==='DropDevice')hand.unshift(o)
+      else hand.push(o)
+      continue
+    }
+    const [x,y,z]=o.at,dx=x-pos.x,dz=z-pos.z,d=Math.hypot(dx,dz)
+    if(d>o.range||Math.abs(y-pos.y)>=2.25)continue
+    const aim=(dx*Math.sin(look)+dz*Math.cos(look))/(d||1)
+    const value=d+.45*(1-aim)
+    if(value>=score||!clear(o))continue
+    best=o
+    score=value
+  }
+  return {site:best?options.filter(o=>!portable.has(o.key)&&o.site===best.site&&o.target===best.target&&
+    o.at.every((v,i)=>Math.abs(best.at[i]-v)<.05)):[],hand}
+}
+
+export function campusActions({call,clear,invoke,refresh,updateProps,fallen,notify,chooseTarget}){
+  let options=[],until=0,revision=0,pose,anchor
+  const known=new Set()
+  function reset(bodies){
+    options=[]
+    pose=anchor=undefined
+    revision=-1
+    until=0
+    known.clear()
+    for(const body of bodies??[])known.add(body.id)
+    updateProps({})
+  }
+  function apply(frame){
+    if(!frame)return
+    if(frame.revision!==revision){
+      revision=frame.revision
+      refresh()
+      until=0
+    }
+    if(frame.props)updateProps(frame.props,frame.devices,frame.carried)
+    for(const row of frame.fallen??[]){
+      if(known.has(row.id))continue
+      known.add(row.id)
+      fallen(row)
+    }
+    if(pose&&!frame.pose)until=0
+    pose=frame.pose
+  }
+  function use(o){
+    if(pose||!clear(o))return
+    invoke()
+    // Re-read everything at release. A stale shortcut cannot jump to the
+    // next object when the original target moves away during a hold.
+    const result=call('CampusActions',o.key,o.site,o.target)
+    options=[]
+    until=0
+    apply(result?.frame)
+    if(result?.ok&&o.key==='AssignTarget')chooseTarget()
+    if(result?.message)notify(result.message)
+    else if(!result?.ok)notify('No longer available',1000)
+  }
+  function nearest(pos,look,normal){
+    if(pose)return
+    const now=performance.now()
+    if(now>=until||!anchor||Math.hypot(pos.x-anchor.x,pos.y-anchor.y,pos.z-anchor.z)>1){
+      options=call('CampusActions','Nearby',0,0)?.options??[]
+      anchor={x:pos.x,y:pos.y,z:pos.z}
+      until=now+180
+    }
+    if(!options.length)return normal()
+    const {site,hand}=selectCampusOptions(options,pos,look,clear)
+    const rows=[]
+    function add(o,key){
+      const [x,y,z]=o.at
+      const at=portable.has(o.key)?[pos.x,pos.y+1,pos.z]:[x,Math.max(y,pos.y+1),z]
+      rows.push({key,button:buttons[key],hold:o.hold,at,label:o.label,caption:o.label,
+        target:identity(o),campus:true,action:()=>use(o)})
+    }
+    const available=['KeyE','KeyF','KeyR','KeyQ']
+    for(const o of site.slice(0,4))add(o,available.shift())
+    if(!rows.length){
+      const original=normal()
+      if(!hand.length)return original
+      if(original){
+        rows.push(original,...original.alternates??[])
+        for(const row of rows){
+          const index=available.indexOf(promptCode(row))
+          if(index>=0)available.splice(index,1)
+        }
+      }
+    }
+    for(const o of hand){
+      if(!available.length)break
+      add(o,available.pop())
+    }
+    if(rows.length){
+      const [first,...alternates]=rows
+      return {...first,alternates}
+    }
+  }
+  return {apply,nearest,reset,get busy(){return !!pose},get pose(){return pose}}
+}

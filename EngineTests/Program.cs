@@ -55,7 +55,7 @@ var startRoute=args.Contains("--classic")?new[]{"Right","A","A","A","A","Y","A",
 // X skips only the prologue cutscene, leaving 1989 in Saturday's tutorial.
 // Use the Monday calendar for checks that require a regular social wheel.
 if(args.Contains("--classic")&&!args.Contains("tutorial")&&
-   args.FirstOrDefault() is "schooltasks" or "schooltalk" or "schoolfavor" or "studentvoice" or "voicebank" or "smalltalk" or "clubpractice" or "schoollife")
+   args.FirstOrDefault() is "schooltasks" or "schooltalk" or "schoolfavor" or "studentvoice" or "voicebank" or "smalltalk" or "clubpractice" or "schoollife" or "campusactions" or "incidentresults" or "homeroutes" or "indirectactions" or "weaponmethods" or "contextactions" or "deviceactions" or "mealactions")
     startRoute=[..startRoute[..^2],"Y","A","","X","A"];
 foreach(string k in startRoute){
     Step(k,2);
@@ -198,6 +198,14 @@ if(args.FirstOrDefault()=="water"){player.TestWater(args);return;}
 if(args.FirstOrDefault()=="cleanup"){player.TestCleanup(args);return;}
 if(args.FirstOrDefault()=="bodies"){player.TestBodyHandling(args);return;}
 if(args.FirstOrDefault()=="disposal"){player.TestDisposal(args);return;}
+if(args.FirstOrDefault()=="incidentresults"){player.TestIncidentResults(args);return;}
+if(args.FirstOrDefault()=="homeroutes"){player.TestHomeRoutes(args);return;}
+if(args.FirstOrDefault()=="indirectactions"){player.TestIndirectActions(args);return;}
+if(args.FirstOrDefault()=="weaponmethods"){player.TestWeaponMethods(args);return;}
+if(args.FirstOrDefault()=="campusactions"){player.TestCampusActions(args);return;}
+if(args.FirstOrDefault()=="contextactions"){player.TestContextActions(args);return;}
+if(args.FirstOrDefault()=="deviceactions"){player.TestDeviceActions(args);return;}
+if(args.FirstOrDefault()=="mealactions"){player.TestMealActions(args);return;}
 if(args.FirstOrDefault()=="eliminations"){player.TestEliminations(args);return;}
 if(args.FirstOrDefault()=="kidnaphome"){player.TestKidnappingAndHome(args);return;}
 if(args.FirstOrDefault()=="socialframe"){player.TestSocialFrame(args);return;}

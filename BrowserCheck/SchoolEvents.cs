@@ -142,7 +142,7 @@ sealed partial class Player
         }
     }
 
-    void AdvanceSchedule(float elapsed,float hour){
+    void AdvanceScheduleBatch(float elapsed,float hour){
         if(SkipSale(elapsed,hour)||SkipFridayCake(elapsed,hour)||SkipRivalDay(elapsed,hour))return;
         // During a time skip the clock leaps to minute boundaries. Split the
         // original event scripts into smaller simulation steps so position
@@ -179,7 +179,7 @@ sealed partial class Player
             var controller=Node(0,long.Parse(pair.Name));
             return new{id=pair.Name,active=controller.Child("gameObject").Int("active")!=0,enabled=controller.Int("enabled")!=0,at=PropXYZ(controller)};
         });
-        var cast=order.Where(p=>p.Script.Int("HelpMotion")!=0&&p.Pose==20||p.Script.Int("CheckingNote")!=0||p.Pose==20&&p.Script.Read("NoteTarget")!=null||p.Script.Int("GroupMotion")!=0&&p.Script.Num("DistanceToPlayer")<45||p.Script.Int("DeskMotion")!=0||p.Script.Int("EatingSnack")!=0||p.Script.Int("SleuthMotion")!=0||p.Script.Int("EventRouting")!=0||p.Script.Int("PhoneMotion")!=0||p.Script.Int("PoolMotion")!=0||PoolRegular(p.Script)||p.Script.Int("WaterMotion")!=0||p.Script.Int("ChangingShoes")!=0||
+        var cast=order.Where(p=>p.Script.Int("HelpMotion")!=0&&p.Pose==20||p.Script.Int("CheckingNote")!=0||p.Pose==20&&p.Script.Read("NoteTarget")!=null||p.Script.Int("GroupMotion")!=0&&p.Script.Num("DistanceToPlayer")<45||p.Script.Int("DeskMotion")!=0||p.Script.Int("EatingSnack")!=0||p.Script.Int("MealReaction")!=0||p.Script.Int("DeviceMotion")!=0||p.Script.Int("IndirectMotion")!=0||p.Script.Int("ContextMotion")!=0||p.Script.Int("ContextRoutine")!=0||p.Script.Int("SleuthMotion")!=0||p.Script.Int("EventRouting")!=0||p.Script.Int("PhoneMotion")!=0||p.Script.Int("PoolMotion")!=0||PoolRegular(p.Script)||p.Script.Int("WaterMotion")!=0||p.Script.Int("ChangingShoes")!=0||
             p.Pose==20&&(p.Script.Int("BakeSale")!=0||p.Current.Action=="BakeSale")).Select(p=>{
             var animator=p.Script.Child("CharacterAnimation");
             var clip=animator.Read("clip") as string;

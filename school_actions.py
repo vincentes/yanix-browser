@@ -20,6 +20,10 @@ def build(path, settings):
     grips.update(("f02_reachForWeapon_00", "f02_phonePose_01", "f02_reachIntoWeaponBag_00"))
     grips.add("f02_mopping_00")
     movement.add("f02_dipping_00")
+    movement.update(("f02_poisoning_00", "f02_cauterize_00", "f02_roofPushA_00", "f02_fountainDrownA_00",
+                     "f02_fanMurderA_00", "f02_sabotageAirUnit_00", "f02_dumpsterPull_00",
+                     "f02_bookcasePush_00", "f02_flipChair_00", "f02_smotherA_00",
+                     "f02_pushIntoIronMaiden_00_A", "f02_freezerMurder_A", "f02_breakGlassHigh_00", "f02_breakGlassLow_00"))
     movement.update(settings["templates"][0].get("handling", {}).get("player", {}))
     movement.update(grips)
     movement.update(("f02_shoveA_01","f02_sprayed_00","f02_tied_00"))

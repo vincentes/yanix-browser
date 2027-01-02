@@ -156,6 +156,7 @@ sealed partial class Player
                 while(first<p.Plan.Length-1&&p.Plan[first].Until<=7)first++;
             SetPhase(p,first);
         }
+        ResetCampusActions();
         crowdState=new float[order.Count*6];
         return JsonSerializer.Serialize(new[]{nav.Walkable,nav.Connected,nav.Islands,order.Count});
     }
@@ -194,6 +195,19 @@ sealed partial class Player
     }
     void TickResident(Resident p,float dt,float hour)
     {
+        if(collectingTimedResidents&&TimedRoute(p,hour)){
+            if(!timedResidents.Contains(p))timedResidents.Add(p);
+            return;
+        }
+        if(!p.Finished&&(p.Script.Int("ContextMotion")!=0||p.Script.Int("DeviceMotion")!=0||p.Script.Int("IndirectMotion")!=0)){p.Pose=20;return;}
+        if(dt>.201f&&NeedsMealSteps(p)){
+            // A large clock jump must still cross the animation and route
+            // boundaries in order. Stop splitting once control returns.
+            for(int steps=0;dt>.201f&&steps<600&&NeedsMealSteps(p);steps++){
+                TickResident(p,.2f,hour);
+                dt-=.2f;
+            }
+        }
         // Spray sets Fleeing as well. Finish the contact animation and its
         // equipment/effect cues before handing control back to the witness.
         // Time skips can advance several seconds at once. Only the student
@@ -218,7 +232,7 @@ sealed partial class Player
         if(TickWater(p,dt)||TickFavor(p,dt)||TickSnack(p,dt)||FridayConversation(p)||TickEventResident(p,dt)||TickPhoneSearch(p,dt))return;
         if(p.Script.Int("ChangingShoes")!=0&&TickLocker(p,dt))return;
         if(TickHearing(p,dt,hour)||TickCustomer(p,dt))return;
-        TickMeal(p,dt);
+        if(TickMeal(p,dt))return;
         var job=p.Current;
         if(p.Phase<p.Plan.Length-1 && hour>=job.Until && !(job.Pool&&p.Script.Int("ClubActivityPhase")>15) && !(p.Phase==1&&job.Place=="Locker"&&(!p.Arrived||p.Wait<3.2f))){
             int phase=p.Phase+1;
@@ -361,6 +375,7 @@ sealed partial class Player
             TickBakeSale(dt);
         }else if(root.Int("Noticed")!=0)TickAmbient(dt);
         BeginObservation(dt);
+        StepCampusActions(dt);
         foreach(var p in order){
             p.FrameStart=p.Position;
             p.Stride=default;

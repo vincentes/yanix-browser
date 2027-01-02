@@ -182,7 +182,8 @@ def motions(root,files,source,proto,gestures):
         "SleuthIdleAnim","SleuthWalkAnim","SleuthScanAnim","SleuthReportAnim","TossNoteAnim","KeepNoteAnim",
         "ParanoidWalkAnim","SocialReportAnim","SocialTerrorAnim","EvilAnim","EvilWitnessAnim",
         "CowardAnim","DefendAnim","PinDownAnim","ReadyToFightAnim","SprayAnim",
-        "StruggleAnim","StruggleWonAnim","StruggleLostAnim","CounterAnim") if actor.get(field))
+        "StruggleAnim","StruggleWonAnim","StruggleLostAnim","CounterAnim",
+        "EmeticAnim","HeadacheAnim","HeadacheSitAnim","PrepareFoodAnim") if actor.get(field))
     wanted.update(("onComputer_00","f02_onComputer_00","thinking_00","f02_thinking_00","impatientWait_00","f02_impatientWait_00",
                    "f02_pondering_00","idleConfident_00","walkConfident_00","idleChill_01","walkChill_01",
                    "idleChill_00","walkChill_00","f02_idleGraceful_00","f02_walkGraceful_00",
@@ -203,8 +204,23 @@ def motions(root,files,source,proto,gestures):
     wanted.update(actor[k] for k in ("IdleAnim","WalkAnim","RunAnim") if actor.get(k))
     prefix="" if actor["Male"] else "f02_"
     for name in ("bullyDesk_00","bullyEraser_00","bullyGiggle_00","bullyLaugh_00",
-                 "studentPickUp_00","pondering_00","thinking_00","cornerPeek_00","Monday_2A","Monday_2B","stomachPainWalk_00","vomit_00","washFace_00"):
+                 "studentPickUp_00","pondering_00","thinking_00","cornerPeek_00","Monday_2A","Monday_2B","stomachPainWalk_00","vomit_00","washFace_00",
+                 "poisonDeath_00","witnessPoisoning_00","headacheWalk_00","headacheIdle_00","infirmaryRest_00","eatItem_00","giveItem_00"):
         wanted.add(prefix+name)
+    for name in ("burning_00","electrocution_00","dodge_00","roofPushB_00","crushed_00",
+                 "brokenIdle_00","brokenSit_00","brokenWalk_00","brokenStandUp_00","murderSuicide_00","murderSuicide_01",
+                 "brokenAttackFailA_00","brokenAttackFailB_00","suicide_00","carryDisposeB_00",
+                 "kneelPhone_00","freezerMurder_B","smotherB_00","ClappingErasers_00","performing_00"):
+        wanted.add(prefix+name)
+    if actor["Male"]:
+        wanted.update(("fountainDrown_00_B","pushIntoIronMaiden_01_B",
+                       "senpaiRivalCorpseReaction_00","senpaiRivalCorpseCry_00"))
+    else:
+        wanted.update(("f02_waterPlant_00","f02_startFire_00","f02_inspectLoop_00",
+                       "f02_fountainDrownB_00","f02_fanMurderB_00","f02_sunbatheSleep_00",
+                       "f02_friendCorpseReaction_00","f02_friendCorpseCry_00",
+                       "f02_pushIntoIronMaiden_00_B","f02_lockerPose_00"))
+    wanted.add("toiletDrown_00_B" if actor["Male"] else "f02_toiletDrownB_00")
     if not actor["Male"]:
         wanted.update(("f02_sadWalk_00","f02_sadDeskSit_00","f02_teacherPickUp_00",
                        "f02_teacherInspect_00","f02_callIdle_00","f02_socialReport_00",

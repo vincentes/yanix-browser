@@ -135,7 +135,7 @@ export function schoolInput({posture,setPosture,giggle,trail,windowForTrail}){
     if(code&&choice?.alternates&&promptCode(choice)!==code)
       choice=choice.alternates.find(row=>promptCode(row)===code)
     if(!choice||choice.locked||!code||code!==promptCode(choice)){
-      if(press?.person&&keys.has(press.code))press.done=true
+      if((press?.person||press?.campus)&&keys.has(press.code))press.done=true
       else if(!press?.done||!keys.has(press.code))press=null
       return false
     }
@@ -144,13 +144,14 @@ export function schoolInput({posture,setPosture,giggle,trail,windowForTrail}){
     const anchor=choice.at
     // Do not transfer a held conversation to the next person crossing
     // the prompt. A fresh press selects a different student or object.
-    if(press?.code===code&&press.person&&press.person!==choice.social){
+    if(press?.code===code&&(press.person&&press.person!==choice.social||
+      (press.campus||choice.campus)&&press.target!==target)){
       press.done=true
       return false
     }
     if(!press||press.code!==code||press.target!==target||(!choice.social&&anchor&&press.anchor&&
       Math.hypot(anchor[0]-press.anchor[0],anchor[1]-press.anchor[1],anchor[2]-press.anchor[2])>.7)){
-      press={code,target,at,person:choice.social}
+      press={code,target,at,person:choice.social,campus:choice.campus}
     }
     press.anchor=anchor?.slice()
     const duration=choice.hold??.5

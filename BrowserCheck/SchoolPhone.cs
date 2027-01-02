@@ -159,6 +159,7 @@ sealed partial class Player
                 requested="";
             }
         }else if(page!="")PhonePageFrame(page,input);
+        if(phone.Int("Show")==0)CloseAssignmentPicker();
         if(page=="SaveLoad"&&fileMenu.Int("GrabScreenshot")!=0){
             // The button queues the capture for the next frame. The browser
             // supplies an image of the untouched world canvas.

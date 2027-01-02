@@ -91,7 +91,7 @@ sealed partial class Player
                     friend.Script.Int("CanTalk")!=0&&friend.Script.Int("PoolMotion")==0,"Alarm did not stop outing");
                 return;
             }
-            if(phase==6&&weight&&item.Int("Murdering")==0&&item.Int("OsanaDrowned")==0&&!caught){
+            if(phase==6&&weight&&(!resume||restored)&&item.Int("Murdering")==0&&item.Int("OsanaDrowned")==0&&!caught){
                 root["PickUp"]=Node(0,279400);
                 Place(At(PoolMark(1)));
                 AdvanceFrame(.05f);

@@ -76,6 +76,16 @@ export function schemeActions(phase){
   if(phase===7)return [['ArrowLeft','Left'],['ArrowUp','Up'],['ArrowDown','Down'],['ArrowRight','Right'],['KeyE','Choose']]
   return [['KeyE','Next']]
 }
+export function homeChoiceActions({tag,confirming,prompts}){
+  const out=[['KeyQ','Back']]
+  if(!confirming)out.push(['ArrowUp','Up'],['ArrowDown','Down'])
+  if(tag==='Prisoner'&&!confirming){
+    if(prompts?.[2])out.push(['KeyF',prompts[2]])
+    if(prompts?.[3])out.push(['KeyR',prompts[3]])
+  }
+  if(tag==='Hardware'||confirming||prompts?.[0])out.push(['KeyE',confirming?'Confirm':tag==='Hardware'?'Choose':prompts[0]])
+  return out
+}
 const rails={
   Exit:[['KeyQ','Back'],['KeyE','Go']],
   BringItem:[['KeyQ','Back'],['KeyR','Hardware'],['KeyE','Toggle'],['KeyF','Go to school']],
@@ -123,9 +133,9 @@ export function departureMenu({host,canvas,send,signal}){
   }
   function paint(state,nodes,rows){
     current=state
-    if(state.tag==='Scheme'){
+    if(state.tag==='Scheme'||state.tag==='Hardware'||state.tag==='Prisoner'){
       if(root)clear()
-      scheme=JSON.stringify(schemeActions(state.phase))
+      scheme=JSON.stringify(state.tag==='Scheme'?schemeActions(state.phase):homeChoiceActions(state))
       if(host.dataset.touchBar!==scheme)host.dataset.touchBar=scheme
       return
     }

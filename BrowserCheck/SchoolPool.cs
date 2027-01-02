@@ -188,7 +188,10 @@ sealed partial class Player
             actor["FallMotion"]=clip;
             actor["FallTime"]=actor.Child("CharacterAnimation").Child(clip).Num("length");
             item["enabled"]=0;
+            // The controller leaves this body underwater until DrainPool.
+            actor.Child("Ragdoll")["Hidden"]=1;
             RegisterEvidence(resident);
+            campusRevision++;
         }
         if(moving&&item.Int("OsanaDrowned")==0&&(item.Int("enabled")==0||item.Int("Murdering")==0)){
             // Chase and arrest take control away from the paired animation.

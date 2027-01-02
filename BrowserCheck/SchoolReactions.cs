@@ -158,7 +158,7 @@ sealed partial class Player
             root.Child("ShoulderCamera").Child("transform")["position"]=Values(observedCamera);
         var state=AdvanceFrame(dt);
         var contact=TickCounter(dt)??TickStruggle(dt)??PlayerContact(dt);
-        string? cause=ContactDefeat;
+        string? cause=campusLoss??ContactDefeat;
         if(lossPanel.Int("Exposed")!=0)cause="Exposed";
         var intervention=TickIntervention(dt,out var pinned);
         var notice=TickNoticed(dt,out var confrontation)??intervention;
@@ -174,7 +174,7 @@ sealed partial class Player
             if(time>0)root[name]=Math.Max(0,time-dt);
         }
         return JsonSerializer.Serialize(new{
-            state,contact,ui,notice,office,loss=cause,tools=GroundChanges(),faces=ReactionFaces(dt),
+            state,contact,ui,notice,office,loss=cause,campus=CampusActionFrame(changesOnly:true),tools=GroundChanges(),faces=ReactionFaces(dt),
             pools=PoolView(),nearSenpai=root.Int("NearSenpai")!=0,
             heartLevel=HeartLevel,bpm=HeartRate,
             barefoot=root.Int("Schoolwear") is 0 or 2||root.Int("ClubAttire")!=0&&root.Int("Club")==6,

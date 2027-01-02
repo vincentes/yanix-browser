@@ -108,6 +108,30 @@ sealed partial class Player
         pc.Child("PantyNameLabel");pc.Child("PantyDescLabel");pc.Child("PantyBuffLabel");pc.Child("ButtonLabel");
     }
 
+    // HomeTrigger 10 is assigned by the basement manager. Its scene node
+    // has no bedroom collider. Only real slots from the save enable it.
+    (int slot,int id) HomePrisonerSlot(){
+        if(I(Run("StudentGlobals","get_Prisoners",null))<=0)return default;
+        for(int i=1;i<=10;i++){
+            int id=I(Run("StudentGlobals","get_Prisoner"+i,null));
+            if(id>0)return (i,id);
+        }
+        return default;
+    }
+    void BindHomePrisoner(Slot hp){
+        EnsurePrisonerBindings(hp);
+        var (slot,id)=HomePrisonerSlot();
+        var pm=hp.Child("PrisonerManager");
+        pm["StudentID"]=id;
+        pm["ChosenPrisoner"]=slot;
+        darkness["PrisonerManager"]=pm;
+        hp["enabled"]=1;
+        hp.Child("ConfirmationWindow")["active"]=0;
+        hp.Child("gameObject")["active"]=1;
+        hp["ZoomIn"]=hp["PlayedAudio"]=hp["Initialized"]=0;
+        hp["Timer"]=0f;
+    }
+
     void EnsurePrisonerBindings(Slot hp){
         hp["HomeYandere"]=resident;hp["HomeCamera"]=room;hp["Darkness"]=darkness;
         if(hp.Read("HomeWindow")==null&&room.ArrayOf("HomeWindows").Length>10)hp["HomeWindow"]=room.ArrayOf("HomeWindows")[10];

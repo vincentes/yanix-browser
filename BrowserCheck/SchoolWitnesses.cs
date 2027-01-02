@@ -9,7 +9,9 @@ sealed partial class Player
     // A sight query for a body uses a lower endpoint than one for the player.
     void RegisterEvidence(Resident resident){
         var student=resident.Script;
-        if(student.Int("DeathType")==0||fallenStudents.Contains(resident))return;
+        // A tranquil student shares the ragdoll and carrying controls, but
+        // must not be reported as a corpse or generate a blood pool.
+        if(student.Int("DeathType")==0&&student.Int("Tranquil")==0||fallenStudents.Contains(resident))return;
         if(student.Read("FallMotion")==null&&student.Child("CharacterAnimation").Read("clip") is string reply){
             student["FallMotion"]=reply;
             student["FallTime"]=student.Child("CharacterAnimation").Child(reply).Num("time");
@@ -44,14 +46,14 @@ sealed partial class Player
         int saved=fuel;
         try{
             foreach(var resident in fallenStudents){
-                if(!VisibleBody(resident.Script.Child("Ragdoll")))continue;
+                if(resident.Script.Int("Tranquil")!=0||!VisibleBody(resident.Script.Child("Ragdoll")))continue;
                 fuel=30000;
                 ContactBlock("RagdollScript","Update",resident.Script.Child("Ragdoll"),0x124d,0x12e0);
             }
         }finally{fuel=saved;}
     }
     bool CanSeeEvidence(Resident p,Resident subject){
-        if(p==subject||p.Finished||p.Script.Int("Blind")!=0||p.Script.Int("TemporarilyBlind")!=0)return false;
+        if(subject.Script.Int("Tranquil")!=0||p==subject||p.Finished||p.Script.Int("Blind")!=0||p.Script.Int("TemporarilyBlind")!=0)return false;
         if(!VisibleBody(subject.Script.Child("Ragdoll"))||blockedEyes.Contains(subject.Id*256+p.Id))return false;
         var to=At(subject.Script.Child("Hips"))-p.Position;
         var forward=EyeForward(p,out var height);

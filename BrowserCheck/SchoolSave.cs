@@ -4,7 +4,7 @@ using System.Numerics;
 
 sealed partial class Player
 {
-    const int SchoolBindings=5;
+    const int SchoolBindings=6;
     Slot fileMenu=>phone.Child("SaveLoadMenu");
     string fileAction="";
     int SchoolProfile=>preferences.Int("Profile");
@@ -82,6 +82,7 @@ sealed partial class Player
             ["started"]=started.Cast<object>().ToArray(),["images"]=resources,
             ["actors"]=pupils.ToArray(),["residents"]=order.Select(ResidentState).ToArray(),
             ["cans"]=cans.ToArray(),["notices"]=notifications.ToArray(),
+            ["campusActions"]=SaveCampusActions(),
             ["doors"]=animating.Keys.Cast<object>().ToArray(),["snacks"]=snacks,["drinks"]=drinks,
         };
         return JsonSerializer.Serialize(SchoolState.Pack(state));
@@ -124,6 +125,11 @@ sealed partial class Player
                     or "DelinquentVoicesScript" or "ConvoManagerScript" or "MaskScript"
                     or "CardboardBoxScript" or "OsanaPoolEventScript")optional.Add(node);
             }
+        }
+        if(bindingVersion<6){
+            foreach(var (name,node) in items)
+                if(name is "MaskingTapeScript" or "GenericPromptScript" or "StringTrapScript" or "SabotageAirUnitScript" or "InstantDeathColliderScript"
+                    or "BucketPourScript" or "DeathColliderScript" or "PillowScript" or "DisplayCaseScript")optional.Add(node);
         }
         if(upgrade){
             // Last PromptScript in the new table belongs to the added props.
@@ -194,20 +200,12 @@ sealed partial class Player
             foreach(var (record,live) in targets)
                 foreach(var (name,value) in live)record.TryAdd(name,value);
         }
-        else if(bindingVersion==5){
-            // The initial note window saved the marker after it moved to
-            // the meeting. The relative position only exists in the fresh scene.
-            foreach(var (record,live) in targets){
-                if(!live.ContainsKey("BystanderOffset")||record.ContainsKey("BystanderOffset"))continue;
-                foreach(string key in new[]{"BystanderOffset","BystanderTurn","StartYaw"})record.TryAdd(key,live[key]);
-            }
-        }
         SchoolState.Rebind(nodes,targets);
         foreach(var (address,value) in addresses)pointers.TryAdd(address,value);
         foreach(var k in preferences.Keys.Where(IsSchoolPreference).ToArray())preferences.Remove(k);
         foreach(var pair in prefs)preferences[pair.Key]=pair.Value;
         started.Clear();started.UnionWith(titles);
-        if(bindingVersion==SchoolBindings)guiResources.Clear();
+        if(bindingVersion>=5)guiResources.Clear();
         for(int i=0;i<images.Length;i+=2)guiResources[(Slot)images[i]!]=(string)images[i+1]!;
         notifications.Clear();notifications.AddRange(state.ArrayOf("notices").Cast<Slot>());
         cans.Clear();cans.UnionWith(state.ArrayOf("cans").Cast<Slot>());
@@ -250,6 +248,7 @@ sealed partial class Player
         RestoreOffice();
         ConfigureDetectors(restoring:true);
         ClassicLine(ClassicMeetingAt(schoolClock.Num("HourTime")));
+        RestoreCampusActions(state.Read("campusActions") as Slot);
         ApplySchoolStance(root.Child("Stance").Int("current"));
         return CampusView(view);
     }

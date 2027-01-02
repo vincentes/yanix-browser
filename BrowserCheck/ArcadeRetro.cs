@@ -41,9 +41,7 @@ sealed partial class Player
                 player.FacilityTick();
                 residentElapsed+=elapsed;
                 if(residentElapsed>=.5f||clock.Int("TimeSkip")==0){
-                    if(player.nav!=null)
-                        foreach(var resident in player.order)
-                            player.TickResident(resident,residentElapsed,clock.Num("HourTime"));
+                    player.AdvanceSchedule(residentElapsed,clock.Num("HourTime"));
                     residentElapsed=0;
                 }
                 if(!open&&phone.Int("Show")!=0)

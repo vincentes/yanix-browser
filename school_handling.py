@@ -149,4 +149,42 @@ def read(root, level, records, school, libraries, locations, script_for, schema_
                                         parent=flat(coords.transform(obj.m_Father.path_id)),
                                         position=xyz(obj.m_LocalPosition), scale=xyz(obj.m_LocalScale))
         stations[key] = entry
-    return dict(stations=stations, spring=joint["m_Spring"], tolerance=joint["m_Tolerance"], anchor=xyz(origin.m_LocalPosition))
+    # These pivots carry child renderers from the streamed campus. Keep
+    # their original coordinates for the reset pose and for late cells.
+    fixtures = {}
+    def pivot(tid):
+        coords.point(tid)
+        fixtures[tid] = dict(ids=parts(tid), at=coords.points[tid][:4])
+    for tid in (108983, 192093, 192117, 176065, 163836, 173609, 156502,
+                107130, 124174, 107396, 165488, 125053, 133817, 136470,
+                191785, 191562, 126312, 183830):
+        pivot(tid)
+    interactions = {}
+    for key, place in locations.items():
+        if place["type"] not in ("PillowScript", "FreezerKillScript", "IronMaidenScript", "DisplayCaseScript"):
+            continue
+        fields = records[key]["fields"]
+        entry = dict(at=place["at"], panels=[])
+        for name in ("YandereSpot", "VictimSpot", "BreakSpot"):
+            tid = path_id(fields.get(name))
+            if tid:
+                coords.point(tid)
+                entry[name] = coords.points[tid][:4]
+        doors = fields.get("Door", [])
+        for ref in doors if isinstance(doors, list) else [doors]:
+            tid = path_id(ref)
+            node = level.objects[tid].read()
+            pivot(tid)
+            fixtures[tid].update(pivot=flat(coords.transform(tid)),
+                                 parent=flat(coords.transform(node.m_Father.path_id)),
+                                 position=xyz(node.m_LocalPosition), scale=xyz(node.m_LocalScale))
+            entry["panels"].append(tid)
+        interactions[key] = entry
+    school["grid"]["movingObjects"] = sorted({i for part in fixtures.values() for i in part["ids"]})
+    # Moving a pickup across a streaming boundary must not remove its mesh.
+    # These nine pickups share one small cell, independent of the room tiles.
+    school["grid"]["portableObjects"] = sorted({i for place in locations.values()
+        if place["type"] == "PickUpScript" and place["tid"] in fixtures
+        for i in fixtures[place["tid"]]["ids"]})
+    return dict(stations=stations, fixtures=fixtures, interactions=interactions, spring=joint["m_Spring"],
+                tolerance=joint["m_Tolerance"], anchor=xyz(origin.m_LocalPosition))
