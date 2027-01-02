@@ -44,7 +44,7 @@ import {clubScene} from './club-scene.js'
 import {schoolComputer} from './school-computer.js'
 import {schoolFollowers} from './school-followers.js'
 import {schoolEvents} from './school-events.js'
-import {campusActions,portableOption} from './campus-actions.js'
+import {campusActions,fixtureReach,portableOption} from './campus-actions.js'
 import {campusProps} from './campus-props.js'
 import {schoolOffice} from './school-office.js'
 import {friday} from './cinema.js'
@@ -541,6 +541,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     clear(o){
       if(!pos)return false
       if(portableOption(o))return true
+      if(o.key==='CutRope'||o.key==='MealCabinet'||o.key==='MealLockpick')return fixtureReach(geometry(),pos,o,settings.handling)
       if(mecha&&(o.key==='MechaTarp'||o.key==='MechaRide'))return mecha.reach(pos,o)
       const dx=o.at[0]-pos.x,dz=o.at[2]-pos.z,d=Math.hypot(dx,dz)
       if(Math.abs(o.at[1]-pos.y)>=2.25||d>o.range)return false

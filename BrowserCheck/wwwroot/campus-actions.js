@@ -1,9 +1,30 @@
 import {promptCode} from './school-input.js'
+import {pickupReach} from './school-item-physics.js'
 
 const portable=new Set(['DropDevice','DropPart','TossBattery','SpillWater','BurnerOn','BurnerOff'])
 export const portableOption=o=>portable.has(o.key)
 const buttons={KeyE:'',KeyF:'X',KeyR:'Y',KeyQ:'B'}
 const identity=o=>o.key+'/'+o.site+'/'+o.target
+
+// Some prompts are inside their own compound collider. Cast to the
+// exposed part of that fixture, retaining intervening walls and doors.
+export function fixtureReach(scene,pos,o,handling){
+  const [x,y,z]=o.at
+  if(Math.hypot(x-pos.x,z-pos.z)>o.range||Math.abs(y-pos.y)>=2.25)return false
+  const items=handling?.fixtures
+  if(o.key==='CutRope'){
+    const ids=[...items?.[192117]?.ids??[],...items?.[192093]?.ids??[]]
+    return pickupReach(scene,pos,{at:o.at,distance:o.range},ids)
+  }
+  // The cabinet's pivot is at floor height between two panels. Use the
+  // original center of the sliding panel even after it has slid aside.
+  const panel=handling?.interactions?.[o.site]?.panels[0]
+  const ids=items?.[panel]?.ids
+  const m=ids&&scene.boxes.find(b=>ids.includes(b.id))?.m
+  if(!m)return false
+  const at=[m[3],m[7],m[11]]
+  return pickupReach(scene,pos,{at,distance:o.range+Math.hypot(x-at[0],z-at[2])},ids)
+}
 
 // Keep all variants at one desk together. A carried object's drop action
 // follows the player and must never mask the room or the person in front.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {campusActions,selectCampusOptions} from './BrowserCheck/wwwroot/campus-actions.js'
+import {campusActions,fixtureReach,selectCampusOptions} from './BrowserCheck/wwwroot/campus-actions.js'
 import {campusProps} from './BrowserCheck/wwwroot/campus-props.js'
 import {collisionBoxes} from './BrowserCheck/wwwroot/collision.js'
 import {schoolInput} from './BrowserCheck/wwwroot/school-input.js'
@@ -22,6 +22,34 @@ assert.deepEqual(selectCampusOptions(list,player,0,free),{site:[open,unlock],han
 assert.deepEqual(selectCampusOptions(list,player,Math.PI,free).site,[behind])
 assert.deepEqual(selectCampusOptions(list,player,0,o=>o.site!==12).site,[behind])
 assert.deepEqual(selectCampusOptions(list,player,0,()=>false).site,[])
+
+// Match the offsets in the theater and the infirmary. Both targets sit
+// inside geometry that should only obstruct a different interaction.
+{
+  const block=(id,x,y,z,w,h,d)=>['prop',[w,0,0,x,0,h,0,y,0,0,d,z,0,0,0,1],false,0,id]
+  const handling={fixtures:{192117:{ids:[86490]},192093:{ids:[86560]},158840:{ids:[52343]}},
+    interactions:{278970:{panels:[158840]}}}
+  const rope=option('CutRope',275196,[0,1.77,0])
+  const rig=block(86560,0,.89,0,.58,1.6,.58)
+  const actor={x:1,y:0,z:0}
+  const scene={boxes:collisionBoxes([rig])}
+  assert.ok(fixtureReach(scene,actor,rope,handling))
+  assert.ok(!fixtureReach(scene,{...actor,x:1.9},rope,handling))
+  scene.boxes=collisionBoxes([rig,block(51,.5,1,0,.02,2,2)])
+  assert.ok(!fixtureReach(scene,actor,rope,handling))
+  const door=block(52343,.22,1.06,-.25,.48,2.12,.06)
+  const side=block(74526,-.22,1.58,-.225,.48,.93,.06)
+  const back=block(31146,0,1,0,1,2,.08)
+  scene.boxes=collisionBoxes([door,side,back])
+  const front={x:0,y:0,z:-.67}
+  for(const key of ['MealLockpick','MealCabinet']){
+    const cabinet=option(key,278970,[0,0,0])
+    assert.ok(fixtureReach(scene,front,cabinet,handling))
+    assert.ok(!fixtureReach(scene,{...front,z:.67},cabinet,handling))
+    assert.ok(!fixtureReach(scene,{...front,y:4},cabinet,handling))
+    assert.ok(!fixtureReach({...scene,stance:1},front,cabinet,handling))
+  }
+}
 
 const takeBox=option('TakeDevice',20,[0,0,.9])
 for(const key of ['CloseBox','InsertCutter']){
