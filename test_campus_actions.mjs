@@ -6,7 +6,7 @@ import {schoolInput} from './BrowserCheck/wwwroot/school-input.js'
 import {samePrompt,requiresHold} from './BrowserCheck/wwwroot/touch-actions.js'
 import {homeChoiceActions} from './BrowserCheck/wwwroot/touch-menus.js'
 import {studentMotion} from './BrowserCheck/wwwroot/crowd.js'
-import {Group} from './BrowserCheck/wwwroot/vendor/three.module.min.js'
+import {Group,Color} from './BrowserCheck/wwwroot/vendor/three.module.min.js'
 
 const player={x:0,y:0,z:0}
 const option=(key,site,at,target=0)=>({key,site,at,target,range:1.6,hold:.65,label:key})
@@ -128,6 +128,29 @@ assert(!model.visible)
 assert.equal(boxes[0].x,2)
 assert(!boxes[0].disabled)
 props.dispose()
+
+// Late streaming, harvest and a new day must only change the crop layer.
+const plots=campusProps({}, {}, [{id:101},{id:102}])
+plots.bind(joints,[],root)
+const makeLeaf=()=>Object.assign(new Group(),{material:{color:new Color()}})
+const garden=makeLeaf(),lab=makeLeaf()
+joints.get(101).attach(garden)
+assert(!garden.visible)
+plots.apply({},[],0,false,0,{101:1,102:3})
+joints.get(102).attach(lab)
+assert(garden.visible&&lab.visible)
+assert.equal(garden.material.color.getHex(),0xff0000)
+assert.equal(lab.material.color.getHex(),0x0000ff)
+plots.apply({},[],0,false,0,{102:4})
+assert(!garden.visible&&lab.visible)
+assert.equal(lab.material.color.getHex(),0x808080)
+lab.userData.unregister()
+plots.apply({})
+assert(lab.visible)
+const regrown=makeLeaf()
+joints.get(102).attach(regrown)
+assert(!regrown.visible)
+plots.dispose()
 
 // A scene reset restores the normal stage and unseals the portable prop.
 // Test both attachment orders, including a closed mesh streamed in late.

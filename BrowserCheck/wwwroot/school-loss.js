@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import {scenePanel} from './ngui.js'
+import {snapScene} from './school-snap.js'
 
 // The secondary camera sees the character and black planes behind the GUI.
 // Render that layer over the last gameplay view until the planes are opaque.
@@ -75,12 +76,15 @@ function lossCamera({camera,renderer,level,actor,definition},lens){
 
 export function schoolLoss(options){
   const {definition,sheet,call,get,signal,notify,transition,files}=options
-  let active=false,waiting=false,frame=0,last=0,time=0,shot,pane,canvas,panel,state
+  let active=false,waiting=false,frame=0,last=0,time=0,shot,pane,canvas,panel,state,special,loading
+  const started=new Map()
   const controls=Object.fromEntries(['A','Up','Down'].map(k=>[k,()=>send(k)]))
   function dispose(){
     cancelAnimationFrame(frame)
     shot?.dispose()
-    shot=null
+    special?.dispose()
+    shot=special=loading=null
+    started.clear()
     active=false
   }
   signal.addEventListener('abort',dispose,{once:true})
@@ -122,11 +126,51 @@ export function schoolLoss(options){
     }
     if(state?.resume){resume(state.resume);return}
     if(!state?.loss){finish();return}
-    shot.draw(state)
+    const snap=state.snap
+    if(snap?.doors)options.doors()?.restore(snap.doors)
+    if((state.selected===5||snap)&&!loading){
+      // The optional textures are never needed on an ordinary loss.
+      loading=panel.loadGroup('Snap').catch(error=>{
+        if(!signal.aborted)console.warn('Unable to load the loss overlay',error)
+      })
+    }
+    const playing=snap&&snap.phase!=='cracks'
+    if(playing){
+      if(!special){
+        shot.dispose()
+        shot=null
+        special=snapScene(options,canvas)
+      }
+      special.draw(snap)
+    }else shot.draw(state)
     canvas.dataset.phase=state.phase
     canvas.dataset.choice=state.selected
     canvas.dataset.ready=state.ready
-    panel.paint({...state,scene:'SchoolScene'},call('PanelFor','Loss'),state.ready?controls:{})
+    canvas.dataset.sequence=snap?.phase??''
+    canvas.dataset.cracks=snap?.cracks??0
+    canvas.dataset.prompt=Number(!!snap?.prompt)
+    const now=performance.now()
+    const widgets=call('PanelFor','Loss,Snap')
+    for(const row of widgets){
+      if(row.t===147606&&playing)row.active=0
+      if(row.t===129809&&state.count<5)row.active=0
+      if(row.t===145045)row.active=Number(!!playing&&snap.eye[1]<100)
+      // CrackScript fills each activated overlay at ten units per second.
+      if(row.parent===185498&&row.active){
+        if(!started.has(row.t))started.set(row.t,now)
+        const texture=row.widgets[0]
+        texture.fill=Math.min(1,texture.fill+.01*(now-started.get(row.t)))
+      }
+      if(row.t===145546)row.active=Number(!!snap?.prompt)
+      // White script vanishes against the desaturated sky. Use the
+      // label's own outline so its original fade and font stay intact.
+      if(row.t===182445&&playing){
+        const text=row.widgets[0]
+        text.effect=3
+        text.offset=[3,3]
+      }
+    }
+    panel.paint({...state,scene:'SchoolScene'},widgets,state.ready&&!playing?controls:{})
   }
   function send(...buttons){
     if(!active||!panel||waiting||signal.aborted)return
@@ -148,7 +192,7 @@ export function schoolLoss(options){
     time-=frames/30
     try{
       if(frames&&!waiting){
-        state=call('SchoolLoss','',frames)
+        state=state.snap?.live?special.step(frames):call('SchoolLoss','',frames)
         paint()
       }
       if(active)frame=requestAnimationFrame(update)
@@ -161,16 +205,20 @@ export function schoolLoss(options){
     try{
       state=call('SchoolLoss',cause?'Open/'+cause:'',0)
       if(!state?.loss){active=false;return}
-      pane=sheet.show('schoolLoss',button=>send(button))
+      pane=sheet.show('schoolLoss',(button,event)=>{
+        if(state?.snap?.live)special?.key(button,event)
+        else send(button)
+      })
       canvas=document.createElement('canvas')
       if(!state.show)canvas.style.background='black'
       pane.append(canvas)
-      const view={nodes:definition.nodes.filter(n=>n.tag==='Loss')}
+      const view={nodes:definition.nodes.filter(n=>n.tag==='Loss'||n.tag==='Snap')}
       panel=await scenePanel(get,'SchoolScene',view,canvas,send)
       if(signal.aborted||!active)return
       shot=lossCamera(options,state.lens)
       canvas.onpointermove=e=>canvas.style.cursor=panel.hit(e)||state.phase===2?'pointer':'default'
       canvas.onclick=e=>{
+        if(special)return
         if(state.phase===2)send('A')
         else panel.hit(e)?.action?.()
       }
@@ -180,5 +228,5 @@ export function schoolLoss(options){
       frame=requestAnimationFrame(update)
     }catch(error){fail(error)}
   }
-  return {open,get active(){return active},dispose}
+  return {open,get active(){return active},get interactive(){return active&&state?.snap?.live},dispose}
 }

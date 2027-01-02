@@ -59,6 +59,11 @@ async function load(get,scene){
 export async function scenePanel(get,scene,definition,canvas,send){
   const record={scene,canvas,bank:await bank(get,scene),send,hits:[]}
   return {
+    async loadGroup(name){
+      const extra=await bank(get,scene+'/'+name)
+      if(record.bank.closed||extra.closed)return
+      for(const [id,image] of extra.images)record.bank.images.set(id,image)
+    },
     async picture(ref,signal){
       const {images}=record.bank
       if(!ref||images.has(ref))return

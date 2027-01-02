@@ -110,6 +110,9 @@ sealed partial class Player
         actor.Yaw=Angle(actor.Transform);
         p.Position=At(p.Transform);p.Yaw=Angle(p.Transform);p.Pose=20;
         target["IndirectMotion"]=3;
-        if(phase==5)FinishCampusIncident(p.Id,8,fallMotion:bot.Read("ImpaleAnim") as string);
+        if(phase==5){
+            FinishCampusIncident(p.Id,8,fallMotion:bot.Read("ImpaleAnim") as string);
+            RegisterRobotPart(bot,p);
+        }
     }
 }

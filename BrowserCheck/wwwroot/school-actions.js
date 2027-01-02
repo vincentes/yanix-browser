@@ -3,6 +3,7 @@ import {particleSystems} from './arcade-particles.js'
 import {makeRig} from './actors.js'
 import {release} from './packet.js'
 import {model} from './school-props.js'
+import {evidenceProps} from './school-evidence.js'
 import {schoolPools} from './school-pools.js'
 import {effect} from './sound.js'
 
@@ -18,6 +19,7 @@ export function schoolActions(source,{actor,crowd,bag,call,level,canvas,signal,n
   const particles=particleSystems({root,source,data})
   const durations=Object.fromEntries(Object.entries(data.poses[0].clips).map(([name,clip])=>[name,clip[0]]))
   actor.extend(source,data.poses[0])
+  const evidence=evidenceProps(source,root,actor)
   const pairs=new Map()
   function roofShoes(rows){
     if(!data.roofShoes)return
@@ -164,5 +166,5 @@ export function schoolActions(source,{actor,crowd,bag,call,level,canvas,signal,n
       Object.assign(person,{x,y,z,angle:yaw,finished:true,fallen:true})
     }
   }
-  return {laugh,encounter,restore,robot,roofShoes,pools:schoolPools(source,root,signal,call)}
+  return {laugh,encounter,restore,robot,roofShoes,parts:evidence.update,placeHeld:evidence.draw,pools:schoolPools(source,root,signal,call)}
 }

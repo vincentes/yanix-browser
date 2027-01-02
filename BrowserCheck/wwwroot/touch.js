@@ -190,7 +190,8 @@ export function installTouch(){
       return
     }
     const stealth=['stealth','aimable','townMap'].includes(mode)
-    if(game||stealth||mode==='wheel'||mode.startsWith('arcade')){
+    const special=mode==='snap'||mode==='mecha'
+    if(game||special||stealth||mode==='wheel'||mode.startsWith('arcade')){
       const pad=group('touchStick')
       pad.setAttribute('aria-label',mode==='wheel'?'Choose a reply':'Move')
       pad.dataset.code='stick'
@@ -199,6 +200,20 @@ export function installTouch(){
     }else{
       const cross=group('touchCross')
       for(const name of ['Up','Left','Right','Down'])button(cross,'Arrow'+name,name,name.toLowerCase())
+    }
+    if(special){
+      const panel=group('touchVehicle')
+      if(mode==='snap'){
+        button(panel,'ShiftLeft','Dash')
+        button(panel,'KeyF','F')
+      }else{
+        run=extras('TouchRun','Run','run','touchRun')
+        run.setAttribute('aria-pressed','false')
+        button(panel,'KeyQ','Exit')
+        button(panel,'KeyF','Switch')
+        button(panel,'ControlLeft','Fire')
+      }
+      return
     }
     const actions=['arcade14','arcade21','arcade62'].includes(mode)
     if(!actions){
@@ -423,12 +438,20 @@ export function installTouch(){
     const skip=player.hidden||document.hidden||!tools.hidden||player.querySelector('dialog:not(.sheet)[open]')||
       field?.matches('input:not([type=range]),textarea,select,[contenteditable=true]')||
       view.querySelector('.worldStatus:not([hidden]),.loadingPanel:not([hidden])')
-    const next=skip?'disabled':view.dataset.touchMode||inputMode()
+    let next=skip?'disabled':view.dataset.touchMode||inputMode()
     const container=player.querySelector('dialog.sheet[open]')??document.body
+    const sequence=next==='game'&&container!==document.body&&container.querySelector('.schoolLoss canvas')
+    if(sequence)next='snap'
+    else if(next==='game'&&view.querySelector('canvas.world[data-vehicle]'))next='mecha'
     const hints=container===document.body?view:container.querySelector('.paper h2[data-touch-bar]')
     const actions=editor.simple&&next==='menu'?hints?.dataset.touchBar||'':''
     if(mode!==next||scene!==view.dataset.scene||container!==target||currentBar!==actions)
       layout(next,view.dataset.scene,container,actions)
+    if(sequence){
+      const prompt=sequence.dataset.prompt==='1'
+      surface.querySelector('[data-code="ShiftLeft"]').hidden=prompt
+      surface.querySelector('[data-code="KeyF"]').hidden=!prompt
+    }
     contextual?.sync(showTray||surface.classList.contains('aiming'))
     if(!aim)return
     const camera=targetCamera()

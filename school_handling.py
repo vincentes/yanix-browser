@@ -207,5 +207,17 @@ def read(root, level, records, school, libraries, locations, script_for, schema_
     school["grid"]["portableObjects"] = sorted({i for place in locations.values()
         if place["type"] == "PickUpScript" and place["tid"] in fixtures
         for i in fixtures[place["tid"]]["ids"]})
-    return dict(stations=stations, fixtures=fixtures, interactions=interactions, spring=joint["m_Spring"],
+    # Each station has a second mesh section for its crop. The planter
+    # itself stays in the permanent scene, with the original colliders.
+    plots = []
+    for key, row in records.items():
+        if row["type"] != "GrowStationScript" or not locations[str(key)]["active"]:
+            continue
+        fields = row["fields"]
+        renderer = level.objects[path_id(fields["MyRenderer"])].read()
+        plots.append(dict(id=int(key), go=renderer.m_GameObject.path_id, texture=fields["PlantTexture"]))
+    grid["gardenPlots"] = plots
+    import school_mecha
+    mecha = school_mecha.attach(root, level, records, libraries, locations, script_for, schema_for, fixtures, grid)
+    return dict(mecha=mecha, stations=stations, fixtures=fixtures, interactions=interactions, spring=joint["m_Spring"],
                 tolerance=joint["m_Tolerance"], anchor=xyz(origin.m_LocalPosition))

@@ -6,20 +6,24 @@ sealed partial class Player
     // the handoff to the objective, evidence, calendar and spawn controllers.
     public void TestIncidentResults(string[] args){
         bool classic=manager.Int("Eighties")!=0,dispose=args.Contains("dispose");
+        bool arrest=args.Contains("arrest");
         bool challenge=args.Contains("mission"),multi=args.Contains("multi"),wrong=args.Contains("wrong"),
              weapon=args.Contains("weapon"),collateral=args.Contains("collateral");
-        string method=args.Skip(1).FirstOrDefault(x=>x is not("save" or "weapon" or "dispose" or "--classic" or "mission" or "multi" or "wrong" or "collateral"))??"lethal";
+        string method=args.Skip(1).FirstOrDefault(x=>x is not("save" or "weapon" or "dispose" or "--classic" or "mission" or "multi" or "wrong" or "collateral" or "current" or "arrest"))??"lethal";
         if(method is "assign" or "counter" or "robot" or "other" or "fragile"){
             TestIndirectResults(method,classic,args.Contains("save"),dispose);
             return;
         }
-        int student=method switch{
+        bool current=method=="attack"||args.Contains("current");
+        // Verify the first rival's result independently from generic student evidence.
+        string[] subject=current?["current","save"]:[];
+        int student=current?11:method switch{
             "fan" or "pool" or "roofnote"=>11,"lethal" or "pillow" or "drown"=>challenge?(classic?67:6):11,
             "rival"=>12,"gate"=>7,"idol"=>16,"chair"=>15,"shelf"=>classic?13:4,"rope"=>29,"roof" or "shock"=>21,
             "door"=>46,"cooler" or "water"=>24,"battery" or "spill"=>25,"exhibit" or "freezer"=>21,_=>23
         };
         int death=method switch{
-            "fan"=>8,"gate" or "rope" or "shelf" or "air" or "weight" or "exhibit"=>10,"roof" or "roofnote"=>6,
+            "fan" or "attack"=>8,"gate" or "rope" or "shelf" or "air" or "weight" or "exhibit"=>10,"roof" or "roofnote"=>6,
             "idol" or "power" or "battery" or "water" or "spill" or "loose" or "shock"=>5,"door" or "cooler"=>1,
             "rival"=>classic?1:11,"pillow"=>13,"lethal"=>7,"freezer"=>12,_=>3
         };
@@ -47,15 +51,17 @@ sealed partial class Player
             EventRequire(mission.Int("Phase")==2&&mission.Child("ExitPortal").Int("active")==0,"Mission not armed");
         }
         switch(method){
+            case "attack":TestWeaponMethods(["weaponmethods","current",..args.Skip(2)]);break;
             case "roofnote":TestContextActions(["contextactions","roofnote","observe",..args.Skip(2)]);break;
             case "pillow":case "drown":case "lethal":
                 TestMealActions(challenge?["mealactions",method,"tray"]:["mealactions",method]);break;
             case "power":case "battery":case "door":case "cooler":case "water":case "spill":case "loose":case "shock":case "rival":
-                TestDeviceActions(["deviceactions",method,"results"]);break;
-            case "freezer":case "exhibit":TestCampusActions(["campusactions",method]);break;
+                TestDeviceActions(["deviceactions",method,"results",..subject]);break;
+            case "freezer":case "exhibit":TestCampusActions(["campusactions",method,..subject]);break;
             default:
                 // Student 8 sees the early fountain meeting in the 1989 schedule.
-                TestContextActions(classic&&method=="fountain"?["contextactions",method,"later"]:["contextactions",method]);
+                TestContextActions(classic&&method=="fountain"?["contextactions",method,"later",..subject]
+                    :["contextactions",method,..subject]);
                 break;
         }
         bool rival=student==manager.Int("RivalID");
@@ -107,13 +113,15 @@ sealed partial class Player
             for(int i=0;i<260&&root.Int("Laughing")!=0;i++)LaughStep(root.Num("sanity")<54&&i%2==0,.05f);
         }
         int specific=!rival?0:method switch{
-            "roofnote"=>17,"fan"=>10,"pool"=>16,"drown" or "chair"=>7,"pillow"=>22,"lethal"=>15,
+            "attack"=>1,"freezer"=>21,"exhibit" or "weight" or "air"=>6,"door" or "cooler"=>5,
+            "battery" or "spill" or "power" or "loose" or "water"=>8,"fountain"=>7,"roofnote"=>17,"fan"=>10,"pool"=>16,"drown" or "chair"=>7,"pillow"=>22,"lethal"=>15,
             "rival"=>classic?5:20,"idol"=>8,"shelf"=>6,_=>throw new InvalidOperationException(method)
         };
-        int resultID=!rival?0:dispose?11:method=="roofnote"&&!args.Contains("skip")?10:method is "drown" or "roofnote"?1:12;
+        int resultID=!rival?0:dispose?11:method=="roofnote"&&!args.Contains("skip")?10:method is "drown" or "roofnote" or "attack" or "fountain"?1:12;
         int day=I(Run("DateGlobals","get_Weekday",null));
         if(!dayEnded&&schoolClock.Num("HourTime")<15.5f)WaitForCampusTime(16,0,allowDayEnd:true);
-        var next=ConcludeSchool();
+        var next=ConcludeSchool(expectArrest:arrest);
+        if(arrest)return;
         void CheckCalendar(){
             fuel=500000;
             int outcome=I(Run("GameGlobals","get_RivalEliminationID",null)),detail=I(Run("GameGlobals","get_SpecificEliminationID",null));

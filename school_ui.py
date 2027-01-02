@@ -13,7 +13,7 @@ ROOTS={
     209414:'Vision',118353:'VisionTag',
     151785:'Counselor',166479:'Counselor',188225:'Counselor',130866:'Counselor',
     109593:'Hud',134158:'Workbench',121341:'RivalBag',142579:'Trail',
-    147606:'Loss',179162:'LossBackground',146620:'Hud',
+    147606:'Loss',179162:'LossBackground',145045:'Snap',146620:'Hud',
     147590:'Gaming',169650:'Typewriter',182700:'PowerUp',170021:'GamingScreen',
     174770:'Ventilation',187202:'Hud',167999:'Hud',
     124935:'Capture',167800:'Viewfinder',178837:'Club',
@@ -65,8 +65,6 @@ def describe(root,level,records,script_for,schema_for):
         if parent==146620:
             if t in (181938,122354,126097):return 'SchemeHud'
             if t!=136872:return None
-        # This route ends at the four standard loss options.
-        if tag=='Loss' and (t==185498 or parent==129809):return None
         return PHONE.get(t) if parent==108735 else tag
     def graph(source,roots,select=None):
         return panel_data(12,source,records if level is source else {},script_for,schema_for,
@@ -159,9 +157,10 @@ def describe(root,level,records,script_for,schema_for):
     # Keep large phone illustrations out of the HUD. The browser requests a
     # group on first use, with atlas and font resources shared across groups.
     groups={'':set(),'RivalBag':set(),'Counselor':set(),'Phone':set(),'Social':set(),'Inventory':set(),'Students':set(),
-            'Tasks':set(),'Mission':set(),'Tutorials':set(),'Favor':set(),'Schemes':set(),'Gallery':set()}
+            'Tasks':set(),'Mission':set(),'Tutorials':set(),'Favor':set(),'Schemes':set(),'Gallery':set(),'Snap':set()}
     def group(tag):
         if tag in ('Reaction','Trail','Vision','VisionTag'):return ''
+        if tag=='Loss':return 'Snap'
         if tag in ('Task','Tasks','TaskGame'):return 'Tasks'
         if tag in ('Capture','Viewfinder'):return 'Gallery'
         if tag in ('Club','Practice','Spar','Pickpocket','Alarm','Gaming','Typewriter','GamingScreen','PowerUp'):return 'Social'

@@ -8,6 +8,14 @@ sealed partial class Player
     // Profile_0_ prefix as OptionGlobals. No default is written on startup.
     static readonly string[] globalDisplayFlags={"CensorBlood","CensorPanties","BlurKillingAnims"};
 
+    // These are the native, cross-profile checklist keys. Week and
+    // school checkpoints must not roll them back or unlock them.
+    const string ChecklistPrefix="Profile_0_Checklist_";
+    HashSet<string>? checklistKeys;
+    HashSet<string> ChecklistKeys=>checklistKeys??=module.GetType("TitleDemoChecklistScript").Methods
+        .Single(m=>m.Name=="RememberChecklistProgress").Body.Instructions
+        .Where(i=>i.OpCode.Code==Mono.Cecil.Cil.Code.Ldstr).Select(i=>(string)i.Operand).ToHashSet(StringComparer.Ordinal);
+
     static bool ValidSlot(int id)=>id is 1 or 2 or 3 or 11 or 12 or 13;
     // Slot 11 is the calendar's beginning-of-week save. Keep one immutable
     // snapshot under the current browser file, never read a path from the game.
@@ -40,6 +48,12 @@ sealed partial class Player
                 if(!pair.Name.StartsWith(prefix,StringComparison.Ordinal)||pair.Value.ValueKind is not (JsonValueKind.Number or JsonValueKind.String))
                     throw new InvalidDataException("Invalid profile property");
                 if(id==0&&pair.Name=="Profile_0_TotalPlaytime")preferences["TotalPlaytime"]=Decode(pair.Value);
+                else if(id==0&&pair.Name.StartsWith(ChecklistPrefix,StringComparison.Ordinal)){
+                    string name=pair.Name[ChecklistPrefix.Length..];
+                    if(!ChecklistKeys.Contains(name)||pair.Value.ValueKind!=JsonValueKind.Number||!pair.Value.TryGetInt32(out int progress)
+                        ||progress<0||name!="HeadsHunted"&&progress>1)throw new InvalidDataException("Invalid checklist property");
+                    preferences[name]=progress;
+                }
                 else if(id==0&&globalDisplayFlags.Contains(pair.Name[prefix.Length..])){
                     if(pair.Value.ValueKind!=JsonValueKind.Number||!pair.Value.TryGetInt32(out int flag)||flag is not (0 or 1))
                         throw new InvalidDataException("Invalid display flag");
@@ -66,6 +80,8 @@ sealed partial class Player
         if(preferences.Int("TotalPlaytime")>0)options["Profile_0_TotalPlaytime"]=preferences.Int("TotalPlaytime");
         foreach(string flag in globalDisplayFlags)
             if(preferences.TryGetValue("Profile__"+flag,out var value))options["Profile_0_"+flag]=I(value);
+        foreach(string name in ChecklistKeys)
+            if(preferences.Int(name)>0)options[ChecklistPrefix+name]=preferences.Int(name);
         return JsonSerializer.Serialize(options);
     }
     public string Checkpoint(){

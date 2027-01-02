@@ -68,11 +68,27 @@ function effects(){
 
 // Meshes may load long after the action. A joint holds the last transform
 // independently of its attached cells and applies the same delta to solids.
-export function campusProps(fixtures,bag){
+export function campusProps(fixtures,bag,plots=[]){
   let root,previous={}
-  const parts=new Map(),devices=effects()
+  const parts=new Map(),devices=effects(),leaves=new Map()
+  const colors=[0,0xff0000,0x00ff00,0x0000ff,0x808080]
+  let crops={}
+  function updateCrop(id,node){
+    const kind=crops[id]
+    node.visible=!!colors[kind]
+    if(node.visible)node.material.color.setHex(colors[kind])
+  }
   function bind(joints,boxes,terrain){
     root=terrain
+    for(const {id} of plots){
+      const nodes=new Set()
+      leaves.set(id,nodes)
+      joints.set(id,{attach(node){
+        nodes.add(node)
+        node.userData.unregister=()=>nodes.delete(node)
+        updateCrop(id,node)
+      }})
+    }
     for(const [tid,spec] of Object.entries(fixtures??{})){
       const link=joint(),alternate=spec.alternate?joint():null
       if(alternate){
@@ -105,13 +121,15 @@ export function campusProps(fixtures,bag){
       if(spec.hidden)parts.get(tid)(null,false)
     }
   }
-  function apply(props,states=[],carried=0,closed=false,tool=0){
+  function apply(props,states=[],carried=0,closed=false,tool=0,plants={}){
     if(!root)return
     for(const tid in previous)if(!props[tid])parts.get(tid)?.(null,false)
     if(props[124934]||previous[124934])bag.weightDrop(props[124934])
     for(const [tid,frame] of Object.entries(props))parts.get(tid)?.(frame,Number(tid)===carried,closed)
     bag.boxTool?.(tool,props[134766])
     devices.draw(root,states??[])
+    crops=plants??{}
+    for(const [id,nodes] of leaves)for(const node of nodes)updateCrop(id,node)
     previous=props
   }
   return {bind,apply,dispose:devices.dispose}

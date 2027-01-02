@@ -404,7 +404,8 @@ sealed partial class Player
             }
             case "StudentScript.CanSeeObject" when self!=null&&people.TryGetValue(self.Int("StudentID"),out var p):
                 if(a==root.Read("gameObject"))return I(SeesPlayer(p));
-                if(a is Slot pool&&pool.Int("poolId")>0)return I(CanSeePool(p,pool));
+                if(a is Slot pool&&pool.Int("poolId")>0)return I(CanSeeGroundObject(p,pool,pool.Int("poolId")));
+                if(a is Slot part&&part.Int("partSight")>0)return I(CanSeeGroundObject(p,part,part.Int("partSight")));
                 if(a is Slot ground&&ground.Int("groundItem")>0)return I(CanSeeTool(p,ground.Int("groundItem")));
                 if(a is Slot hit&&people.TryGetValue(hit.Int("evidenceStudent"),out var corpse))return I(CanSeeEvidence(p,corpse));
                 break;

@@ -9,9 +9,9 @@ sealed partial class Player
     bool handlingInput;
     Slot? handlingSoundPoint;
     readonly Dictionary<int,Prop> handlingStations=[];
-    Slot? HeldStudent=>root.Read("Ragdoll") is Slot game&&game.Read("RagdollScript") is Slot rag&&
+    Slot? HeldStudent=>root.Int("Dismembering")==0&&root.Read("Ragdoll") is Slot game&&game.Read("RagdollScript") is Slot rag&&
         rag.Int("handlingBound")!=0?rag:null;
-    static bool VisibleBody(Slot rag)=>rag.Int("Hidden")==0&&rag.Read("Locker")==null&&
+    static bool VisibleBody(Slot rag)=>rag.Int("Dismembered")==0&&rag.Int("Hidden")==0&&rag.Read("Locker")==null&&
         rag.Child("Student").Int("Removed")==0&&rag.Child("gameObject").Int("destroyed")==0;
     static string? BodyClip(Slot rag,string field)=>rag.Read(field) as string;
     static string Caption(Slot p,int index)=>((p.ArrayOf("Label")[index] as Slot)?.Read("text") as string
@@ -191,7 +191,7 @@ sealed partial class Player
         bool stash=station.Type=="BodyHidingLockerScript";
         if(s.Int("enabled")==0||s.Child("gameObject").Int("destroyed")!=0||
             station.Type!="RooftopCorpseDisposalScript"&&d2>MathF.Pow(prompt.Num("MinimumDistance")+.02f,2))return null;
-        if(station.Type=="IncineratorScript"&&HeldStudent==null&&s.Int("Ready")==0)return null;
+        if(station.Type=="IncineratorScript"&&HeldStudent==null&&!HeldPart&&s.Int("Ready")==0)return null;
         if(stash&&s.Read("Corpse")==null&&HeldStudent==null)return null;
         if(station.Type=="RooftopCorpseDisposalScript"&&root.Int("Carrying")==0)return null;
         if(station.Type=="GardenHoleScript"&&Equipped?.Int("WeaponID")!=10)return null;
@@ -205,17 +205,19 @@ sealed partial class Player
             Offers(s.Child("BucketPrompt"),0);
         if(placeBucket)prompt=s.Child("BucketPrompt");
         bool Allowed(int i)=>Offers(prompt,i)&&station.Type switch{
-            "IncineratorScript"=>i==3?HeldStudent!=null:i==0&&s.Int("Ready")!=0&&s.Num("Timer")<=0,
+            "IncineratorScript"=>i==3?HeldStudent!=null||HeldPart:i==0&&s.Int("Ready")!=0&&s.Num("Timer")<=0,
             "WoodChipperScript"=>placeBucket?i==0:i==3?HeldStudent!=null:i==1&&s.Int("Acid")!=0||i==0&&s.Int("Occupied")!=0&&s.Int("Kiln")==0,
             _=>i==0
         };
         var choices=Enumerable.Range(0,4).Where(Allowed).Select(i=>new{index=i,text=Caption(prompt,i)}).ToArray();
         if(index>=0&&Allowed(index)){
             var held=HeldStudent;
+            bool carryingPart=HeldPart;
             var stored=s.Read("Corpse") as Slot;
             Meter(prompt,index,0);
             RunStation(station);
             Meter(prompt,index,1);
+            if(carryingPart&&!HeldPart){SyncPartColliders();campusRevision++;}
             if(placeBucket&&s.Read("Bucket") is Slot pickup)water?.PlaceStationBucket(pickup,s.Child("BucketPoint"));
             if(station.Type=="ManholeScript"&&s.Num("SewerTimer")>0&&held!=null){
                 held["sewer"]=s;

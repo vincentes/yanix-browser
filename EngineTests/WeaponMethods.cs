@@ -149,6 +149,8 @@ sealed partial class Player
     }
 
     public void TestWeaponMethods(string[] args){
+        if(args.Contains("hunter")){TestHunter(args);return;}
+        if(args.Contains("mastery")){TestWeaponMastery();return;}
         if(args.Contains("return")){InterruptedToolReturn();return;}
         if(args.Contains("order")){PrepareRoutes(data.GetProperty("scan").GetBytesFromBase64());OrderGarrote(args.Contains("save"),args.Contains("mixed"));return;}
         if(args.Contains("displays")){CheckWeaponDisplays(args.Contains("break"),args.Contains("save"));return;}
@@ -167,7 +169,7 @@ sealed partial class Player
         void Require(bool ok,string description)=>EventRequire(ok,$"Weapon case {cases} {description}");
         void Check(int item,int sanity,bool rear,bool male,bool loop=false,bool tranq=false,bool breaking=false){
             int slot=Array.IndexOf(keys,item);
-            int target=male?(tranq?22:21):24;
+            int target=args.Contains("current")?11:male?(tranq?22:21):24;
             cases++;
             fuel=500000;
             Run("PlayerGlobals","set_BringingHardware",null,Math.Max(slot,0));
@@ -349,6 +351,11 @@ sealed partial class Player
                 Require(held.Int("Broken")==1&&Blocked(22),"broken tool accepted");
             }
             Console.WriteLine($"Weapon {cases} {item}/{cause} {clip} {reply} effects={effects} repeat={loop}");
+        }
+        if(args.Contains("current")){
+            Check(args.Contains("arrest")?277223:275728,100,true,false);
+            Carry("Drop",0);
+            return;
         }
         if(args.Contains("checklist")){
             Check(277622,100,true,false,tranq:true);

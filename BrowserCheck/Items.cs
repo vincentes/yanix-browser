@@ -226,6 +226,7 @@ sealed partial class Player {
     }
     public string Carry(string cmd,int id){
         if(scene!="SchoolScene")throw new InvalidOperationException(scene);
+        if(root.Int("Dismembering")!=0)return Pack();
         fuel=1200000;key="";delta=1f/30;notification=null;
         string? message=null;
         switch(cmd){

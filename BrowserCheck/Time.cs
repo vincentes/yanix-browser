@@ -6,7 +6,9 @@ sealed partial class Player{
     Slot schoolClock=>items["ClockScript"];
     bool dayEnded=>police.Int("DayOver")!=0;
     void FacilityTick(){
-        if(police.Int("Show")!=0&&!dayEnded&&manager.Int("MissionMode")==0)
+        // The native ending check runs in the branch with no police countdown.
+        if(!dayEnded&&manager.Int("MissionMode")==0&&
+           (police.Int("Show")!=0||police.Int("Deaths")>police.Int("DeathLimit")))
             Run("PoliceScript","Update",police);
         if(clubs.Int("ClubActivityReminder")!=0&&schoolClock.Num("HourTime")>=17)Run("ClubManagerScript","Update",clubs);
         foreach(var p in facilities.Values)

@@ -103,6 +103,7 @@ sealed partial class Player
         int count = interval > .05f ? 2 : 1;
         delta = interval / count; fuel = 100000;
         bool atSchool = !(home || street);
+        if(atSchool&&Riding)return MoveMecha(x,y,z,count);
         if (atSchool && posture >= 0)
         {
             ApplySchoolStance(posture);

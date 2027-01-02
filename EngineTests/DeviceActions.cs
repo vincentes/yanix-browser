@@ -7,12 +7,14 @@ sealed partial class Player
         args.Contains("monday")?1:args.Contains("tuesday")?2:args.Contains("wednesday")?3:
         args.Contains("thursday")?4:args.Contains("friday")?5:fallback;
     public void TestDeviceActions(string[] args){
-        bool classic=manager.Int("Eighties")!=0;
+        bool classic=manager.Int("Eighties")!=0,current=args.Contains("current");
         void Check(bool valid,string step){
             if(!valid)throw new Exception($"Device action {step} (classic={classic}, week={manager.Int("Week")}, hour={schoolClock.Num("HourTime")})");
         }
         void Day(int week=1,int day=1){
             fuel=500000;
+            if(!classic&&current&&args.Contains("cooler")&&!args.Contains("intervene"))
+                Run("StudentGlobals","SetStudentExpelled",null,10,1);
             Run("DateGlobals","set_Week",null,week);
             Run("DateGlobals","set_Weekday",null,day);
             Load("SchoolScene");Clock(30);
@@ -77,6 +79,7 @@ sealed partial class Player
         bool HasView(int site,string kind,bool live=false)=>JsonSerializer.SerializeToElement(DeviceView()).EnumerateArray().Any(o=>
             o.GetProperty("site").GetInt32()==site&&o.GetProperty("kind").GetString()==kind&&o.GetProperty("live").GetBoolean()==live);
         void Power(){
+            int guest=current?11:23;
             Day();
             Missing("LeakFountain",282112);Missing("PlugOutlet",281801);
             Check(!Call("TakeDevice",276298).GetProperty("ok").GetBoolean(),"remote pickup");
@@ -98,10 +101,10 @@ sealed partial class Player
             Check(power.Child("DrinkingFountain").Child("Puddle").Int("active")==1,"lost puddle");
             var hit=At(power.Child("Electricity").Child("transform"));
             Check(HasView(281801,"damaged")&&HasView(282112,"water"),"lost device visuals");
-            Student(23,hit);
+            Student(guest,hit);
             Step(.1f);
-            Check(people[23].Script.Int("Dying")==0,"unpowered contact");
-            Student(23,hit+Vector3.UnitX*3);
+            Check(people[guest].Script.Int("Dying")==0,"unpowered contact");
+            Student(guest,hit+Vector3.UnitX*3);
             Student(1,hit);
             Use("PowerOn",281711);
             Stand(hit+2*Vector3.UnitZ);
@@ -109,14 +112,14 @@ sealed partial class Player
             Check(power.Int("On")==0&&people[1].Script.Int("Dodging")==1&&police.Int("Corpses")==0,"Senpai did not dodge");
             for(int i=0;i<50&&people[1].Script.Int("Dodging")==1;i++)TickWater(people[1],.1f);
             Check(people[1].Script.Int("Dodging")==0&&people[1].Script.Int("Dying")==0,"dodge did not end");
-            Student(1,hit+Vector3.UnitX*3);Student(23,hit);
+            Student(1,hit+Vector3.UnitX*3);Student(guest,hit);
             Use("PowerOn",281711);
             Check(HasView(282112,"water",true),"missing powered visual");
             Stand(hit+2*Vector3.UnitZ);
             Step(.1f);
-            Check(power.Int("On")==0&&people[23].Script.Int("Electrified")!=0&&people[23].Script.Int("DeathType")==0,"missing contact");
+            Check(power.Int("On")==0&&people[guest].Script.Int("Electrified")!=0&&people[guest].Script.Int("DeathType")==0,"missing contact");
             Check(HasView(282112,"water"),"visual did not reset");
-            Step(3);Save();Step(7.5f);Finished(23,5);
+            Step(3);Save();Step(7.5f);Finished(guest,5);
             Step(2);Check(police.Int("Corpses")==1&&campusLoss==null,"repeated contact");
             if(args.Contains("results"))return; // Stop before the separate player-contact check.
             Use("PowerOn",281711);
@@ -164,6 +167,7 @@ sealed partial class Player
             Check(peak==6&&vandalism&&machine.Int("enabled")==0&&!p.Finished&&p.Script.Int("InEvent")==0,"missing vandalism scene");
         }
         void Cooler(){
+            int guest=current?11:24;
             Day();
             Missing("SetCoolerTrap",278595);Missing("FillWaterCooler",278595);
             Can();Use("FillWaterCooler",278595);
@@ -181,9 +185,15 @@ sealed partial class Player
             var cooler=waterCoolers[278595].Script;
             var center=At(cooler.Child("Tripwire").Child("transform"));center.Y=0;
             Use("TakeDevice",277182);
-            Student(24,center);
-            var p=people[24];p.Pose=1;
+            Student(guest,center);
+            var p=people[guest];p.Pose=1;
             Step(.1f);
+            if(args.Contains("intervene")){
+                Check(cooler.Int("TrapSet")==0&&!HasView(278595,"wire")&&p.Script.Int("Wet")==0&&
+                    p.Script.Int("Gas")==0&&AvailableContact(p)&&police.Int("Deaths")==0,
+                    "Companion did not interrupt the event");
+                return;
+            }
             Check(cooler.Int("Empty")==1&&cooler.Int("TrapSet")==0&&p.Script.Int("Gas")==1&&p.Script.Int("Wet")==1,"cooler trip");
             Check(!HasView(278595,"wire"),"wire still visible");
             Stand(center-.5f*Vector3.UnitZ);
@@ -191,9 +201,10 @@ sealed partial class Player
             Check(p.Script.Int("Burning")==0,"unlit burner");
             Use("BurnerOn",277182);Step(.1f);
             Check(p.Script.Int("Burning")==1&&p.Script.Int("Dying")==1&&p.Script.Int("WaterRoute")==0,"fire contact");
-            Use("BurnerOff",277182);Step(2);Save();Step(8.5f);Finished(24,1);
+            Use("BurnerOff",277182);Step(2);Save();Step(8.5f);Finished(guest,1);
         }
         void LooseCircuit(){
+            int guest=current?11:23;
             Day();
             Use("TakeDevice",276298);Use("PlugOutlet",281816);
             Equip(278513);Use("SabotageOutlet",281816);
@@ -206,10 +217,10 @@ sealed partial class Player
             var hit=At(((Slot)DevicePuddles.Single()!).Child("transform"));
             Use("PowerOn",281709);
             Check(HasView(-1,"water",true),"puddle detector");
-            Student(23,hit);
+            Student(guest,hit);
             Stand(hit+Vector3.UnitZ*3);Step(.1f);
-            Check(people[23].Script.Int("Electrified")==1&&!HasView(-1,"water",true),"loose water switch did not trip");
-            Step(10);Finished(23,5);
+            Check(people[guest].Script.Int("Electrified")==1&&!HasView(-1,"water",true),"loose water switch did not trip");
+            Step(10);Finished(guest,5);
         }
         void Controls(){
             Day();
@@ -233,6 +244,7 @@ sealed partial class Player
             }
         }
         void Spill(){
+            int guest=current?11:25;
             Day();Missing("SpillWater",274975);
             WaterAction(new(25.5f,0,-29.9f),"Y","Carry");
             Missing("SpillWater",274975);
@@ -251,13 +263,14 @@ sealed partial class Player
             Carry("Menu",1);
             Use("TakeDevice",280816);
             var hit=At(((Slot)DevicePuddles[0]!).Child("transform"));
-            Student(25,hit);
+            Student(guest,hit);
             Stand(hit-Vector3.UnitZ*2.5f);
             Use("TossBattery",280816);Step(.8f);
-            Check(people[25].Script.Int("Electrified")!=0&&HasView(-1,"water",true),"no battery water contact");
-            Step(10);Finished(25,5);
+            Check(people[guest].Script.Int("Electrified")!=0&&HasView(-1,"water",true),"no battery water contact");
+            Step(10);Finished(guest,5);
         }
         void WaterCooler(){
+            int guest=current?11:24;
             Day();
             WaterAction(new(25.5f,0,-29.9f),"Y","Carry");
             WaterAction(new(24.9f,0,-30.8f),"A","Fill Bucket");
@@ -275,9 +288,9 @@ sealed partial class Player
             Check(cooler.Int("Empty")==0&&cooler.Int("TrapSet")==0&&people[86].Script.Int("Wet")==0,"guard failed to disarm");
             Student(86,center+Vector3.UnitX*3);
             Use("SetCoolerTrap",278595);
-            Student(24,center);people[24].Pose=1;
+            Student(guest,center);people[guest].Pose=1;
             Step(.1f);
-            var p=people[24].Script;
+            var p=people[guest].Script;
             Check(p.Int("Wet")==1&&p.Int("Gas")==0&&DevicePuddles.Length==3,"wrong water splash");
             Use("TakeDevice",276963);
             Stand(center-.5f*Vector3.UnitZ);
@@ -288,7 +301,7 @@ sealed partial class Player
             Stand(hit-Vector3.UnitZ*2.5f);
             Use("TossBattery",280816);Step(.8f);
             Check(p.Int("Electrified")!=0,"cooler water contact");
-            Step(10);Finished(24,5);
+            Step(10);Finished(guest,5);
         }
         void SnackRoute(bool shock){
             Day();
@@ -334,6 +347,7 @@ sealed partial class Player
             }
         }
         void DoorBucket(){
+            int guest=current?11:46;
             Day();
             var floor=new Vector3(0,0,5);
             var gate=new Vector3(0,0,-18.65f);
@@ -348,28 +362,29 @@ sealed partial class Player
             WaterAction(gate,"B","Set Trap");
             Use("TakeDevice",276963);
             Save();
-            Student(46,gate);
-            Door(278994,46,0,0,0);
-            var student=people[46].Script;
+            Student(guest,gate);
+            Door(278994,guest,0,0,0);
+            var student=people[guest].Script;
             Check(student.Int("Wet")!=0&&student.Int("Gas")!=0&&student.Int("WaterRoute")!=0,"door bucket splash");
             Stand(gate-.48f*Vector3.UnitZ);
             Step(.1f);
             Check(student.Int("Burning")!=0&&student.Int("WaterRoute")==0,"candle contact");
-            Step(10);Finished(46,1);
+            Step(10);Finished(guest,1);
         }
         void Battery(){
+            int guest=current?11:25;
             Day();
             Equip(278707);Use("LeakFountain",282112);
             var hit=At(drinkStations[282112].Script.Child("Puddle").Child("transform"));
             Use("TakeDevice",280816);
-            Student(25,hit);
+            Student(guest,hit);
             Stand(hit-Vector3.UnitX*2.5f,MathF.PI/2);Use("TossBattery",280816);
             Step(.3f);Missing("TakeDevice",280816);
-            Check(Node(0,280816).Int("Broken")==0&&people[25].Script.Int("Dying")==0,"contact before landing");
+            Check(Node(0,280816).Int("Broken")==0&&people[guest].Script.Int("Dying")==0,"contact before landing");
             Save();Step(.5f);
-            Check(Node(0,280816).Int("Broken")!=0&&people[25].Script.Int("Electrified")!=0,"battery contact");
+            Check(Node(0,280816).Int("Broken")!=0&&people[guest].Script.Int("Electrified")!=0,"battery contact");
             Check(HasView(282112,"water",true),"temporary current missing");
-            Step(10);Finished(25,5);
+            Step(10);Finished(guest,5);
             Check(HasView(282112,"water"),"temporary current did not expire");
             Use("TakeDevice",280816);Missing("TossBattery",280816);
         }

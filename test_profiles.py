@@ -58,6 +58,21 @@ class Checkpoints(unittest.TestCase):
         for local in ('CensorCorpses','CensorWeapons','HideKillingAnims'):
             with self.assertRaises(ValueError):validate(0,{'Profile_0_'+local:1})
 
+    def test_global_checklist(self):
+        from profiles import CHECKLIST_FLAGS
+        settings={'Profile_0_ToggleRun':1,'Profile_0_TotalPlaytime':91}
+        rev=self.store.write(0,"",settings)
+        flags={'Profile_0_Checklist_'+name:1 for name in CHECKLIST_FLAGS}
+        self.assertEqual(len(flags),48)
+        counters={'Profile_0_Checklist_HeadsHunted':20}
+        self.store.write(0,rev,{**settings,**flags,**counters})
+        self.assertEqual(self.records()['0']['values'],{**settings,**flags,**counters})
+        self.assertEqual(self.records()['1']['values'],{})
+        for name,invalid in [('WeaponMaster',2),('HeadHunter',True),('HeadsHunted',-1),
+                             ('HeadsHunted',2147483648),('HeadsHunted','7'),('Week',1)]:
+            with self.assertRaises(ValueError):
+                validate(0,{'Profile_0_Checklist_'+name:invalid})
+
     def test_read_replace_delete(self):
         before=self.store.write(1,"",example(1))
         classic=self.store.write(11,"",example(11))

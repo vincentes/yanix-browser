@@ -87,7 +87,8 @@ sealed partial class Player
         if(manager.Int("GameOverIminent")!=0)return;
         var tools=root.Child("WeaponManager");
         if(tools.Int("MisplacedWeapons")<=0&&police.Int("BloodyWeapons")<=0&&
-            police.Child("BloodParent").Read("children") is not object?[] {Length:>0})return;
+            police.Child("BloodParent").Read("children") is not object?[] {Length:>0}&&
+            police.Child("LimbParent").Read("children") is not object?[] {Length:>0})return;
         int old=fuel;
         fuel=300000;
         try{

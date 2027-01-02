@@ -25,7 +25,8 @@ def method_cases(classic, packets=()):
     # Each row starts in a fresh process. Many rows also checkpoint and
     # resume inside a scene or follow the result into the next school day.
     cases = [
-        "campusactions save", "deviceactions", "contextactions all save observe",
+        "campusactions save", "campusactions walk exhibit", "campusactions walk freezer",
+        "deviceactions", "contextactions all save observe",
         "contextactions all save observe wait", "contextactions all save observe retro",
         "weaponmethods displays save", "weaponmethods displays break save",
         "weaponmethods order save", "weaponmethods return", "weaponmethods checklist",
@@ -59,6 +60,13 @@ def method_cases(classic, packets=()):
         "pillow", "battery", "drown", "lethal", "assign", "counter", "other",
         "assign dispose", "other dispose", "roof dispose",
     )]
+    cases += ["incidentresults attack save", "incidentresults attack arrest save"]
+    cases += ["incidentresults " + mode + " current save" for mode in (
+        "freezer", "exhibit", "door", "cooler", "water", "spill", "loose", "power",
+        "battery", "fountain", "weight", "air",
+    )]
+    if not classic:
+        cases += ["deviceactions cooler current intervene"]
     if classic:
         cases += ["mealactions save phone", "mealactions save week4",
                   "mealactions save week5 pillow", "incidentresults chair save",
@@ -90,6 +98,23 @@ def method_cases(classic, packets=()):
             "lethal mission multi", "exhibit mission multi", "pillow mission",
         )]
     weapons = [["weaponmethods", path] for path in packets] or [["weaponmethods"]]
+    cases += ["snapactions " + mode for mode in ("natural", "walk", "timed", "pair", "other", "blocked")]
+    cases += ["schoolending", "schoolending guards save", "weaponmethods mastery",
+              "weaponmethods hunter save", "weaponmethods hunter chain male acid save",
+              "weaponmethods hunter debug", "mecha"]
+    cases += ["weaponmethods hunter chain male award save" if classic else "weaponmethods hunter award save"]
+    cases += ["weaponmethods hunter " + mode for mode in (
+        "guards save", "intercept", "gate save", "robot save", "fan save",
+        "observer save", "results day save",
+        "chain manhole save" if classic else "manhole save")]
+    if not classic:
+        cases += ["weaponmethods hunter robot manhole save", "weaponmethods hunter fan manhole save",
+                  "eveningrep skip save", "eveningrep miss week2 skip save"]
+        cases += ["weaponmethods hunter "+kind+" results day save" for kind in ("gate", "robot", "fan")]
+        cases += ["eveningrep " + mode + suffix for suffix in ("", " week2")
+                  for mode in ("save", "miss save", "threshold save", "severe save")]
+        cases += ["mecha " + mode for mode in ("mission", "challenge", "save", "shots",
+                  "shots switch save", "shots wall", "shots wall switch")]
     return weapons + [case.split() for case in cases]
 
 

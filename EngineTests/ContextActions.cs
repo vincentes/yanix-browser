@@ -44,6 +44,7 @@ sealed partial class Player
             for(int i=0;i<limit&&!test();i++)Tick();
             EventRequire(test(),reason+" at "+schoolClock.Num("HourTime")+" action "+contextAction);
         }
+        int visitor=args.Contains("current")?11:23;
         void Start(int id=11,int week=1,int day=3,bool solo=false){
             fuel=1000000;
             Run("DateGlobals","set_Week",null,week);
@@ -198,9 +199,9 @@ sealed partial class Player
             PressHere("RoofPush");Incident(cleaner,6);
         });
         Case("fountain",()=>{
-            Start(23);Letter(23,7);
+            Start(visitor,solo:visitor==11);Letter(visitor,7);
             EventRequire(Find("RoofPush")==null,"Wrong fountain options");
-            PressHere("FountainDrown");Incident(23,3);
+            PressHere("FountainDrown");Incident(visitor,3);
             EventRequire(police.Int("DrownVictims")==1&&Find("DrainPool")==null,"Fountain mistaken for pool");
         });
         Case("fan",()=>{
@@ -221,21 +222,21 @@ sealed partial class Player
             Until(()=>root.Int("Chased")!=0||manager.Int("Stop")!=0,45,"Witness did not start pursuit");
         });
         Case("weight",()=>{
-            Start(23);Letter(23,8);
+            Start(visitor,solo:visitor==11);Letter(visitor,8);
             Lift();
             EventRequire(Find("DropWeight",EastDrop)==null,"East edge exposed");
             PressHere("DropWeight",NorthDrop);
             Until(()=>FreeWeight&&Heavy.Child("Prompt").Int("enabled")==1,25,"Weight did not land");
-            EventRequire(Vector3.Distance(At(Heavy.Child("transform")),people[23].Position)<.7f,"Weight prompt and dropped prop separated");
-            Incident(23,10);
+            EventRequire(Vector3.Distance(At(Heavy.Child("transform")),people[visitor].Position)<.7f,"Weight prompt and dropped prop separated");
+            Incident(visitor,10);
             Lift();
             EventRequire(Find("DropWeight",NorthDrop)!=null,"Recovered weight cannot be used");
         });
         Case("air",()=>{
-            Start(23);Letter(23,10);
+            Start(visitor,solo:visitor==11);Letter(visitor,10);
             EventRequire(Find("DropAirUnit")==null,"No wrench required");
             Take(278707);
-            PressHere("DropAirUnit");Incident(23,10);
+            PressHere("DropAirUnit");Incident(visitor,10);
             EventRequire(Find("DropAirUnit")==null,"Air unit usable twice");
             Lift();EventRequire(Find("DropWeight",EastDrop)!=null,"East drop point not exposed");
             PressHere("DropWeight",EastDrop);

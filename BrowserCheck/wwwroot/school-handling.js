@@ -5,11 +5,11 @@ import {FallenRig} from './fallen-motion.js'
 // around its own hinge and apply the current pose to late-arriving chunks.
 export function joint(){
   const nodes=new Map(),change=new T.Matrix4()
-  let visible=true
+  let visible=true,occluded=false
   function apply(node,base){
     node.matrix.multiplyMatrices(change,base)
     node.matrixWorldNeedsUpdate=true
-    node.visible=visible
+    node.visible=visible&&!occluded
   }
   return {
     attach(node){
@@ -17,6 +17,11 @@ export function joint(){
       nodes.set(node,node.matrix.clone())
       apply(node,nodes.get(node))
       node.userData.unregister=()=>nodes.delete(node)
+    },
+    occlude(value){
+      if(value===occluded)return
+      occluded=value
+      for(const node of nodes.keys())node.visible=visible&&!occluded
     },
     move(matrix,show=true){
       if(visible===show&&change.equals(matrix))return

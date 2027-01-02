@@ -210,6 +210,7 @@ def motions(root,files,source,proto,gestures):
     for name in ("burning_00","electrocution_00","dodge_00","roofPushB_00","crushed_00",
                  "brokenIdle_00","brokenSit_00","brokenWalk_00","brokenStandUp_00","murderSuicide_00","murderSuicide_01",
                  "brokenAttackFailA_00","brokenAttackFailB_00","suicide_00","carryDisposeB_00","robotKillB_00","removeBoxCutter_00",
+                 "scaredIdle_01","snapDie_00","snapBashB_00","snapGougeB_00","snapImpaleB_00","snapSnapB_00","snapStompB_00",
                  "kneelPhone_00","freezerMurder_B","smotherB_00","ClappingErasers_00","performing_00"):
         wanted.add(prefix+name)
     if actor["Male"]:

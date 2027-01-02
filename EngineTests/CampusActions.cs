@@ -3,7 +3,107 @@ using System.Text.Json;
 
 sealed partial class Player
 {
+    void TestStationWalk(string[] args){
+        bool classic=manager.Int("Eighties")!=0;
+        EventRequire(args.Contains("freezer")!=args.Contains("exhibit"),"choose freezer or exhibit");
+        string key=args.Contains("freezer")?"Freezer":"Exhibit";
+        PrepareRoutes(data.GetProperty("scan").GetBytesFromBase64());
+        for(int period=0;period<8&&lesson.Int("PhysicalGrade")==0;period++){
+            if(schoolClock.Num("HourTime")>=15.5f)TestFollowingMorning();
+            StudyForOutcome(3);
+        }
+        EventRequire(lesson.Int("PhysicalGrade")>0,"grade not earned");
+        TestFollowingMorning();
+        EventRequire(root.Child("Class").Int("PhysicalGrade")>0,"grade reset");
+        int id=classic?22:4;
+        var person=people[id];
+        var actor=person.Script;
+        for(int i=0;i<610;i++){Clock(6);AdvanceFrame(.2f);}
+        CompleteFriendTask(person);
+        // Start the favor on a walkable tile. From this point on both actors
+        // use the normal movement controllers, including stairs and doorways.
+        var start=new[]{Vector3.UnitZ,-Vector3.UnitZ,Vector3.UnitX,-Vector3.UnitX}
+            .Select(d=>person.Position+d).First(at=>nav!.CanWalk(person.Position,at,true)&&!ShutDoorBetween(person.Position,at));
+        IndirectStand(start);
+        foreach(var press in "Open Select6 A Select1 A".Split())SayAt(id,press);
+        for(int i=0;i<6&&partner!=null;i++)SayAt(id,"A");
+        EventRequire(actor.Int("Following")!=0&&root.Read("Follower")==actor,"no follow favor");
+        SaveIndirectTest();
+        person=people[id];
+        actor=person.Script;
+        EventRequire(actor.Int("Following")!=0&&root.Read("Follower")==actor,"lost favor on restore");
+        bool iron=key=="Exhibit";
+        var entry=(iron?ironMaidens:freezers).Values.Single();
+        var station=actionStations[entry.Key].Script;
+        var spot=At(station.Child("YandereSpot"));
+        var from=At(root.Child("transform"));
+        var target=nav!.Point(nav.Nearest(Vector3.Lerp(spot,At(station.Child("transform")),.32f)));
+        var path=nav.Route(from,target);
+        EventRequire(path.Count>0&&target.Y>from.Y,"missing upstairs route");
+        const float dt=.1f;
+        var pos=from;
+        int n=0;
+        float distance=0;
+        void Step(Vector3 goal){
+            var delta=goal-pos;
+            delta.Y=0;
+            bool walk=delta.LengthSquared()>.001f;
+            float yaw=walk?MathF.Atan2(delta.X,delta.Z):Angle(root.Child("transform"));
+            bool sprint=walk&&MathF.Cos(yaw-Angle(root.Child("transform")))>.97f;
+            var r=IndirectRead(Move(pos.X,pos.Y,pos.Z,yaw,0,walk?1:0,sprint,dt,0));
+            var shift=new Vector3(r[0].GetSingle(),0,r[1].GetSingle());
+            var advance=walk?shift*Math.Min(1,delta.Length()/shift.Length()):Vector3.Zero;
+            var next=nav.Ground(pos+advance);
+            EventRequire(nav.CanWalk(pos,next,true),$"Walk blocked {pos} to {next} goal {goal}");
+            if(ShutDoorBetween(pos,next)){
+                var door=entrances.Where(d=>d.Door.Int("Open")==0).MinBy(d=>Vector3.DistanceSquared(pos,d.Center));
+                var i=doors.First(p=>p.Value==door.Door).Key;
+                Door(i,0,pos.X,pos.Y,pos.Z);
+                EventRequire(!ShutDoorBetween(pos,next),"door locked");
+                for(int f=0;f<20&&animating.ContainsKey(i);f++){
+                    Panels(dt);
+                    Step(pos);
+                }
+                EventRequire(!animating.ContainsKey(i),"door opening stalled");
+                return;
+            }
+            distance+=Vector3.Distance(pos,next);
+            pos=next;
+            Clock(3);
+            float[] frame=[pos.X,pos.Y,pos.Z,r[2].GetSingle(),advance.Length()/dt,0,0,0,I(sprint),0,pos.X,pos.Y+1.6f,pos.Z,0];
+            var before=person.Position;
+            ReactionFrame(dt,frame,[]);
+            EventRequire(Vector3.Distance(before,person.Position)<1,"follower jumped");
+            n++;
+            EventRequire(!SchoolLost&&actor.Int("Following")!=0&&n<800,"follow failed at frame "+n);
+        }
+        foreach(var waypoint in path){
+            while(Vector2.Distance(new(pos.X,pos.Z),new(waypoint.X,waypoint.Z))>.04f)Step(waypoint);
+        }
+        EventRequire(distance>60&&Vector3.Distance(pos,target)<.1f,"wrong station approach");
+        for(int i=0;i<420&&Vector3.Distance(pos,person.Position)>=1;i++)Step(pos);
+        JsonElement Prompt()=>IndirectCall("Nearby").GetProperty("options").EnumerateArray()
+            .SingleOrDefault(a=>a.GetProperty("key").GetString()==key&&a.GetProperty("site").GetInt32()==entry.Key&&a.GetProperty("target").GetInt32()==id);
+        var action=Prompt();
+        EventRequire(action.ValueKind==JsonValueKind.Object,"missing option");
+        var offset=At(station.Child("transform"))-pos;
+        EventRequire(new Vector2(offset.X,offset.Z).Length()<=action.GetProperty("range").GetSingle(),"prompt out of reach");
+        for(float elapsed=0;elapsed<action.GetProperty("hold").GetSingle();elapsed+=dt){
+            Step(pos);
+            EventRequire(Prompt().ValueKind==JsonValueKind.Object,"prompt expired");
+        }
+        EventRequire(IndirectCall(key,entry.Key,id).GetProperty("ok").GetBoolean(),"hold failed");
+        EventRequire(!IndirectCall(key,entry.Key,id).GetProperty("ok").GetBoolean(),"station reused");
+        for(int i=0;i<340&&(!person.Finished||root.Int("CanMove")==0);i++){Clock(3);AdvanceFrame(dt);}
+        EventRequire(root.Int("CanMove")==1&&campusPose==null,"player locked");
+        EventRequire(person.Finished&&actor.Int("DeathType")== (iron?10:12),"wrong result");
+        EventRequire(actor.Int("Following")==0&&root.Read("Follower")!=actor&&root.Int("Followers")==0,"follow not cleared");
+        EventRequire(police.Int("Deaths")==1&&police.Int("Corpses")==1,"wrong incident count");
+        Console.WriteLine($"Walk {key} student={id} classic={classic} distance={distance:F1} m passed");
+    }
+
     public void TestCampusActions(string[] args){
+        if(args.Contains("walk")){TestStationWalk(args);return;}
         bool classic=manager.Int("Eighties")!=0;
         var grid=data.GetProperty("scan").GetBytesFromBase64();
         void Start(){
@@ -38,7 +138,7 @@ sealed partial class Player
         foreach(string key in new[]{"Freezer","Exhibit"}){
             if(args.Contains("short"))break;
             if(args.Contains("exhibit")&&key!="Exhibit"||args.Contains("freezer")&&key!="Freezer")continue;
-            int[] guests=manager.Int("MissionMode")!=0?[mission.Int("TargetID")]:
+            int[] guests=args.Contains("current")?[manager.Int("RivalID")]:manager.Int("MissionMode")!=0?[mission.Int("TargetID")]:
                 new[]{0,1}.Select(gender=>order.First(p=>p.Id>11&&p.Id<75&&p.Script.Int("Male")==gender).Id).ToArray();
             foreach(int id in guests){
                 Start();

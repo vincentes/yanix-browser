@@ -38,6 +38,7 @@ sealed partial class Player
         ResetContextActions();
         ResetStationActions();
         ResetWeaponCases();
+        PrepareMecha(false);
     }
     Slot SaveCampusActions()=>new(){
         ["meal"]=SaveMealActions(),["devices"]=SaveDeviceActions(),["indirect"]=SaveIndirectActions(),["context"]=SaveContextActions(),
@@ -58,7 +59,9 @@ sealed partial class Player
         RestoreIndirectActions(saved?.Read("indirect") as string);
         RestoreContextActions(saved?.Read("context") as string);
         RestoreStationActions();
+        PrepareMecha(true);
         StepWeaponCases(0);
+        RestoreChecklistActions();
         campusRevision++;
     }
 
@@ -115,6 +118,8 @@ sealed partial class Player
             StepContextActions(dt);
             StepStationActions(dt);
             StepWeaponCases(dt);
+            StepChecklistActions(dt);
+            StepMecha(dt);
         }finally{(delta,scale,key,fuel,disposalAction)=previous;}
     }
 
@@ -122,7 +127,7 @@ sealed partial class Player
         // Keep the normal school frame small. Pose time and moving scenery
         // change continuously, inventory and evidence only on transitions.
         bool full=!changesOnly||deliveredRevision!=campusRevision;
-        if(!full&&!changedProp&&!wasPosed&&campusPose==null&&schoolRobot==null)return null;
+        if(!full&&!changedProp&&!wasPosed&&campusPose==null&&schoolRobot==null&&!Riding&&(!MechaOn||Vehicle.ArrayOf("rounds").Length==0))return null;
         bool objects=full||changedProp;
         if(changesOnly){
             deliveredRevision=campusRevision;
@@ -132,8 +137,11 @@ sealed partial class Player
         return new{
             revision=campusRevision,loss=campusLoss,props=objects?campusProps:null,devices=objects?DeviceView():null,
             boxClosed=objects&&BoxClosed,boxedTool=objects?BoxedTool:0,
+            crops=objects?mealStations.Values.Where(s=>s.Script.Int("Seeds")>0&&s.Script.Int("SeedProgress")>=4)
+                .ToDictionary(s=>s.Key,s=>s.Script.Int("Seeds")):null,
             carried=objects&&root.Read("PickUp") is Slot held&&devicePickups.TryGetValue(held.Int("DeviceId"),out var prop)?prop.Tid:0,
-            roofShoes=objects?RoofShoeView():null,robot=RobotView(),
+            parts=objects?ChecklistPartsView():null,
+            roofShoes=objects?RoofShoeView():null,robot=RobotView(),mecha=MechaView(),
             pose=campusPose==null?null:new{clip=campusPose,time=campusTime,
                 position=Coordinates(At(root.Child("transform"))),yaw=Angle(root.Child("transform"))},
             fallen=full?fallenStudents.Select(r=>new{id=r.Id,clip=r.Script.Read("FallMotion"),time=r.Script.Num("FallTime"),
@@ -144,13 +152,15 @@ sealed partial class Player
     List<CampusAction> CurrentCampusActions(){
         campusOptions.Clear();
         if(scene!="SchoolScene"||nav==null||campusLoss!=null||campusPose!=null||liveAttack!=null||
-           playerStance!=0||root.Int("Struggling")!=0||SchoolLost)return campusOptions;
+           Riding||playerStance!=0||root.Int("Struggling")!=0||SchoolLost)return campusOptions;
         CollectMealActions(campusOptions);
         CollectDeviceActions(campusOptions);
         CollectIndirectActions(campusOptions);
         CollectContextActions(campusOptions);
         CollectStationActions(campusOptions);
         CollectWeaponCases(campusOptions);
+        CollectChecklistActions(campusOptions);
+        CollectMechaActions(campusOptions);
         return campusOptions;
     }
 
@@ -169,7 +179,7 @@ sealed partial class Player
                     var difference=picked.At-At(root.Child("transform"));
                     if(MathF.Abs(difference.Y)<2.25f&&difference.X*difference.X+difference.Z*difference.Z<=picked.Range*picked.Range){
                         notification=null;
-                        ok=UseMealAction(picked)||UseDeviceAction(picked)||UseIndirectAction(picked)||UseContextAction(picked)||UseStationAction(picked)||UseWeaponCaseAction(picked);
+                        ok=UseMealAction(picked)||UseDeviceAction(picked)||UseIndirectAction(picked)||UseContextAction(picked)||UseStationAction(picked)||UseWeaponCaseAction(picked)||UseChecklistAction(picked)||UseMechaAction(picked);
                         message=notification;
                         if(ok)campusRevision++;
                     }

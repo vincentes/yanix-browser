@@ -448,6 +448,16 @@ export function carry({host,canvas,call,sheet,schoolView,settings,notify,guide,c
       }
     },
     tick,tickMenu,boxTool,weightEvent,weightDrop:frame=>weight?.flight(frame),get wheelOpen(){return !!(panels&1)},get working(){return !!work||bag.degloving||bag.weight.lifting},get boxed(){return !!box},
+    snapTool(id,previous){
+      if(previous){
+        const prior=bag.props.find(item=>item.id===previous)
+        if(prior)syncTool(prior)
+      }
+      const item=bag.props.find(item=>item.id===id)
+      if(!item)return
+      const pose=settings.hands[0]
+      models.get(id)?.update({...item,holder:0},actor.joint(pose.joint),pose,geometry?.())
+    },
     get weapon(){return inHand()?.group},
     animateTool(tool,complete){inHand()?.animate(tool,complete)},
     get snack(){return bag.snack},get equipped(){return bag.equipped},get name(){return bag.slots[bag.equipped]},

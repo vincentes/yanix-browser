@@ -227,6 +227,17 @@ sealed partial class Player
         bool advancing=current.tag=="Prisoner"&&controller.Int("ZoomIn")!=0;
         int frames=advancing?30:40;
         if(advancing)input="";
+        bool Posting()=>current.tag=="Internet"&&controller.Int("PostSequence")!=0;
+        bool posting=Posting();
+        if(posting){
+            // PostSequence runs on the bedroom clock. The controller also
+            // accepts a single confirm press to advance two seconds.
+            frames=input=="A"?1:0;
+            if(input.StartsWith("Step:")&&int.TryParse(input.AsSpan(5),out int ticks)){
+                frames=Math.Clamp(ticks,0,240);
+                input="";
+            }
+        }
         if(current.tag=="Corkboard"){
             PrepareBoard();
             delta=.1f;
@@ -252,6 +263,7 @@ sealed partial class Player
                 continue;
             }
             if(controller.Int("enabled")!=0||current.tag is "BringItem" or "PartTime" or "Hardware")Run(current.type,"Update",controller);
+            if(posting!=Posting())break;
             if(roomId==1){current=OpenedWindow();controller=current.controller;}
             if(!advancing&&roomId==10&&controller.Int("ZoomIn")!=0)break;
             if(resident.Int("CanMove")!=0)break;
@@ -276,6 +288,7 @@ sealed partial class Player
             sideways=Browsing&&phone.Int("Sideways")!=0,chart=Browsing&&AtProfile?StudentChart():null,
             board=current.tag=="Corkboard"?BoardState():null,
             playing=roomId==10&&controller.Int("ZoomIn")!=0,
+            posting=Posting(),
             confirming=(current.tag is "Hardware" or "Prisoner")&&controller.Child("ConfirmationWindow").Int("active")!=0,
             shelf=roomId==6?Array.IndexOf(controller.ArrayOf("Destinations"),room.Read("Destination")):-1,
             angle=roomId==6?controller.Num("Rotation"):roomId==9?controller.Num("TargetRotation"):0f,

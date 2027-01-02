@@ -49,6 +49,7 @@ const seal =
   '<svg class="seal" aria-hidden="true" viewBox="0 0 124 78"><rect x="2" y="2" width="120" height="74" rx="5" fill="#fff6f5" stroke="#d398aa"/><path d="M3 74L62 27L121 74" fill="#fce6e7" stroke="#d398aa"/><path d="M3 5L56 45Q62 50 68 45L121 5" fill="#fffafa" stroke="#d398aa" stroke-width="1.3"/><path d="M62 56C30 36 56 25 62 37C69 25 93 36 62 56" fill="#bf285b"/></svg>'
 const call = (name, ...args) => {
   const state=JSON.parse(DotNet.invokeMethod('BrowserCheck', name, ...args))
+  if(name==='SchoolSnapshot')saveOptions()
   if(name!=='Dialogue')scheduleDialogue()
   return state
 }
@@ -125,7 +126,12 @@ function playCalendar(){
 function settle() {
   for (let n = 0; n < 5 && !s.next && !s.calendarMotion && !s.voiced && (!s.ready || s.fading); n++) tick('', 32)
 }
+function saveOptions(){
+  if(s&&!stopped&&!files.unavailable(0))files.save(0,call('Options'))
+}
 function start(startup = false) {
+  // Save newly earned checklist progress before replacing the controller.
+  saveOptions()
   clearPortrait()
   clearTimeout(timer)
   stopped = false
@@ -162,7 +168,7 @@ function send(...keys) {
     if(s.scene==='MissionModeScene'&&!s.voiced&&s.phase!==7)tick('',24)
     if(s.scene==='NewTitleScene'&&s.phase===4)tick('',25)
     const savedOptions=scene==='NewTitleScene'&&phase===6&&s.phase!==6||scene==='ResolutionScene'&&scene!==s.scene
-    if(savedOptions&&!files.unavailable(0))files.save(0,call('Options'))
+    if(savedOptions||scene==='NewTitleScene'&&phase===4&&s.scene!==scene)saveOptions()
     if (!s.voiced && scene !== 'NewTitleScene' && scene !== 'CalendarScene' && k === 'A') tick('', 60)
     if (scene !== s.scene && ['SenpaiScene','MissionModeScene'].includes(s.scene))
       tick('', 120)
@@ -380,7 +386,7 @@ function renderScene() {
     const hud = node('aside', view, null, 'hud')
     if (s.scene !== 'SchoolScene') {
       const checkpoint=s.scene==='HomeScene'&&call('Checkpoint')
-      if(checkpoint)files.save(checkpoint.id,checkpoint.values)
+      if(checkpoint){files.save(checkpoint.id,checkpoint.values);saveOptions()}
       node('strong', hud, s.hour)
       node('div', hud, s.weekday)
       node('div', hud, s.scene==='HomeScene'?'AT HOME':'SHOPPING STREET')
@@ -879,9 +885,9 @@ export async function launch(token,addons={}) {
       const seconds=Math.floor(played)
       played-=seconds
       call('Played',seconds)
-      files.save(0,call('Options'))
+      saveOptions()
       if(s.scene==='NewTitleScene'&&s.phase===4)render()
-    }
+    }else if(flush)saveOptions()
   }
   window.setInterval(()=>account(),15000)
   document.addEventListener('visibilitychange',()=>account(true))

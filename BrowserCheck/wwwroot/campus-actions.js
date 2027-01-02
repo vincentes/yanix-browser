@@ -1,6 +1,6 @@
 import {promptCode} from './school-input.js'
 
-const portable=new Set(['DropDevice','TossBattery','SpillWater','BurnerOn','BurnerOff'])
+const portable=new Set(['DropDevice','DropPart','TossBattery','SpillWater','BurnerOn','BurnerOff'])
 export const portableOption=o=>portable.has(o.key)
 const buttons={KeyE:'',KeyF:'X',KeyR:'Y',KeyQ:'B'}
 const identity=o=>o.key+'/'+o.site+'/'+o.target
@@ -12,7 +12,7 @@ export function selectCampusOptions(options,pos,look,clear){
   let best,score=Infinity
   for(const o of options){
     if(portableOption(o)){
-      if(o.key==='DropDevice')hand.unshift(o)
+      if(o.key==='DropDevice'||o.key==='DropPart')hand.unshift(o)
       else hand.push(o)
       continue
     }
@@ -31,7 +31,7 @@ export function selectCampusOptions(options,pos,look,clear){
   return {site,hand}
 }
 
-export function campusActions({call,clear,invoke,refresh,updateProps,updateRobot,updateRoofShoes,fallen,notify,chooseTarget}){
+export function campusActions({call,clear,invoke,refresh,updateProps,updateRobot,updateMecha,updateParts,updateRoofShoes,fallen,notify,chooseTarget}){
   let options=[],until=0,revision=0,pose,anchor
   const known=new Set()
   function reset(bodies){
@@ -43,6 +43,8 @@ export function campusActions({call,clear,invoke,refresh,updateProps,updateRobot
     for(const body of bodies??[])known.add(body.id)
     updateProps({})
     updateRobot?.(null)
+    updateMecha?.(null)
+    updateParts?.([])
     updateRoofShoes?.([])
   }
   function apply(frame){
@@ -52,9 +54,11 @@ export function campusActions({call,clear,invoke,refresh,updateProps,updateRobot
       refresh()
       until=0
     }
-    if(frame.props)updateProps(frame.props,frame.devices,frame.carried,frame.boxClosed,frame.boxedTool)
+    if(frame.props)updateProps(frame.props,frame.devices,frame.carried,frame.boxClosed,frame.boxedTool,frame.crops)
     if(frame.roofShoes)updateRoofShoes?.(frame.roofShoes)
     if('robot' in frame)updateRobot?.(frame.robot)
+    if('mecha' in frame)updateMecha?.(frame.mecha)
+    if(frame.parts)updateParts?.(frame.parts)
     for(const row of frame.fallen??[]){
       if(known.has(row.id))continue
       known.add(row.id)

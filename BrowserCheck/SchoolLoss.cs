@@ -49,8 +49,7 @@ sealed partial class Player
             camera["position"]=Vec(0,0,0);
             if(heart.Int("Noticed")!=0&&student!=null)Run("ShoulderCameraScript","GameOver",shoulder);
             go["active"]=1;
-            heart["NoSnap"]=1;
-            cursor.Child("SnappedYandere")["Weapons"]=Array.Empty<object?>();
+            PrepareSnap(cursor);
             Run("HeartbrokenScript","Start",heart);
             Run("HeartbrokenCursorScript","Start",cursor);
             heart["browserOpen"]=1;
@@ -64,7 +63,7 @@ sealed partial class Player
         var clip=animation.Read("clip") as string;
         var shoulder=heart.Child("ShoulderCamera");
         return JsonSerializer.Serialize(new{
-            loss=true,lens=data.GetProperty("schoolLoss"),phase=heart.Int("Phase"),id=heart.Int("LetterID"),
+            loss=true,snap=SnapView(),lens=data.GetProperty("schoolLoss"),phase=heart.Int("Phase"),id=heart.Int("LetterID"),
             selected=cursor.Int("Selected"),count=cursor.Int("Options"),
             ready=cursor.Child("MyLabel").Child("color").Num("a")>=1&&cursor.Int("FadeOut")==0,
             fade=cursor.Int("FadeOut")!=0,show=heart.Int("Noticed")!=0,
@@ -89,9 +88,9 @@ sealed partial class Player
             cursor.Child("Darkness").Child("color")["a"]=0f;
             return LossFrame();
         }
-        delta=1f/30;scale=1;
+        delta=1f/30;if(!snapPrepared)scale=1;
         var animation=root.Child("CharacterAnimation");
-        for(int i=0;i<Math.Clamp(frames,0,30)&&requested=="";i++){
+        for(int i=0;!snapLive&&i<Math.Clamp(frames,0,30)&&requested=="";i++){
             fuel=500000;
             if(animation.Read("clip") is string name&&name is LossFall or LossLoop){
                 var clip=animation.Child(name);
@@ -99,7 +98,7 @@ sealed partial class Player
             }
             Control(cursor,i==0?button:"");
             Run("HeartbrokenScript","Update",heart);
-            Run("HeartbrokenCursorScript","Update",cursor);
+            try{snapFrame=snapPrepared;StepSnapCursor(cursor);}finally{snapFrame=false;}
         }
         Control(cursor,"");
         if(requested=="")return LossFrame();
@@ -107,6 +106,7 @@ sealed partial class Player
             requested="";
             return JsonSerializer.Serialize(new{resume=preferences.Int("SaveSlot")});
         }
+        ResetSnap();
         if(requested=="LoadingScene"){
             Load(requested);
             for(int i=0;i<15&&requested=="";i++)Run(script,"Update",root);

@@ -336,10 +336,11 @@ export function collectControls(record,controls,keyMap){
   if(record.scene==='SchoolScene'&&record.s.loss){
     const choices=[180750,178381,172542,132364]
     for(const item of controls){
-      const n=choices.indexOf(item.node.id)+1
+      const letter=item.node.parent?.id===129809
+      const n=letter?5:choices.indexOf(item.node.id)+1
       if(!n||!item.ink||n>record.s.count)continue
       const box=item.ink
-      add(record,item,[...move(n-record.s.selected),'A'],{...box,w:Math.max(80,box.w+12),h:Math.max(16,box.h+4)})
+      add(record,item,[...move(n-record.s.selected),'A'],{...box,w:Math.max(letter?32:80,box.w+12),h:Math.max(16,box.h+4)})
     }
   }
   if(record.scene==='StreetScene')streetControls(record,controls)

@@ -45,6 +45,7 @@ sealed partial class Player
         if(action is "Gate" or "Confirm" or "Results"){
             if(police.Int("DayOver")==0)return JsonSerializer.Serialize(new {blocked=true});
             for(int i=0;i<40&&police.Int("ShowResults")==0;i++) Run("PoliceScript","Update",police);
+            if(requested=="GenocideScene")return SettleTransition();
             // If the countdown ran out, DetermineResults activated the
             // investigation directly and cleared the ordinary results panel.
             if(police.Int("Show")!=0&&endOfDay.Child("gameObject").Int("active")!=0)return EndSchool("Continue");

@@ -318,6 +318,21 @@ def bindings(root,level,controllers,script_for,schema_for):
             script=script_for(obj)
             if script and script.m_ClassName in ("StudentScript","CosmeticScript","RagdollScript","TalkingScript","GenericBentoScript","TaskScript"):
                 proto[script.m_ClassName]=obj.read_typetree(nodes=schema_for(script),check_read=True)
+        # The same opaque pickup cover is used by both student rigs.
+        if not templates:
+            item=source.objects[path_id(proto["RagdollScript"]["BodyParts"][0])].read()
+            for part in item.m_Component:
+                component=source.objects[part.component.path_id]
+                if component.type.name!="MonoBehaviour":continue
+                script=script_for(component)
+                if script and script.m_ClassName=="BodyPartScript":
+                    fields=component.read_typetree(nodes=schema_for(script),check_read=True)
+                    proto["partCover"]=path_id(fields["GarbageBag"])
+                    break
+        snap=source.objects[path_id(proto["StudentScript"]["SnapStudent"])]
+        definition=script_for(snap)
+        if definition and definition.m_ClassName=="SnapStudentScript":
+            proto["SnapStudentScript"]=snap.read_typetree(nodes=schema_for(definition),check_read=True)
         shoes=source.objects[path_id(proto["StudentScript"]["ShoeRemoval"])]
         definition=script_for(shoes)
         if definition and definition.m_ClassName=="ShoeRemovalScript":

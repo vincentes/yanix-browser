@@ -149,8 +149,7 @@ sealed partial class Player
         }finally{(delta,scale,fuel,activeSpawner)=saved;}
     }
 
-    bool CanSeePool(Resident p,Slot game){
-        int key=game.Int("poolId");
+    bool CanSeeGroundObject(Resident p,Slot game,int key){
         if(game.Int("destroyed")!=0||game.Int("active")==0||blockedEyes.Contains(key*256+p.Id)||
            p.Finished||p.Script.Int("Blind")!=0||p.Script.Int("TemporarilyBlind")!=0)return false;
         var to=At(game.Child("transform"))-p.Position;

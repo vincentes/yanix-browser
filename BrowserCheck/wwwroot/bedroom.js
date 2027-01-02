@@ -293,8 +293,9 @@ export function bedroom({host,model,definition,renderer,get,call,transition,sign
       return true
     }
     const intro=state.tag==='Scheme'
-    if(intro&&!waiting&&(settling>0||![5,7].includes(state.phase))){
-      settling-=dt
+    const posting=state.tag==='Internet'&&state.posting
+    if(posting||intro&&!waiting&&(settling>0||![5,7].includes(state.phase))){
+      if(intro)settling-=dt
       clock+=dt*30
       const n=Math.floor(clock)
       if(n>=1){

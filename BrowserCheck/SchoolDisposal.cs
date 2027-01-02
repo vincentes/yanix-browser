@@ -38,20 +38,10 @@ sealed partial class Player
             var parts=rag.ArrayOf("BodyParts");
             int idx=Array.IndexOf(parts,fx);
             if(idx>=0){
-                var tr=created.Child("transform");
-                var p=PreparePrompt(new Slot());
-                p["Yandere"]=root;p["enabled"]=1;
                 var bp=created.Child("BodyPartScript");
                 bp["StudentID"]=rag.Int("StudentID");
                 bp["Type"]=idx+1;
-                bp["gameObject"]=created;bp["transform"]=tr;
-                var pick=created.Child("PickUpScript");
-                pick["BodyPart"]=bp;
-                pick["ConcealedBodyPart"]=1;
-                pick["Evidence"]=1;
-                pick["BodyPartScript"]=bp;
-                BindCleanupPickup(pick,created,tr,p,0f,$"BodyPart_{rag.Int("StudentID")}_{idx}");
-                spawnedBodyParts.Add(pick);
+                BindPartPickup(created,bp);
             }
         }
         return created;
@@ -61,7 +51,7 @@ sealed partial class Player
         chippers.Clear();gardenHoles.Clear();bodyLockers.Clear();dumpsters.Clear();
         dumpsterHandles.Clear();fallCheckers.Clear();rooftopDrops.Clear();
         manholes.Clear();ironMaidens.Clear();freezers.Clear();tarps.Clear();
-        spawnedBodyParts.Clear();
+        spawnedBodyParts.Clear();trackedPart=null;
         disposalAction=false;
         activeDismemberRagdoll=null;
 

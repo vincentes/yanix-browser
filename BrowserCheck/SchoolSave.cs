@@ -4,7 +4,7 @@ using System.Numerics;
 
 sealed partial class Player
 {
-    const int SchoolBindings=8;
+    const int SchoolBindings=9;
     Slot fileMenu=>phone.Child("SaveLoadMenu");
     string fileAction="";
     int SchoolProfile=>preferences.Int("Profile");
@@ -126,6 +126,11 @@ sealed partial class Player
                     or "CardboardBoxScript" or "OsanaPoolEventScript")optional.Add(node);
             }
         }
+        if(bindingVersion<9){
+            foreach(var (name,node) in items)
+                if(name is "ConsoleLogScript" or "DebugEnablerScript" or "ChainScript")optional.Add(node);
+            if(pointers.TryGetValue((0,273754),out var prompt))optional.Add(prompt);
+        }
         if(bindingVersion<8){
             foreach(var (name,node) in items)
                 if(name is "CarryableCardboardBoxScript")optional.Add(node);
@@ -170,6 +175,10 @@ sealed partial class Player
                 "Vision" or "VisionTag" or "Trail" or "Office"=>legacy,
                 "SchemeHud"=>upgrade,
                 "Note"=>bindingVersion<5,
+                "Snap"=>bindingVersion<9,
+                "Loss"=>bindingVersion<9&&n.Id is 143332 or 164095 or 146001 or 165070 or 185498
+                    or 153942 or 183848 or 129165 or 154423 or 132157 or 141596 or 108175 or 182248
+                    or 188293 or 132914 or 146100 or 186968 or 147282 or 170368 or 154019 or 171336 or 108822,
                 _=>false
             };
             if(!added)continue;

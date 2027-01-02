@@ -156,6 +156,7 @@ class Campus(World):
             grid.classic=Grid(settings)
             if settings.get("bakeSale"):grid.sale=Grid(settings)
         self.outlines={int(go):rgb for go,rgb in settings.get("vision",{}).items()}
+        plots={plot["go"]:plot for plot in settings.get("gardenPlots",())}
         event_objects=set(settings.get("eventObjects",[]))
         closed=settings.get("closedBox",{})
         moving=event_objects.union(settings.get("movingObjects",[]))
@@ -238,6 +239,17 @@ class Campus(World):
                         cell=(ix,iz,-101,large)
                     else:
                         cell=(ix,iz,floor,large)
+                    if go in plots and part==first+1:
+                        # The same plant texture can be tinted differently in
+                        # the two stations. Assign independent materials and
+                        # bind only the leaves to the station's script ID.
+                        plot=plots[go]
+                        ref=plot["texture"]
+                        picture=self.texture(self.scene,SimpleNamespace(file_id=ref["m_FileID"],path_id=ref["m_PathID"]))
+                        leaf=len(self.out["materials"])
+                        self.out["materials"].append([picture,[1,1,1,1],[1,1,0,0],False])
+                        self.cells[cell].append((key,part,leaf,flat(np.eye(4)) if baked else transform,plot["id"]))
+                        continue
                     self.cells[cell].append((key,part,mid,transform,go))
                     if go==closed.get("go") and part==first:
                         ref=closed["mesh"]

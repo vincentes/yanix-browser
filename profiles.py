@@ -13,6 +13,17 @@ import threading
 DEFAULT = Path.home() / 'Library' / 'Application Support' / 'Yanix Browser' / 'Profiles'
 SLOTS = (0,1,2,3,11,12,13)
 LIMIT = 2*1024*1024
+# Names in TitleDemoChecklistScript.RememberChecklistProgress. The
+# cumulative counter has its own range alongside these boolean flags.
+CHECKLIST_FLAGS = frozenset((
+    "Attack Befriend Betray Bully Burn Crush Drown Electrocute "
+    "Expel Fan Frame Kidnap Matchmake MurderSuicide Poison Pool "
+    "Push Reject Suicide DrivenToMurder HeadHunter PantyQueen RichGirl WeaponMaster "
+    "Alphabet Amai Dance Genocide Headmaster Journalist LifeNote Maid "
+    "Mission Miyuki Basement Panther Selene SNAP Yakuza Yanvania "
+    "Custom Delinquent Dream Explode Happy Maiden Robot S+ "
+).split())
+
 
 
 class Conflict(Exception):
@@ -36,6 +47,8 @@ def validate(slot,values):
                 'CameraPosition':(0,2),'SubtitleSize':(0,3),'ParticleCount':(0,3)}
         allowed=set(('DisableBloom DisableOutlines DisablePostAliasing EnableShadows DisableObscurance Vsync Fog HighPopulation RimLight DepthOfField MotionBlur InvertAxisX InvertAxisY RivalDeathSlowMo TutorialsOff HintsOff ToggleRun OpaqueWindows ColorGrading ToggleGrass HairPhysics DisplayFPS DisableStatic DisableDisplacement DisableAbberation DisableVignette DisableDistortion DisableScanlines DisableNoise DisableTint MinimalistHUD DisableMirrors').split())
         allowed.update(('CensorBlood','CensorPanties','BlurKillingAnims'))
+        allowed.update('Checklist_'+name for name in CHECKLIST_FLAGS)
+        ranges['Checklist_HeadsHunted']=(0,2147483647)
         for key,value in values.items():
             prop=key[len(prefix):]
             low,high=ranges.get(prop,(0,1) if prop in allowed else (1,0))

@@ -34,6 +34,10 @@ sealed partial class Player
         object? source0=a;string? firstText=null;
         string First()=>firstText??=source0?.ToString()??"";
         if(call.Audio)HearController(name,self,a,b,c);
+        if(snapFrame){
+            var value=SnapBinding(id,self,a,b,c);
+            if(!ReferenceEquals(value,unbound))return value;
+        }
         if(id=="StudentManagerScript.AttendClass"&&scene=="SchoolScene"&&nav!=null)AttendClassFromGate();
         if(script=="YandereScript"&&(reacting!=null||id=="StudentScript.CanSeeObject")){
             var observed=ReactionBinding(id,obj,self,a,b);
@@ -86,6 +90,10 @@ sealed partial class Player
                 self!["CurrentClip"]=speech;
                 SpeakSubtitle(self,a as Slot,speech);
                 return null;
+            case "DebugEnablerScript.EnableDebug" when mechConsole!=null&&self==mechConsole.Read("debug"):
+                RevealMechaKeys();return null;
+            case "Object.Instantiate" when Riding&&a is Slot shell&&(shell==Vehicle.Read("MechaShell")||shell==Vehicle.Read("DestructiveShell")):
+                return SpawnMechaRound(shell,(Slot)b!,(Slot)c!);
             case "StudentManagerScript.RemovePoolFromRoutines" when scene=="SchoolScene":
                 ClosePool();return null;
             case "StudentScript.get_Alive" when checkingPool:
@@ -372,6 +380,7 @@ sealed partial class Player
             case "CalendarScript.SetVignettePink": skipped.Add(id); return null;
             case "GameObject.Find" when First()=="YandereChan":return PlayerObject();
             case "GameObject.Find" when First()=="BloodParent"&&scene=="SchoolScene":return BloodFloor.Child("gameObject");
+            case "GameObject.Find" when scene=="NewTitleScene"&&First()=="AchievementPopUp":return null;
             case "GameObject.Find" when First()=="StudentManager"&&scene=="SchoolScene":return new Slot{{"StudentManagerScript",manager}};
             case "GameObject.Find" when First()=="WitnessCamera"&&scene=="SchoolScene":return new Slot{{"WitnessCameraScript",items.TryGetValue("WitnessCameraScript",out var wc)?wc:new Slot()}};
             case "GameObject.Find" when First()=="Police"&&scene=="SchoolScene":return new Slot{{"PoliceScript",police}};
@@ -441,7 +450,7 @@ sealed partial class Player
             case "Component.GetComponent":
             case "GameObject.GetComponent":
                 string component=((GenericInstanceMethod)fn).GenericArguments[0].Name;
-                if(self?.Int("poolId")>0)return self.Read(component=="Transform"?"transform":component);
+                if(self?.Int("poolId")>0||self?.Int("partSight")>0)return self.Read(component=="Transform"?"transform":component);
                 if(self?.Read("gameObject") is Slot go&&go.ContainsKey("panelId")&&component is "UITexture" or "UISprite" or "UILabel" or "UIPanel" or "Transform")
                     return go.Read(component=="Transform"?"transform":component);
                 return self!.Child(component);
@@ -563,6 +572,7 @@ sealed partial class Player
                 return null;
             case "Mathf.Sin":return MathF.Sin(Convert.ToSingle(a));
             case "Mathf.Cos":return MathF.Cos(Convert.ToSingle(a));
+            case "Mathf.Ceil":return MathF.Ceiling(Convert.ToSingle(a));
             case "Mathf.CeilToInt":return (int)MathF.Ceiling(Convert.ToSingle(a));
             case "Mathf.Min" when fn.ReturnType.Name=="Int32":return Math.Min(I(a),I(b));
             case "Mathf.Max" when fn.ReturnType.Name=="Int32":return Math.Max(I(a),I(b));
@@ -605,6 +615,8 @@ sealed partial class Player
                 if(self?.Int("roomsBound")==1)
                     Run("ClockScript",id=="ClockScript.ActivateTrespassZones"?"ActivateTrespassZones":"DeactivateTrespassZones",self);
                 return null;
+            case "YandereScript.StopDismembering" when scene=="SchoolScene"&&self==root&&ChecklistRagdoll is Slot affected:
+                FinishChecklistAction(affected);return null;
             case "YandereScript.EmptyHands" when scene=="SchoolScene"&&(handlingInput||HeldStudent!=null||liftingInput||root.Read("PickUp")==Heavy||root.Read("PickUp")==PoolNotice):
                 Run("YandereScript","EmptyHands",root);return null;
             case "YandereScript.EmptyHands" when scene=="SchoolScene"&&(OfferingSnack||washingLoad||disposalAction):
@@ -807,6 +819,9 @@ sealed partial class Player
                 foreach(var item in values)
                     if(Truth(Execute(test,predicate.Read("target"),[item])))return 1;
                 return 0;
+            case "Enumerable.Contains" when a is object?[] values&&fn is GenericInstanceMethod contains&&
+                contains.GenericArguments[0].MetadataType==MetadataType.Int32:
+                return I(values.Any(value=>I(value)==I(b)));
             case "Array.IndexOf": return Array.IndexOf((object[])a!, b);
             case "String.Concat": return string.Concat(args.Length==1 && a is object?[] parts?parts:args);
             case "String.IsNullOrEmpty": return I(First().Length == 0);

@@ -10,6 +10,7 @@ import {schoolAftermath} from './school-aftermath.js'
 import {drawConfrontation,pinContacts} from './school-notice.js'
 import {visibility} from './visibility.js'
 import {schoolLoss} from './school-loss.js'
+import {schoolMecha,vehicleShape} from './school-mecha.js'
 import {reactionUI} from './reaction-ui.js'
 import {schoolStruggle} from './school-struggle.js'
 import {schoolHandling} from './school-handling.js'
@@ -204,8 +205,9 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   const spawnBody=school?{...schoolShapes[0],radius:settings.restricted.radius,
     top:settings.restricted.center+settings.restricted.height/2}:null
   const localBody=home?{radius:.445,bottom:0,top:1.65,step:.3}:{radius:.3,bottom:0,top:1.5,step:.3}
-  let standingBody=spawnBody
+  let standingBody=spawnBody,mecha
   function bodyShape(){
+    if(mecha?.riding)return vehicleShape
     return school?(stance?schoolShapes[stance]:standingBody):localBody
   }
   function changeStance(next){
@@ -266,9 +268,11 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
   const schoolView=school&&definition?schoolScreen({host,definition,sheet,call,get,signal:abort.signal,prefs,mission,context,error}):null
   const aftermath=school&&!mission?schoolAftermath({host,get,signal:abort.signal,renderer,camera,actor:()=>actor,crowd:()=>crowd,
     level,fetchBytes:name=>fetchBytes(name),call,notify,sheet,schoolView,classic}):null
-  const loss=schoolView&&schoolLoss({host,canvas,camera,renderer,level,schoolView,definition,sheet,call,get,signal:abort.signal,notify,transition,title,schoolStore,files:()=>files,actor:()=>actor})
+  const loss=schoolView&&schoolLoss({host,canvas,camera,renderer,level,schoolView,definition,sheet,call,get,signal:abort.signal,notify,transition,title,schoolStore,files:()=>files,actor:()=>actor,
+    crowd:()=>crowd,stream:()=>active,bag:()=>bag,doors:()=>doorSet})
   const reactions=school&&definition?.reaction?reactionUI({host,canvas,camera,level,call,get,signal:abort.signal,definition,schoolView}):null
   const struggle=school?schoolStruggle({canvas,camera,call,schoolView,level}):null
+  let groundEvidence=[]
   let sight,followCamera,contact,lastPlayer,confrontation,advanceNotice=false
   function react(dt){
     const aim=!!shutter?.active&&!shutter.selfie
@@ -282,7 +286,8 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     if(confrontation?.group)pinContacts(player,pos,boxes,actor)
     advanceNotice=false
     const pools=actions?.pools
-    const groundItems=pools?.items.length?[...(bag?.ground??[]),...pools.items]:bag?.ground
+    const groundItems=pools?.items.length||groundEvidence.length
+      ?[...(bag?.ground??[]),...(pools?.items??[]),...groundEvidence]:bag?.ground
     const obstructed=sight.blindSpots(pos,stance,crowd.people,player,groundItems)
     const result=call('ReactionFrame',dt,player,obstructed)
     activity?.apply(result.campus)
@@ -508,12 +513,35 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     }
   }):null
   const handling=school?schoolHandling({settings,classic,bag,call,canvas,clearGuide,notify,geometry}):null
-  const fixtures=school?campusProps(settings.handling?.fixtures,bag):null
+  const fixtures=school?campusProps(settings.handling?.fixtures,bag,settings.grid?.gardenPlots):null
+  if(school&&!classic&&!mission&&settings.handling?.mecha){
+    mecha=schoolMecha({canvas,call,level,notify,geometry,handling:settings.handling,apply:frame=>activity.apply(frame),
+      joint:id=>doorSet.joints.get(id),
+      dismount(){
+        followCamera?.reset()
+        moving=undefined
+        dirty=true
+      },
+      mount(state){
+        clearGuide()
+        controls?.cancel()
+        followCamera?.reset()
+        pos.fromArray(state.at)
+        if(lastPlayer)lastPlayer.copy(pos)
+        actor.root.position.copy(pos)
+        actor.root.rotation.y=idleFacing=state.yaw
+        stance=0
+        moving=undefined
+        dirty=true
+      }})
+    abort.signal.addEventListener('abort',mecha.dispose,{once:true})
+  }
   const activity=school?campusActions({
     call,notify,
     clear(o){
       if(!pos)return false
       if(portableOption(o))return true
+      if(mecha&&(o.key==='MechaTarp'||o.key==='MechaRide'))return mecha.reach(pos,o)
       const dx=o.at[0]-pos.x,dz=o.at[2]-pos.z,d=Math.hypot(dx,dz)
       if(Math.abs(o.at[1]-pos.y)>=2.25||d>o.range)return false
       // Aim for the front of the interactive object, not through its own
@@ -537,18 +565,24 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     chooseTarget:()=>pauseSchool(),
     updateProps:fixtures?.apply,
     updateRobot:state=>{robotState=state},
+    updateMecha:mecha?.update,
+    updateParts(rows){
+      groundEvidence=rows.filter(row=>!row.held).map(row=>({id:row.sight,at:row.at}))
+      actions?.parts(rows)
+    },
     updateRoofShoes:rows=>actions?.roofShoes(rows),
     fallen(row){
       const person=crowd?.people.find(p=>p.info.id===row.id)
       if(person&&!person.fallen)actions?.restore([row])
     }
   }):null
-  const available=()=>!!pos&&!!actions&&!activity?.busy&&!handling?.busy&&!paused()&&!contact?.freeze&&!bag?.working&&!bag?.wheelOpen&&
+  const available=()=>!!pos&&!!actions&&!mecha?.riding&&!activity?.busy&&!handling?.busy&&!paused()&&!contact?.freeze&&!bag?.working&&!bag?.wheelOpen&&
     !computer?.active&&!showing&&!speaker&&!clubShot&&!shutter?.active&&!laugh&&!events?.active
   const radialOpen=()=>sheet.open&&speaker&&host.querySelector('dialog.sheet[open] [data-mode="Wheel"]')
   padOwner(()=>{
     if(campusMap?.active||contact?.struggle||bag?.wheelOpen)return 'exclusive'
     if(!pos||dialog.open||kit?.active)return 'disabled'
+    if(loss?.interactive)return 'game'
     if(radialOpen())return 'wheel'
     if(sheet.open||bedroomMenu?.active||speaker||loss?.active)return 'menu'
     return 'game'
@@ -729,7 +763,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     else result(first)
   }
   function nearest(){
-    if(bag?.wheelOpen||handling?.busy||campusMap?.active||activity?.busy)return
+    if(mecha?.riding||bag?.wheelOpen||handling?.busy||campusMap?.active||activity?.busy)return
     if(vision?.active){
       const p=attackTarget()
       if(p)return {key:'KeyF',button:'X',hold:0,target:p.info.id,at:[p.x,p.y+1.5,p.z],
@@ -971,6 +1005,11 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       }
       return
     }
+    if(mecha&&!contact?.freeze&&(mecha.riding||available())&&mecha.input(e)){
+      e.preventDefault()
+      dirty=true
+      return
+    }
     if(e.code==='PadAim'||e.code==='PadShoot'){
       if(cabinets?.bundleButton(e.code==='PadAim'?'aim':'fire'))return
       if(e.code==='PadAim')startAim()
@@ -1152,7 +1191,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
     dirty=true
   }
   function startAim(){
-    if(paused()||contact?.freeze||!shutter||shutter.active||cabinets?.carryingBundle?.())return
+    if(mecha?.riding||paused()||contact?.freeze||!shutter||shutter.active||cabinets?.carryingBundle?.())return
     clearLook()
     aim()
     holdCamera=shutter.active
@@ -1384,13 +1423,13 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
         moving=undefined
         if(!action.busy)clockText=''
       }
-    }else if (h || v || moving !== false) {
+    }else if (h || v || moving !== false || mecha?.riding) {
       const motion=school
         ?call('SchoolMove',pos.x,pos.y,pos.z,bearing,h,v,allowSprint,dt,stance,false)
         :call('Move',pos.x,pos.y,pos.z,bearing,h,v,sprint,dt)
       const [dx,dz,angle,clip,blend,nextStance]=motion
       if(school)stance=nextStance
-      if(h||v||moving)idleFacing=angle
+      if(h||v||moving||mecha?.riding)idleFacing=angle
       moving=!!(h||v)
       actor.root.rotation.y=idleFacing
       actor.play(clip,blend)
@@ -1403,6 +1442,11 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
         }
       }else if(step&&town)next.addScaledVector(step,Math.min(1,Math.hypot(dx,dz)/step.length()))
       else slide(next,boxes,dx,dz,height,bodyShape())
+      if(mecha?.riding){
+        next.x=T.MathUtils.clamp(next.x,-71,71)
+        next.z=T.MathUtils.clamp(next.z,-100,140.5)
+        next.y=Math.max(0,next.y)
+      }
       if(town){next.x=T.MathUtils.clamp(next.x,-16.38,6.12);next.z=T.MathUtils.clamp(next.z,-.61,5.77)}
       pos=next
       dirty = true
@@ -1416,6 +1460,7 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       events?.tick(dt,crowd,activity?.busy)
       canvas.dataset.shown=crowd.update(dt,pos,look,react)
       handling?.draw(dt)
+      actions?.placeHeld()
       const closed=doorSet.update(dt,crowd.people,pos)
       if(closed&&!gameAction&&!contact?.freeze&&!canOccupy(pos,closed,bodyShape())){
         slide(pos,boxes,0,0,height,bodyShape())
@@ -1456,11 +1501,11 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       if(orbit&&third){
         // The entrance reference puts the standing eye line 10 cm higher
         // than the raw pivot. Keep this correction on the follow camera.
-        focus.y+=.1
+        focus.y+=mecha?.riding ? .46 : .1
         // QualityManagerScript and ZoomScript offset the pivot by the
         // horizontal projection of the view, before clipping the arm.
         const side=(prefs.CameraPosition===1?.25:prefs.CameraPosition===2?-.25:0)*Math.cos(pitch)
-        behind=followCamera.step(focus,side,look,pitch,distance,camera,unscaled,stance)
+        behind=followCamera.step(focus,side,look,pitch,mecha?.riding?distance+2.3:distance,camera,unscaled,stance)
         actor.group.visible=followCamera.visible
       }else{
         followCamera?.reset()
@@ -1470,7 +1515,10 @@ export function enter({ host, scene, settings,cameraProfile,definition,schoolSto
       }
       canvas.dataset.view=third?'follow':'first'
       camera.rotation.set(pitch, -look, 0, 'YXZ')
-      if(onRail())followRoom(dt)
+      if(mecha?.riding&&mecha.cockpit(behind)){
+        actor.group.visible=false
+        camera.position.set(pos.x,pos.y+1.56,-pos.z)
+      }else if(onRail())followRoom(dt)
       else if(shutter?.selfie){
         actor.group.visible=true
         camera.position.set(pos.x+Math.sin(look)*.76,pos.y+1.59-lower,-pos.z-Math.cos(look)*.76)

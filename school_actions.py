@@ -62,6 +62,7 @@ def build(path, settings):
     movement.update(("f02_shoveA_01","f02_sprayed_00","f02_tied_00"))
     from school_loss import MOTIONS
     movement.update(MOTIONS)
+    movement.update(("f02_riding_00", "f02_dismember_00", "f02_chainsawDismember_00"))
     movement.update(("f02_disappointed_00","f02_whimper_00","f02_surprised_00"))
     movement.update("f02_giggle_0"+str(i) for i in range(1,4))
     movement.add("f02_removeGloves_00")
@@ -85,6 +86,10 @@ def build(path, settings):
         poses.append(motion(world, animation, source, names, keep_bind=grips if not i else ()))
     world.out["poses"] = poses
     world.out["robot"] = robot(world)
+    template = settings["templates"][0]
+    if template.get("partCover"):
+        from school_props import mesh
+        world.out["partCover"] = mesh(world, world.load(template["source"]), template["partCover"])
     from school_storage import build as storage
     if "book" in settings:
         world.out["storage"] = storage(world, hero, settings["book"])

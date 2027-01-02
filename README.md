@@ -87,6 +87,10 @@ python3.12 -m venv .venv
 
 Run `for file in test_*.mjs; do node "$file" || exit 1; done` for standalone JavaScript checks. With a local installation, run `.venv/bin/python EngineTests/run.py` for both eras or pass a single scenario, such as `.venv/bin/python EngineTests/run.py hearing floor --classic`. For the full player with a temporary profile, run `.venv/bin/python test_school_physics.py` and `.venv/bin/python test_school_controls.py`.
 
+Run `.venv/bin/python EngineTests/run.py methods` for the school incident suite. Use `--modern` or `--classic` to limit the run to one era. Supply `actions=PATH` once per exported action packet to check its animation bindings. Individual cases can be replayed with the arguments printed after `Running`.
+
+The suite checks the installed controllers, including prompt eligibility, timing, interruptions, witness responses, save recovery and day results. It seeds positions and progression for some scenarios and advances the clock directly. The `campusactions walk` scenarios also trace the follower along the navigation grid. Run `node test_school_special.mjs` for the browser input, prop and camera checks.
+
 Run `.venv/bin/python hosting/test_touch_actions.py` to check direct actions, cancelled holds and editor changes in Chrome and WebKit. Set `WEBKIT_PATH` to use an existing WebKit executable. Run `.venv/bin/python hosting/test_touch_layout.py` to check control placement in Chrome across phone and tablet sizes without loading game data.
 
 Run `.venv/bin/python hosting/test_mobile_start.py http://127.0.0.1:8090/` against a running site to test a fresh save from the title through school. Add `--retro` for 1989, `--story` for the modern intro, phone and corkboard, or `--webkit` to test in WebKit. Use `.venv/bin/python test_school_phone_touch.py http://127.0.0.1:8090/` for phone, map and inventory navigation. Add `--restore` to advance the clock, save, reload, cancel a deletion and check the restored position. Add `--webkit` to run this test in WebKit.

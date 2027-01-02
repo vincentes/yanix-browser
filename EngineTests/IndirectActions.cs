@@ -10,7 +10,7 @@ sealed partial class Player
         SchoolResume(1,state);
     }
     void IndirectStand(Vector3 at)=>ObservePlayer(at.X,at.Y,at.Z,0,0,0,false,0,false,[]);
-    JsonElement ConcludeSchool(bool expectStory=false){
+    JsonElement ConcludeSchool(bool expectStory=false,bool expectArrest=false){
         if(!dayEnded&&schoolClock.Num("HourTime")<15.5f){
             PassTime("Open");
             for(int n=0;n<10;n++)PassTime("Up");
@@ -22,6 +22,12 @@ sealed partial class Player
         for(int n=0;n<60&&scene=="SchoolScene";n++){
             result=JsonSerializer.Deserialize<JsonElement>(EndSchool("Continue"));
             if(result.TryGetProperty("end",out var end)&&end.GetBoolean())break;
+        }
+        if(expectArrest){
+            EventRequire(scene=="SchoolScene"&&result.GetProperty("end").GetBoolean()&&
+                result.GetProperty("cause").GetString()=="EndOfDay"&&endOfDay.Int("GameOver")==1&&
+                endOfDay.Int("Phase")==100,"Missing investigation loss "+result);
+            return result;
         }
         EventRequire(expectStory?scene=="SuicideScene":scene is "CalendarScene" or "HomeScene","could not leave school from "+scene);
         fuel=500000;

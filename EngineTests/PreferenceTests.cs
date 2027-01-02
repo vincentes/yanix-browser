@@ -24,5 +24,6 @@ sealed partial class Player
                 EventRequire(I(second.Run("GameGlobals","get_"+pair.Key,null))==pair.Value,"Lost "+pair.Key);
         }
         Console.WriteLine("Verified both values for all three global display flags");
+        TestTitleChecklist(bytes,data);
     }
 }

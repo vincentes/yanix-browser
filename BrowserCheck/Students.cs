@@ -151,6 +151,9 @@ sealed partial class Player
             Run("GameGlobals","set_ReputationsInitialized",null,1);
             Run("StudentManagerScript","InitializeReputations",m);
         }
+        // Apply a successful evening post to the loaded reputation once.
+        // The end-of-day controller saves that score and clears the flag.
+        ContactBlock("StudentManagerScript","Start",m,0x138f,0x140a);
         Run("StudentManagerScript","LoadTopicsLearned",m);
         Run("StudentManagerScript","LoadTopicsDiscussed",m);
         var cleaning=m.Child("CleaningManager");

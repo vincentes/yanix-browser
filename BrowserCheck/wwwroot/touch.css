@@ -18,7 +18,7 @@
 }
 .touchDeck[hidden],.touchDeck [hidden]{display:none!important}
 .touchDeck:is([data-mode=game],[data-mode=wheel]){--foot:max(6dvh,env(safe-area-inset-bottom))}
-.touchDeck[data-mode=game][data-scene=SchoolScene]{--foot:max(14.6dvh,env(safe-area-inset-bottom))}
+.touchDeck:is([data-mode=game],[data-mode=mecha])[data-scene=SchoolScene]{--foot:max(14.6dvh,env(safe-area-inset-bottom))}
 .touchDeck .touchKey,.touchDeck .touchStick{
   display:grid;place-items:center;grid-template-columns:100%;grid-template-rows:100%;position:absolute;
   height:var(--unit);width:var(--unit);max-width:none;min-width:0;min-height:0;
@@ -74,6 +74,13 @@
   background:linear-gradient(#ffe5f6f5,#ffb3def2);color:#571638;text-shadow:none;border-color:#fff;
 }
 .touchDeck .touchFace .touchKey:not([data-code=KeyE]){color:#ffe1f5}
+.touchDeck .touchVehicle{
+  position:absolute;bottom:var(--foot);right:var(--right);display:flex;align-items:flex-end;gap:8px
+}
+.touchDeck .touchVehicle .touchKey{
+  position:relative;min-width:var(--unit);width:auto;padding-inline:.7em;
+  font-size:calc(var(--unit)*.31);border-radius:calc(var(--unit)*.5)
+}
 .touchDeck .touchRun{left:calc(var(--left) + var(--size) + 5px);bottom:var(--foot)}
 .touchDeck .touchCrouch{right:calc(var(--right) + var(--size) + 5px);bottom:var(--foot)}
 .touchDeck .touchVision{right:calc(var(--right) + var(--size) + 5px);bottom:calc(var(--foot) + var(--step))}
