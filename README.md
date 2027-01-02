@@ -31,7 +31,7 @@ The online game plays original student recordings first. **Game tools → Audio 
 
 ### Keyboard and mouse
 
-Use the **arrow keys** to move through menus, **E** to confirm, and **Q** to go back. On the Save Files screen, select an existing file and press **R** or click **Details** to see its stats. Walk with **WASD**, hold **Shift** to run, and use the mouse to look around. **F1** opens help and **F2** toggles sound.
+Use the **arrow keys** to move through menus, **E** to confirm, and **Q** to go back. On the Save Files screen, select an existing file and press **R** or click **Details** to see its stats. Walk with **WASD**, hold **Shift** to run, and use the mouse to look around. **F1** toggles the help strip while playing and **F2** toggles sound. The calendar accepts clicks on the action names. Day changes and the Stats screen follow the system’s reduced motion setting.
 
 ### Weapon wheel
 
@@ -89,7 +89,9 @@ Run `for file in test_*.mjs; do node "$file" || exit 1; done` for standalone Jav
 
 Run `.venv/bin/python hosting/test_touch_actions.py` to check direct actions, cancelled holds and editor changes in Chrome and WebKit. Set `WEBKIT_PATH` to use an existing WebKit executable. Run `.venv/bin/python hosting/test_touch_layout.py` to check control placement in Chrome across phone and tablet sizes without loading game data.
 
-Run `.venv/bin/python hosting/test_mobile_start.py http://127.0.0.1:8090/` against a running site to test a fresh save from the title through school. Add `--retro` for 1989 or `--webkit` to test in WebKit. Use `.venv/bin/python test_school_phone_touch.py http://127.0.0.1:8090/` for phone, map and inventory navigation. Add `--restore` to advance the clock, save, reload, cancel a deletion and check the restored position. Add `--webkit` to run this test in WebKit.
+Run `.venv/bin/python hosting/test_mobile_start.py http://127.0.0.1:8090/` against a running site to test a fresh save from the title through school. Add `--retro` for 1989, `--story` for the modern intro, phone and corkboard, or `--webkit` to test in WebKit. Use `.venv/bin/python test_school_phone_touch.py http://127.0.0.1:8090/` for phone, map and inventory navigation. Add `--restore` to advance the clock, save, reload, cancel a deletion and check the restored position. Add `--webkit` to run this test in WebKit.
+
+Run `.venv/bin/python hosting/test_calendar.py http://127.0.0.1:8090/` to test the day highlight, reset cancellation, day skip, Stats and the next morning by mouse. The test also accepts `--webkit` and `--reduced-motion`.
 
 See [hosting and deployment](hosting/README.md) for a complete static release. To check an existing site with an empty Chrome profile, run `.venv/bin/python hosting/smoke.py https://yanix-browser.vercel.app/ --school`.
 

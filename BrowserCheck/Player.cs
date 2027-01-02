@@ -239,6 +239,14 @@ sealed partial class Player : IDisposable
         }
         if (script == "CalendarScript")
         {
+            // The controller owns the day change, the highlight easing and both
+            // panel fades. The browser sleeps again once those have settled.
+            float target=-750f+root.Num("Offset")+root.Num("Target");
+            bool moving=root.Int("Incremented")!=0&&(
+                MathF.Abs(root.Child("Highlight").Child("localPosition").Num("x")-target)>.1f||
+                MathF.Abs(root.Child("Continue").Child("localPosition").Num("y")+500f)>.1f);
+            state["calendarMotion"]=root.Num("Timer")<=1f||root.Int("Skipping")!=0||root.Int("Switch")!=0||
+                root.Int("FadeOut")!=0||moving;
             state["skipDay"]=root.Child("SkipButton").Int("active")!=0;
             state["confirmSkip"]=root.Child("SkipConfirmationWindow").Int("active")!=0;
             state["won"]=root.Child("CongratulationsWindow").Int("active")!=0;
@@ -319,12 +327,12 @@ sealed partial class Player : IDisposable
         if(script==ChatController)ChatState(state);
         return state;
     }
-    public string Tick(string button, int steps, float seconds)
+    public string Tick(string button, int steps, float seconds, bool stopAtCalendar=false)
     {
         var initial=root;
         for (int n = 0; n < Math.Clamp(steps, 1, 180); n++){
             Step(n == 0 ? button : "", seconds);
-            if(initial!=root&&VoicedStory)break;
+            if(initial!=root&&(VoicedStory||stopAtCalendar&&script=="CalendarScript"))break;
         }
         return JsonSerializer.Serialize(Snapshot());
     }
@@ -352,6 +360,6 @@ public static partial class BrowserPlayer
         live.Load(start);
         return live.Tick("", 1, .016f);
     }
-    [JSInvokable] public static string Tick(string button, int steps, float seconds) => live!.Tick(button, steps, seconds);
+    [JSInvokable] public static string Tick(string button, int steps, float seconds) => live!.Tick(button, steps, seconds, stopAtCalendar:true);
     [JSInvokable] public static string Trace() => live!.Trace();
 }

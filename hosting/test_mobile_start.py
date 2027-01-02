@@ -1,6 +1,6 @@
 """Start a throwaway game using only visible touch targets, through school.
 
-python hosting/test_mobile_start.py http://127.0.0.1:8090/ [--webkit] [--retro]
+python hosting/test_mobile_start.py http://127.0.0.1:8090/ [--webkit] [--retro | --story]
 """
 
 import argparse
@@ -9,7 +9,7 @@ import os
 from playwright.sync_api import sync_playwright
 
 
-def check(page, base, retro=False):
+def check(page, base, retro=False, story=False):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.set_default_timeout(16000)
@@ -72,6 +72,50 @@ def check(page, base, retro=False):
         page.locator(".touchRail").get_by_role("button", name="Keep playing").wait_for()
         do("Skip tutorial")
         do("Skip scene")
+    elif story:
+        scene("SenpaiScene")
+        do("Skip")
+        do("Continue")
+        for stage in ("NewIntroScene", "KokonaTutorialScene"):
+            scene(stage)
+            page.wait_for_selector(f"#player[data-stage={stage}] canvas.set[data-triangles]", timeout=60000)
+            check_bar()
+            if stage == "KokonaTutorialScene" and page.context.browser.browser_type.name == "chromium":
+                scene(stage, 5)
+                page.touchscreen.tap(566, 248)  # No
+                scene(stage, 9)
+            else:
+                do("Skip scene")
+        scene("PhoneScene")
+        do("Skip")
+        board = '.roomPanel[data-tag="Scheme"]'
+        page.wait_for_selector(board + '[data-widgets]', timeout=60000)
+        do("Skip")
+        page.wait_for_selector(board + '[data-phase="5"]')
+        do("Okay")
+        page.wait_for_selector(board + '[data-phase="7"]')
+        check_bar()
+        page.touchscreen.tap(247, 85)
+        page.wait_for_selector(board + '[data-selected="2"]')
+        do("Left")
+        page.wait_for_selector(board + '[data-selected="1"]')
+        do("Choose")
+        page.wait_for_selector(board + '[data-choice="0"]')
+        for target in (4, 7, 10, 13):
+            do("Down")
+            page.wait_for_selector(board + f'[data-selected="{target}"]')
+        # Let the board slide two rows. The top middle tile is now 8, not 2.
+        page.wait_for_timeout(750)
+        page.touchscreen.tap(247, 75)
+        page.wait_for_selector(board + '[data-selected="8"]')
+        do("Choose")
+        for _ in range(4):
+            if not page.locator(board).count():
+                break
+            if page.locator(".touchRail").get_by_role("button", name="Next", exact=True).count():
+                do("Next")
+            page.wait_for_timeout(500)
+        print("PASS tutorial, phone and scrolling corkboard by touch")
     else:
         scene("SenpaiScene")
         do("Quick start")
@@ -156,7 +200,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("url")
     cli.add_argument("--webkit", action="store_true")
-    cli.add_argument("--retro", action="store_true")
+    route = cli.add_mutually_exclusive_group()
+    route.add_argument("--retro", action="store_true")
+    route.add_argument("--story", action="store_true")
     args = cli.parse_args()
     with sync_playwright() as pw:
         browser = (
@@ -171,6 +217,6 @@ if __name__ == "__main__":
                 is_mobile=True,
                 device_scale_factor=2,
             )
-            check(page, args.url, args.retro)
+            check(page, args.url, args.retro, args.story)
         finally:
             browser.close()

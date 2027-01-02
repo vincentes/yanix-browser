@@ -343,21 +343,34 @@ function draw(record){
   const {s,scene,bank,canvas,entries,send,bindings}=record
   if(!canvas.isConnected)return
   const width=innerWidth,height=innerHeight,dpr=Math.min(devicePixelRatio,2)
-  canvas.width=Math.round(width*dpr)
-  canvas.height=Math.round(height*dpr)
   const ctx=canvas.getContext('2d')
+  const w=Math.round(width*dpr),h=Math.round(height*dpr)
+  if(scene==='CalendarScene'&&canvas.width===w&&canvas.height===h){
+    ctx.setTransform(1,0,0,1,0,0)
+    ctx.globalAlpha=1
+  }else{
+    canvas.width=w
+    canvas.height=h
+  }
   let frame=record.hudFrame
   if(scene==='LoadingScene'){
     canvas.dataset.guide=s.guide
     frame=loadingFrame(s.guide,width,height)
   }
-  const project=projection(s,width,height,frame)
   const title=scene==='NewTitleScene'
   const directFooter=document.documentElement.classList.contains('simpleTouch')&&
     document.getElementById('view')?.dataset.touchBar&&scene===s.scene
+  if(directFooter&&scene==='HomeScene'&&s.tag==='Scheme'){
+    const rail=Math.max(54,document.querySelector('.touchRail')?.offsetHeight??0)
+    const size=Math.min(width*.48,height*.866,Math.max(1,height-rail-16))
+    frame={sx:size/1000,sy:size/1000,y:size*.05-rail/2}
+  }
+  const project=projection(s,width,height,frame)
   const hits=record.hits=[]
   const controls=[],interactive=Object.keys(bindings??{}).length>0
   if(scene==='CalendarScene'){
+    canvas.dataset.motion=s.calendarMotion?'playing':'idle'
+    canvas.dataset.day=s.day
     const gradient=ctx.createRadialGradient(width*.5*dpr,height*.5*dpr,0,width*.5*dpr,height*.5*dpr,width*.65*dpr)
     gradient.addColorStop(0,s.era?'#0000bf':'#ffcaff')
     gradient.addColorStop(1,s.era?'#000085':'#ef9bef')
@@ -365,7 +378,8 @@ function draw(record){
   }
   if(scene==='ResolutionScene'){ctx.fillStyle='#ffc0ff';ctx.fillRect(0,0,canvas.width,canvas.height)}
   for(const {node,widget} of entries){
-    if(directFooter&&touchReplacesFooter(scene,node))continue
+    const footer=(directFooter||scene==='CalendarScene')&&touchReplacesFooter(scene,node)
+    if(footer&&(directFooter||widget.kind==='UISprite'))continue
     const w={...widget}
     const transform=project(node)
     if(!transform)continue
@@ -387,9 +401,10 @@ function draw(record){
       ctx.rect(xc-wc/2,-yc-hc/2,wc,hc)
       ctx.clip()
     }
+    if(footer&&scene==='CalendarScene')transform[4]-=32*sx
     if(scene==='CalendarScene'&&node.name==='DayName'&&w.pivot===0){
       w.pivot=4
-      transform[5]-=120*sy
+      transform[5]-=175*sy
     }
     ctx.setTransform(...transform.map(n=>n*dpr))
     const ox=-w.w*(w.pivot%3)/2,oy=-w.h*Math.floor(w.pivot/3)/2
@@ -423,7 +438,7 @@ function draw(record){
   if(scene==='LoadingScene'&&s.guide==='Touch')drawTouchGuide(ctx,s.darkLoading,frame,dpr)
   collectControls(record,controls,keys)
   if(title&&s.phase===4&&controls.some(item=>item.node.name.startsWith('ConfirmBlock')))return
-  if(directFooter&&scene==='WalkToSchoolScene')return
+  if(directFooter&&(scene==='WalkToSchoolScene'||scene==='HomeScene'&&s.tag==='Scheme'))return
   if(title||scene==='MissionModeScene'||scene==='WalkToSchoolScene'||scene==='CustomModeScene'||scene==='HomeScene'&&s.prompts?.some(Boolean))drawPrompts(record,ctx,dpr)
 }
 function drawPrompts({s,bindings,hits},ctx,dpr){
@@ -432,8 +447,11 @@ function drawPrompts({s,bindings,hits},ctx,dpr){
   const w=innerWidth/k,h=innerHeight/k
   const y=h-theme.barHeight/2
   ctx.setTransform(k*dpr,0,0,k*dpr,0,0)
-  ctx.fillStyle='#120f1beb'
-  ctx.fillRect(0,h-theme.barHeight,w,theme.barHeight)
+  const labelsOnly=s.scene==='NewTitleScene'||s.scene==='HomeScene'&&s.tag==='Scheme'
+  if(!labelsOnly){
+    ctx.fillStyle='#120f1beb'
+    ctx.fillRect(0,h-theme.barHeight,w,theme.barHeight)
+  }
   const names=s.prompts||({
     3:[s.challenge?'Enable/Disable':'New Game','Go Back','','','Change Selection',s.difficulty?'Change Difficulty':''],
     4:['View Image','Go Back','Reset Progress','','Change Selection','Change Selection'],
@@ -451,15 +469,24 @@ function drawPrompts({s,bindings,hits},ctx,dpr){
     if(s.scene==='MissionModeScene'&&s.phase===2&&i!==0&&i!==4)continue
     const key=['A','B','X','Y','Down','Right','LB'][i]
     const arrow=i===4||i===5
+    if(labelsOnly&&(arrow||!bindings[key]||names[i]==='Make Selection'))continue
     if(i===5&&names[4]===names[5])continue
     if(i===6)x=custom?650:620
     if(arrow)x=w-(i===4&&names[5]&&names[5]!==names[4]?425:220)
     const start=x
     const symbol=i===4&&names[5]===names[4]?'↕↔':letters[i]
     const width=i===6?56:symbol.length>1?38:24
-    keycap(ctx,symbol,x,y-12,width,24)
-    x+=width+8
-    ctx.font='22px menuFont'
+    if(labelsOnly){
+      ctx.font='25px menuFont'
+      ctx.lineJoin='round'
+      ctx.lineWidth=3
+      ctx.strokeStyle='#3b1433'
+      ctx.strokeText(names[i],x,y+1)
+    }else{
+      keycap(ctx,symbol,x,y-12,width,24)
+      x+=width+8
+      ctx.font='22px menuFont'
+    }
     ctx.fillStyle='white'
     ctx.fillText(names[i],x,y+1)
     x+=ctx.measureText(names[i]).width+24
@@ -502,7 +529,8 @@ export function presentPanel({view,bar,s,get,call,definition,bindings,send,guard
     return
   }
   if(s.scene==='MissionModeScene'&&s.phase===7)return
-  if(s.scene==='MissionModeScene'&&s.voiced&&current?.s?.voiced&&current.scene===s.scene&&current.bank){
+  if(current?.scene===s.scene&&current.bank&&
+     (s.scene==='CalendarScene'||s.scene==='MissionModeScene'&&s.voiced&&current.s.voiced)){
     current.s=s
     current.entries=compose(definition,call('Panel'),s)
     draw(current)

@@ -79,12 +79,51 @@ function guard(fn) {
     restartButton()
   }
 }
+let quickStart=false,calendarKey
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+function settleCalendar(){
+  if(s.calendarMotion&&!s.next&&(quickStart||reducedMotion.matches))s=call('Tick','',135,1/30)
+}
 function tick(key = '', n = 1) {
-  s = call('Tick', key, n, 1 / 30)
+  // Batches begun in other menus stop when the calendar appears. Only its
+  // presentation clock should advance the controller during a transition.
+  if(!key&&s?.calendarMotion)return
+  s = key&&s.scene==='CalendarScene'?call('Tick',key,1,1/60):call('Tick',key,n,1/30)
+  settleCalendar()
+}
+function playCalendar(){
+  let frame,last,elapsed=0
+  function step(now){
+    if(stopped)return
+    if(document.hidden||dialog.open||$('#player').classList.contains('guiLoading')){
+      last=undefined
+    }else{
+      elapsed+=Math.min(100,now-(last??now))*60/1000
+      last=now
+      const steps=Math.floor(elapsed)
+      if(steps){
+        elapsed-=steps
+        s=call('Tick','',steps,1/60)
+        settleCalendar()
+        if(!s.calendarMotion||s.next){
+          const pending=calendarKey
+          render()
+          if(pending&&s.scene==='CalendarScene'&&!s.next)bindings[pending]?.()
+          return
+        }
+        // Leave the accessible HTML fallback usable if the panel bank failed.
+        if($('#player').classList.contains('guiScene'))showOriginal(s)
+      }
+    }
+    frame=requestAnimationFrame(update)
+  }
+  const update=now=>guard(()=>step(now))
+  frame=requestAnimationFrame(update)
+  leave=()=>{cancelAnimationFrame(frame);calendarKey=undefined}
 }
 // Advance controller time in batches during fades. Idle menus sleep between inputs.
 function settle() {
-  for (let n = 0; n < 5 && !s.next && !s.voiced && (!s.ready || s.fading); n++) tick('', 32)
+  for (let n = 0; n < 5 && !s.next && !s.calendarMotion && !s.voiced && (!s.ready || s.fading); n++) tick('', 32)
 }
 function start(startup = false) {
   clearPortrait()
@@ -100,6 +139,12 @@ function start(startup = false) {
   render()
 }
 function send(...keys) {
+  if(s.calendarMotion&&!s.next){
+    // Remember one early tap while the day moves. Never carry a button
+    // through the departure fade into the bedroom.
+    if(!s.fading&&keys.length===1)calendarKey??=keys[0]
+    return
+  }
   if(keys.length)menuSound(keys.at(-1))
   for (const k of keys) {
     if (stopped || s.next) break
@@ -116,11 +161,10 @@ function send(...keys) {
     if(s.busy&&!s.voiced)tick('',55)
     if(s.scene==='MissionModeScene'&&!s.voiced&&s.phase!==7)tick('',24)
     if(s.scene==='NewTitleScene'&&s.phase===4)tick('',25)
-    if(s.scene==='CalendarScene'&&['B','X','Y'].includes(k))tick('',35)
     const savedOptions=scene==='NewTitleScene'&&phase===6&&s.phase!==6||scene==='ResolutionScene'&&scene!==s.scene
     if(savedOptions&&!files.unavailable(0))files.save(0,call('Options'))
-    if (!s.voiced && scene !== 'NewTitleScene' && k === 'A') tick('', 60)
-    if (scene !== s.scene && ['SenpaiScene', 'CalendarScene','MissionModeScene'].includes(s.scene))
+    if (!s.voiced && scene !== 'NewTitleScene' && scene !== 'CalendarScene' && k === 'A') tick('', 60)
+    if (scene !== s.scene && ['SenpaiScene','MissionModeScene'].includes(s.scene))
       tick('', 120)
     settle()
   }
@@ -226,12 +270,14 @@ function boundary(name, info) {
   restartButton()
 }
 function render(){
+  settleCalendar()
   closePanel()
   if(mobile)releasePanels(s.scene)
   renderScene()
   showTouchBar(view,s,bar)
   paintSkin({s,view,bar})
   if(!isStory(s)&&!s.arcade&&!s.side)showOriginal(s)
+  if(s.calendarMotion&&!s.next)playCalendar()
   if(s.scene==='SchoolScene'&&!s.arcade&&!s.next)loadingPanel(view,panels?.LoadingScene,call,resource)
   if(mobile)return
   if(s.scene==='HomeScene'&&panels?.LoadingScene)preloadPanels(resource,'LoadingScene')
@@ -272,7 +318,7 @@ function renderScene() {
     leave=sideInput({s,view,get:resource,call,guard,dialog,files,showOriginal,advance:state=>{
       s=state
       if(!s.next&&s.scene==='NewTitleScene'){tick('',120);tick('Start',60);settle()}
-      if(!s.next&&['CalendarScene','LoadingScene'].includes(s.scene))tick('',135)
+      if(!s.next&&s.scene==='LoadingScene')tick('',135)
       render()
     }})
     return
@@ -281,7 +327,6 @@ function renderScene() {
     $('#player').classList.add('inWorld','cafeWorld')
     leave=arcade({s,view,bar,dialog,call,get:resource,panels:panels[s.scene],guard,advance:state=>{
       s=state
-      if(s.scene==='CalendarScene')tick('',135)
       if(s.scene==='NewTitleScene'){tick('',120);tick('Start',60);settle()}
       render()
     }})
@@ -291,7 +336,6 @@ function renderScene() {
     $('#player').classList.add('inWorld','cafeWorld')
     leave=cafe({s,view,bar,dialog,call,get:resource,metadata:cafeData,guard,advance:state=>{
       s=state
-      if(s.scene==='CalendarScene')tick('',135)
       render()
     }})
     return
@@ -300,7 +344,7 @@ function renderScene() {
     leave=story({s,view,bar,hint,showOriginal,node,call,button,guard,dialog,get:resource,resetKeys:()=>{bindings={}},advance:state=>{
       s=state
       if(!s.next&&s.scene==='NewTitleScene'){tick('',120);tick('Start',60);settle()}
-      if(!s.next&&!s.voiced&&['LoadingScene','CalendarScene','PhoneScene','EightiesCutsceneScene'].includes(s.scene))tick('',110)
+      if(!s.next&&!s.voiced&&['LoadingScene','PhoneScene','EightiesCutsceneScene'].includes(s.scene))tick('',110)
       render()
     }})
     return
@@ -386,7 +430,6 @@ function renderScene() {
         s=state
         if(s.scene==='NewTitleScene'&&!s.next){start();return}
         if(s.scene==='MissionModeScene'&&!s.next){tick('',160);if(s.phase<2)tick('',120);settle()}
-        if(s.scene==='CalendarScene'&&!s.next)tick('',135)
         render()
       }),
       retry:()=>guard(render),
@@ -741,13 +784,16 @@ export async function launch(token,addons={}) {
   }))
   $('#walk').onclick = () =>
     guard(() => {
-      start()
-      if(s.congratulations)return
-      send('A','A')
-      if(s.files?.[0]){
-        send('A')
-        if(s.scene==='CalendarScene')send('A')
-      }else send('A','A','Y','A','A')
+      quickStart=true
+      try{
+        start()
+        if(s.congratulations)return
+        send('A','A')
+        if(s.files?.[0]){
+          send('A')
+          if(s.scene==='CalendarScene')send('A')
+        }else send('A','A','Y','A','A')
+      }finally{quickStart=false}
     })
   $('#startup').onclick = () => guard(() => start(true))
   const minimap=$('#minimap')

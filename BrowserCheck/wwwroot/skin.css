@@ -155,8 +155,10 @@
   filter:drop-shadow(2px 2px 0 #0009)
 }
 #player.inWorld #view:is([data-scene=HomeScene],[data-scene=SchoolScene]) .hud strong{filter:drop-shadow(3px 3px 0 #0008)}
-#player.inWorld:not(.cafeWorld) footer:has(>span){opacity:0;transition:opacity .15s}
-#player.inWorld:not(.cafeWorld) footer:has(>span):is(:hover,:focus-within),#player.inWorld.showHelp footer:has(>span) {opacity:1}
+/* F1 or keyboard navigation reveals help. A hidden bar must not steal
+   pointer input from the world or the minimap along the bottom edge. */
+#player.inWorld:not(.cafeWorld) footer:has(>span){transition:opacity .15s}
+#player.inWorld:not(.cafeWorld,.showHelp) footer:has(>span):not(:focus-within){opacity:0;pointer-events:none}
 #player.nativeTitle .stack button::after{content:none}
 #player.inWorld #view[data-scene=HomeScene]::after{
   content:'';position:fixed;inset:0;pointer-events:none;

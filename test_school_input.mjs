@@ -251,7 +251,7 @@ console.log('PASS school posture, vision, trail, moving targets, prompt timing, 
 }
 
 {
-  const {titleActions,departureOptions,touchReplacesFooter}=await script('touch-menus')
+  const {titleActions,departureOptions,touchReplacesFooter,schemeActions}=await script('touch-menus')
   const bar=(...hints)=>({querySelectorAll:()=>hints.map(([action,textContent])=>({
     dataset:{action},querySelector:()=>({textContent}),
   }))})
@@ -264,6 +264,15 @@ console.log('PASS school posture, vision, trail, moving targets, prompt timing, 
   for(const scene of ['NewIntroScene','KokonaTutorialScene']){
     assert.deepEqual(JSON.parse(titleActions({scene},bar(['X','Skip scene']))),[['KeyF','Skip scene']])
   }
+  assert.equal(titleActions({scene:'PhoneScene',ready:false},bar(['A','Continue'])),'[]')
+  assert.deepEqual(JSON.parse(titleActions({scene:'PhoneScene',ready:true},bar(['A','Continue'],['X','Skip']))),
+    [['KeyF','Skip'],['KeyE','Continue']])
+  assert(touchReplacesFooter('PhoneScene',{name:'Skip (In Top Right)'}))
+  assert(touchReplacesFooter('HomeScene',{name:'SkipPanel',tag:'Scheme'}))
+  assert(!touchReplacesFooter('HomeScene',{name:'PromptBar',tag:'Directory'}))
+  assert.deepEqual(schemeActions(1),[['KeyF','Skip'],['KeyE','Next']])
+  assert.deepEqual(schemeActions(5),[['KeyE','Okay']])
+  assert.deepEqual(schemeActions(7).map(([key])=>key),['ArrowLeft','ArrowUp','ArrowDown','ArrowRight','KeyE'])
   const choice=bar(['A','Yes'],['B','No'],['X','Skip scene'])
   assert.equal(titleActions({scene:'KokonaTutorialScene',phase:5},choice),'[]')
   assert(touchReplacesFooter('NewIntroScene',{name:'Button',parent:{name:'SkipPanel'}}))

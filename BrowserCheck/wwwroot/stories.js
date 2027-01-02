@@ -259,7 +259,7 @@ export function story({s,view,bar,hint,showOriginal,button,node,call,get,guard,a
       }
       if(s.installing)node('div',history,'Installing app…','phoneStatus')
       history.scrollTop=history.scrollHeight
-      action('A','Continue',6)
+      if(s.ready)action('A','Continue',6)
       if(s.canSkip)action('X','Skip')
       return
     }

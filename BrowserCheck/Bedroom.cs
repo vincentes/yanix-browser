@@ -57,6 +57,12 @@ sealed partial class Player
         var schemeTransform=schemeCamera["transform"]=schemeCamera.Child("gameObject").Child("transform");
         ((Slot)schemeTransform)["children"]=new object[]{ Node(0,23440) };
         ((Slot)schemeTransform)["eulerAngles"]=Vec(0,schemeCamera.Num("Rotation"),0);
+        // Scrolling compares the highlight's world position to the stationary
+        // background. Both are children of the scaled corkboard panel.
+        foreach(var field in new[]{"Highlight","Reference"}){
+            for(var tr=schemeCamera.Read(field) as Slot;tr?.ContainsKey("panelId")==true&&tr.Int("story")==0;tr=tr.Read("parent") as Slot)
+                tr["story"]=1;
+        }
         var video=schemeCamera.Child("Video");
         video["transform"]=Node(0,22737);
         resident.Child("transform")["localScale"]=Vec(1,1,1);

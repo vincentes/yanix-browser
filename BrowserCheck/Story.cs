@@ -227,8 +227,12 @@ sealed partial class Player
                 state["installing"]=root.Int("ShowPauseMenu");
                 state["auto"]=root.Int("Auto");
                 state["fading"]=root.Int("FadeOut");
-                state["canSkip"]=root.Child("Buttons").Child("gameObject").Int("active")!=0;
-                state["ready"]=count>0&&root.Int("ShowPauseMenu")==0;
+                // PhoneScript ignores advance until the first message exists,
+                // and ignores skip until the button strip has slid into place.
+                var buttons=root.Child("Buttons");
+                bool ready=count>0&&root.Int("ShowPauseMenu")==0&&root.Int("FadeOut")==0;
+                state["ready"]=ready;
+                state["canSkip"]=ready&&buttons.Child("gameObject").Int("active")!=0&&buttons.Child("localPosition").Num("y")>-1f;
                 break;
             case "IntroScript":
                 state["picture"]=ImageKey(root.Child("Montage").Child("material").Read("mainTexture"));

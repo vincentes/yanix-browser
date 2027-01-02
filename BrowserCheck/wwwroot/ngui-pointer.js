@@ -170,9 +170,31 @@ function displaySettings(record,controls){
     }
   }
 }
+function corkboard(record,controls){
+  const {s,entries}=record
+  if(s.phase!==7)return
+  // The scroller clips most rows. Number the whole grid before matching
+  // projected tiles so a tap after scrolling still selects the right item.
+  const tiles=entries.filter(({widget,node})=>widget.kind==='UITexture'&&node.parent?.parent?.name==='IconPanel')
+    .map(({node})=>node).sort((a,b)=>b.m.elements[13]-a.m.elements[13]||a.m.elements[12]-b.m.elements[12])
+  for(const item of controls){
+    const index=tiles.indexOf(item.node)+1
+    if(index)add(record,item,index===s.selected?['A']:grid(s.selected,index,3))
+  }
+}
 function calendar(record,controls){
   const s=record.s
-  if(s.stats||s.reset||s.resetConfirmation||s.resetError||s.confirmSkip||s.won)return
+  if(s.reset||s.resetConfirmation||s.resetError||s.confirmSkip||s.won)return
+  // These captions are the controls. Derive hit boxes from the actual
+  // text, including the moving Continue label, without an invisible keycap.
+  const actions={'Reset Week':'B',Stats:'X',Skip:'Y',Continue:'A'}
+  for(const item of controls){
+    if(!item.ink)continue
+    const {tag,name,parent}=item.node
+    const key=s.stats?tag==='Stats'&&name==='BackLabel'&&'B':tag==='Calendar'&&actions[parent?.name]
+    if(key)add(record,item,[key],{...item.ink,w:item.ink.w+26,h:Math.max(44,item.ink.h+10)})
+  }
+  if(s.stats)return
   const dates=controls.filter(c=>c.node.name==='DayNumber'&&c.wid.kind==='UILabel').sort((a,b)=>a.x-b.x)
   const today=dates[s.day]
   if(today){
@@ -330,6 +352,7 @@ export function collectControls(record,controls,keyMap){
   }
   if(record.scene==='LivingRoomScene')teaChoices(record,controls)
   if(record.scene==='ResolutionScene')displaySettings(record,controls)
+  if(record.scene==='HomeScene'&&record.s.tag==='Scheme')corkboard(record,controls)
   if(record.scene==='CalendarScene')calendar(record,controls)
   if(record.scene==='WeekSelectScene')startingWeek(record,controls)
   if(record.scene==='NewTitleScene')title(record,controls)

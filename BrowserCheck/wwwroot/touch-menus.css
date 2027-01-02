@@ -1,6 +1,7 @@
 /* Compact, named actions replace the keyboard prompt strip on direct-touch pages. */
 .simpleTouch #player:has(#view[data-touch-bar]) footer,
 .simpleTouch #view .sheet[open]:has(.backpack) .touchDeck{display:none!important}
+#player:has(.roomPanel[data-tag=Scheme]) .saveStatus:not(.failed){display:none}
 .touchDeck .touchRail:empty{display:none}
 .touchDeck .touchRail{
   position:absolute;inset:auto 0 0;display:flex;justify-content:center;align-items:center;

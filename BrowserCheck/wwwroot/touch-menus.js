@@ -8,12 +8,13 @@ export function titleActions(state,bar){
   const setup=state.scene==='SenpaiScene'&&(state.phase===1||state.confirm)
   const mainTitle=title&&(state.phase===1||state.phase===2||
     state.phase===3&&!state.difficulty&&!state.challenge)
-  const cutscene=['NewIntroScene','KokonaTutorialScene','EightiesCutsceneScene','WalkToSchoolScene','VisualNovelScene'].includes(state.scene)
+  const cutscene=['NewIntroScene','KokonaTutorialScene','EightiesCutsceneScene','WalkToSchoolScene','VisualNovelScene','PhoneScene'].includes(state.scene)
   if(state.next||!(mainTitle||calendar||setup||cutscene))return ''
   // Mode cards and main menu entries accept a direct tap, including Back.
   if(title&&state.phase<=2)return '[]'
   // The 1989 intro exposes its prompts during the fade, before it reads Y.
   if(state.scene==='EightiesCutsceneScene'&&!state.confirmSkip&&state.ready===false)return '[]'
+  if(state.scene==='PhoneScene'&&!state.ready)return '[]'
   // The tutorial window already has two touch targets on its canvas.
   if(state.scene==='KokonaTutorialScene'&&state.phase===5)return '[]'
   const buttons=[]
@@ -46,6 +47,8 @@ export function showTouchBar(view,state,bar){
 // provides the corresponding actions. Leave confirmation windows intact.
 const footerGroups={
   NewIntroScene:new Set(['SkipPanel']),
+  PhoneScene:new Set(['Buttons','Skip (In Top Right)']),
+  HomeScene:new Set(['PromptBar','SkipPanel']),
   KokonaTutorialScene:new Set(['SkipPanel','A_Button','B_Button']),
   SenpaiScene:new Set(['Skip','Quick Start']),
   CalendarScene:new Set(['Reset Week','Stats','Skip','Continue','BackButton','BackLabel']),
@@ -58,6 +61,7 @@ export function touchReplacesFooter(scene,node){
   if(!groups)return false
   for(let part=node;part;part=part.parent){
     if(groups.has(part.name)){
+      if(scene==='HomeScene'&&part.tag!=='Scheme')continue
       if(scene==='SenpaiScene'&&part.tag!=='Gender')continue
       if(scene==='CalendarScene'&&part.tag!=='Calendar'&&part.tag!=='Stats')continue
       return true
@@ -66,6 +70,12 @@ export function touchReplacesFooter(scene,node){
   return false
 }
 
+export function schemeActions(phase){
+  if(phase<3)return [['KeyF','Skip'],['KeyE','Next']]
+  if(phase===5)return [['KeyE','Okay']]
+  if(phase===7)return [['ArrowLeft','Left'],['ArrowUp','Up'],['ArrowDown','Down'],['ArrowRight','Right'],['KeyE','Choose']]
+  return [['KeyE','Next']]
+}
 const rails={
   Exit:[['KeyQ','Back'],['KeyE','Go']],
   BringItem:[['KeyQ','Back'],['KeyR','Hardware'],['KeyE','Toggle'],['KeyF','Go to school']],
@@ -100,8 +110,10 @@ function child(parent,tag,cls,label){
 }
 
 export function departureMenu({host,canvas,send,signal}){
-  let root,current,remember
+  let root,current,remember,scheme
   function clear(){
+    if(scheme&&host.dataset.touchBar===scheme)delete host.dataset.touchBar
+    scheme=null
     if(!root)return
     root.remove()
     root=null
@@ -111,6 +123,12 @@ export function departureMenu({host,canvas,send,signal}){
   }
   function paint(state,nodes,rows){
     current=state
+    if(state.tag==='Scheme'){
+      if(root)clear()
+      scheme=JSON.stringify(schemeActions(state.phase))
+      if(host.dataset.touchBar!==scheme)host.dataset.touchBar=scheme
+      return
+    }
     const rail=rails[state.tag]
     if(!rail)return clear()
     const {options,description,packed}=departureOptions(nodes,rows)
