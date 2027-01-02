@@ -70,7 +70,7 @@ export const pages = {
 <p>Open the map, pick a room and return to the game. The gold line follows your route, even if you take a detour. An arrow by the pin tells you when to change floors. Select the same room again to clear it.</p>
 <figure><img src="/guide/map.jpg" width="1200" height="630" loading="lazy" alt="${images.map}"><figcaption>Open Game tools → Map key to match the symbols to room names.</figcaption></figure>
 <h2>Read the reputation meter</h2>
-<p>The pink arrow points to your current reputation. A number in parentheses is a pending change. For example, <b>+60.0 (−30.0)</b> becomes +30.0 when the change takes effect.</p>
+<p>The pink arrow points to your current reputation. A number in parentheses is a <a href="/updates#reputation">pending change</a>. For example, <b>+60.0 (−30.0)</b> becomes +30.0 when the change takes effect.</p>
 <h2>Change your layout</h2>
 <p>Open <b>Game tools → Touch layout</b> to move controls, switch hands or choose Classic. <a href="/mobile">See the touch layout</a>.</p>`,
   },
@@ -126,8 +126,10 @@ export const pages = {
     label: 'Updates', title: 'Yanix updates and release notes', heading: 'Updates',
     intro: 'Changes to the browser version of Yandere Simulator. Dates refer to Yanix releases.',
     body: `<h2><time datetime="2027-01-02">January 2, 2027</time></h2>
-<ul><li>The reputation meter has a face at each end. Pending points now appear beside the score.</li>
+<figure id="reputation"><img src="/guide/reputation.png" width="610" height="540" alt="Reputation meter under the minimap showing +60.0 with a pending loss of 30 points."><figcaption>The new meter shows pending changes in parentheses. Here the score will drop from +60 to +30.</figcaption></figure>
+<ul><li>Added a face at each end of the reputation meter.</li>
 <li>Fixed objects that blocked interactions in the theater and infirmary.</li>
+<li>Added the <a href="/about">player guide</a> to Game tools. It opens in a new tab so you can <a href="/controls">look up a control</a> while playing.</li>
 <li>The browser build now compiles game code ahead of time.</li></ul>
 <h2><time datetime="2027-01-01">January 1, 2027</time></h2>
 <ul><li>Select dates on the calendar with a mouse or touch. The date confirmation now fits narrower screens.</li>
@@ -143,13 +145,14 @@ pages.compatibility = {
   check: true,
   body: `<h2>Tested on January 2, 2027</h2>
 <p>We opened the 2026 bedroom, walked to the door and went to school. The results below are from a Mac with an Apple M5 Pro, 48 GB of memory and macOS 26.4. A real phone will have different limits.</p>
-<table><thead><tr><th>Browser</th><th>Bedroom</th><th>School</th><th>At gate</th></tr></thead>
+<table class="timings"><thead><tr><th>Browser</th><th>Bedroom</th><th>School</th><th>At gate</th></tr></thead>
 <tbody><tr><th>Chrome 159</th><td>2.5 s</td><td>4.5 s</td><td>59 fps</td></tr>
-<tr><th>Chrome 159, simulated touch</th><td>1.7 s</td><td>6.9 s</td><td>48 fps</td></tr>
-<tr><th>WebKit 27.2</th><td>6.0 s</td><td>14.0 s</td><td>27 fps</td></tr></tbody></table>
-<p>One run per browser with a fresh profile and files served locally. Internet download time adds to these numbers. Bedroom time starts at Quick start. School time starts at departure and ends when the map appears.</p>
-<p>We counted browser animation frames for five seconds at the gate. Desktop tests used a 1200 × 630 window. The touch test used 844 × 390 at 1.5× pixel density. WebKit is the engine behind Safari. We haven’t measured Safari itself here.</p>
-<p>Our automated Firefox 153 run stopped before the bedroom appeared. We couldn’t measure it. We haven’t tested a physical phone or Chromebook in this set.</p>
+<tr><th>Edge 159</th><td>4.4 s</td><td>9.1 s</td><td>60 fps</td></tr>
+<tr><th>Firefox 153</th><td>9.0 s</td><td>15.9 s</td><td>10 fps</td></tr>
+<tr><th>Safari 26.4</th><td>8.8 s</td><td>18.9 s</td><td>15 fps</td></tr>
+<tr><th>Chrome 159, simulated touch</th><td>1.7 s</td><td>6.9 s</td><td>48 fps</td></tr></tbody></table>
+<p>Each row shows one completed run with files served locally. Allow extra time for downloads. We timed Quick start to the bedroom, then departure to the school minimap. At the gate we counted animation frames for five seconds.</p>
+<p>Desktop tests used a 1200 × 630 game area. Safari ran in a private window at 2× pixel density. Chrome, Edge and Firefox ran in automated sessions at 1×. The touch test used 844 × 390 at 1.5×. We haven’t measured a physical phone or Chromebook yet.</p>
 <h2>Which graphics setting?</h2>
 <p>Start with <b>Auto</b>. If the camera stutters near crowds, switch to <b>Low power</b> under Game tools. Choose <b>Full</b> to keep the same level of detail throughout the day.</p>
 <p><a href="/troubleshooting">Help with loading errors</a></p>`,

@@ -28,6 +28,7 @@ h2{font-size:clamp(24px,3vw,29px);line-height:1.19;letter-spacing:-.025em;margin
 p{margin:0 0 15px;text-wrap:pretty}
 figure{margin:24px 0 34px}
 figure img,video{display:block;width:100%;height:auto;border-radius:6px;box-shadow:0 0 0 1px #2d122223;background:#211820}
+#reputation img{max-width:305px}
 video{aspect-ratio:16/9;object-fit:contain}
 figcaption,footer,.check p{font-size:14px;color:var(--sub);line-height:1.5;margin-top:10px}
 footer{border-top:1px solid var(--rule);margin-top:52px;padding:20px 0}
@@ -40,6 +41,8 @@ table{border-collapse:collapse;width:100%;font-size:16px;margin:20px 0;line-heig
 th,td{text-align:left;vertical-align:top;padding:12px 10px;border-bottom:1px solid var(--rule)}
 th{font-weight:600}
 thead{color:var(--rose);background:var(--blush)}
+.timings thead th,.timings td{white-space:nowrap}
+.timings td{font-variant-numeric:tabular-nums}
 .check{border-block:1px solid var(--rule);padding:19px 0}
 .check p{margin-bottom:0}
 .search{font-weight:600;font-size:15px}
