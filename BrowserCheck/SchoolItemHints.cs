@@ -119,7 +119,11 @@ sealed partial class Player
     // so a second pickup does nothing until the workbench consumes it.
     bool Stocked(Prop p){
         if(p.Type!="CraftableItemScript"||p.Script.Int("DoNotDisappear")==0)return false;
-        string? field=p.Script.Int("ID") switch{
+        return HasMaterial(p.Script.Int("ID"));
+    }
+
+    bool HasMaterial(int id){
+        string? field=id switch{
             1=>"Ammonium",2=>"Balloons",5=>"Hairpins",7=>"Paper",8=>"PaperClips",9=>"SilverFulminate",
             11=>"Mustard",12=>"Salt",13=>"Tyramine",14=>"Phenylethylamine",15=>"Acetone",
             16=>"Chloroform",17=>"AceticAcid",18=>"BariumCarbonate",19=>"PotassiumNitrate",20=>"Sugar",
@@ -128,16 +132,31 @@ sealed partial class Player
         return field!=null&&inventory.Int(field)!=0;
     }
 
+    ItemHint MaterialHint(Prop p){
+        int id=p.Script.Int("ID");
+        if(id is 5 or 8)return new(p.Name,"Craft a lockpick in the Workshop",
+            !HasMaterial(5)?"Find hairpins":!HasMaterial(8)?"Find paper clips":null);
+        if(id is 1 or 2 or 7 or 9){
+            bool noise=id is 7 or 9;
+            bool ready=noise?HasMaterial(7)&&HasMaterial(9):HasMaterial(1)&&HasMaterial(2);
+            return new(p.Name,noise?"Craft bang snaps in the Workshop":"Craft stink bombs in the Workshop",
+                ready?"All materials collected":"One material missing");
+        }
+        // WorkbenchScript numbers the chemistry pairs consecutively. The
+        // outcome index is also the skill level checked at confirmation.
+        int level=(id-11)/2+1;
+        bool missingGrade=lesson.Int("ChemistryGrade")+lesson.Int("ChemistryBonus")<level;
+        bool pair=HasMaterial(id%2==1?id+1:id-1);
+        return new(p.Name,"Use at the Science Lab bench",missingGrade?"Requires Chemistry "+level:
+            pair?"Ready to craft":"One material missing");
+    }
+
     // Inventory pickups have no hand slot. Show their use once, only after
     // the original controller has actually collected the object.
     ItemHint? CollectedHint(Prop p)=>p.Type switch{
         "TaskPickupScript" when people.TryGetValue(p.Script.Int("TaskObjectID"),out var student)=>
             new(p.Name,"Return to "+student.Script.Read("Name")),
-        "CraftableItemScript" when p.Script.Int("ID") is 5 or 8=>
-            new(p.Name,"Craft a lockpick at a workbench",
-                inventory.Int("Hairpins")==0?"Find hairpins":inventory.Int("PaperClips")==0?"Find paper clips":null),
-        "CraftableItemScript" when p.Script.Int("ID")>=11=>new(p.Name,"Check the chemistry workbench"),
-        "CraftableItemScript"=>new(p.Name,"Check recipes at a workbench"),
+        "CraftableItemScript"=>MaterialHint(p),
         "PoisonBottleScript"=>new(p.Name.Replace("Bottle of ",""),"Use at a lunch bag"),
         "CollectibleScript" when p.Name.StartsWith("Manga")=>new(p.Name,"Read at home"),
         "CollectibleScript" when p.Name.StartsWith("Cassette")||p.Name.StartsWith("Headmaster's tape")=>

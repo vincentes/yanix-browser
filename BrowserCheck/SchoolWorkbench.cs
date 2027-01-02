@@ -29,6 +29,10 @@ sealed partial class Player
     {
         readonly List<Slot> desks=[];
         Slot workbench=null!;
+        ItemHint? benchPickup;
+        string? BenchSupply()=>workbench.Int("Chemistry")!=0?workbench.Int("OutcomeID") switch{
+            1=>"Emetic",2=>"Headache",3=>"Sedative",4=>"Lethal",_=>null
+        }:workbench.Int("OutcomeID")==2?"Lockpick":null;
         Slot BenchPrompt=>workbench.Child("Prompt");
         Slot? Bundle=>desks[0].Read("bundle") as Slot;
         bool PortableSmoke=>Distraction?.Int("SmokeBomb")==1&&HasBundle;
@@ -132,7 +136,15 @@ sealed partial class Player
                 foreach(var direction in new[]{"Up","Down"})
                     workbench.Child("InputManager")["Tapped"+direction]=I(held.Contains(direction)&&!previous.Contains(direction));
                 player.scale=.0001f;
+                // The preview can be declined or fail a grade check. Only a
+                // change in the actual inventory earns a hint on exit.
+                string? supply=BenchSupply();
+                string? field=supply switch{null=>null,"Lockpick"=>"LockPicks",_=>supply+"Poisons"};
+                int before=field==null?0:player.inventory.Int(field);
                 Call("WorkbenchScript","Update",workbench);
+                if(field!=null&&player.inventory.Int(field)>before)
+                    benchPickup=supply=="Lockpick"?new("Lockpick","Unlock the katana display"):
+                        new(supply+" poison","Use at a lunch bag");
             }else{
                 body["position"]=Point(pos);body["rotation"]=Rotation(yaw);FromCampus(body);
                 bool pack=Bundle is Slot go&&Live(go)&&!HasBundle;
@@ -168,10 +180,12 @@ sealed partial class Player
             }
             bool show=workbench.Int("Show")!=0;
             if(show||open){
+                if(!open)benchPickup=null;
                 Call("PromptBarScript","Update",player.controls);
                 var product=(Slot)workbench.ArrayOf("OutcomeModel")[workbench.Int("OutcomeID")]!;
                 if(!show)SettleBundle();
                 return JsonSerializer.Serialize(new{
+                    pickup=show||HasBundle?null:benchPickup,
                     show,selection=workbench.Int("Selection"),confirm=workbench.Child("ConfirmationWindow").Int("active")!=0,
                     camera=CabinetPose(GameCamera),position=ToCampus(body),outcome=workbench.Int("OutcomeID"),
                     result=product.Int("active")!=0?LocalPose(product.Child("transform")):null,

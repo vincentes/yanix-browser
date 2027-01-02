@@ -263,6 +263,7 @@ sealed partial class Player
 
         public string PocketFrame(string buttons,Vector3 pos,float facing)
         {
+            bool hadKey=player.inventory.Int("ShedKey")!=0;
             bool wasActive=Stealing;
             if(Stealing)PocketStep(buttons);
             else if(InReach(pos))StartKeyPrompt(buttons,pos,facing);
@@ -274,6 +275,7 @@ sealed partial class Player
             var pose=owner.Child("CharacterAnimation");
             string role=reacting?pose.Read("clip") as string??"":holder.Current.Patrol.Length>0&&holder.Arrived&&!holder.Paused?patrol:"";
             return JsonSerializer.Serialize(new{
+                pickup=!hadKey&&player.inventory.Int("ShedKey")!=0?new ItemHint("Shed key","Open the Gardening Club shed"):null,
                 active=Stealing,available=InReach(pos),visible,held=holdMeter.Num("fillAmount"),
                 dropped=LooseKey is Vector3 at?Coordinates(at):null,
                 panel=visible&&handle.Child("PickpocketPanel").Int("enabled")!=0,

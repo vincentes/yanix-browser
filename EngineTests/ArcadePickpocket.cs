@@ -19,7 +19,15 @@ sealed partial class Player
         holder.Transform["position"]=Vec(holder.Position.X,holder.Position.Y,holder.Position.Z);
         holder.Transform["rotation"]=Rotation(holder.Yaw);
         var spot=holder.Position-new Vector3(MathF.Sin(holder.Yaw)*.6f,0,MathF.Cos(holder.Yaw)*.6f);
-        JsonElement Step(string key="",float dt=.05f)=>JsonSerializer.Deserialize<JsonElement>(SchoolPocket(key,dt,spot.X,spot.Y,spot.Z,holder.Yaw));
+        int keyHints=0;
+        JsonElement Step(string key="",float dt=.05f){
+            var frame=JsonSerializer.Deserialize<JsonElement>(SchoolPocket(key,dt,spot.X,spot.Y,spot.Z,holder.Yaw));
+            if(frame.GetProperty("pickup").ValueKind==JsonValueKind.Object){
+                EventRequire(inventory.Int("ShedKey")!=0&&frame.GetProperty("pickup").GetProperty("title").GetString()=="Shed key","Early key hint");
+                keyHints++;
+            }
+            return frame;
+        }
         AdvancePocket(.05f);
         var start=Step();
         Console.WriteLine("Pick begin "+start);
@@ -47,6 +55,7 @@ sealed partial class Player
         if(pocket!.Stealing||root.Int("CanMove")==0||root.Int("Caught")!=0||root.Int("Pickpocketing")!=0)
             throw new Exception("Did not recover");
         bool fail=args.Any(a=>a is "wrong" or "idle" or "late");
+        EventRequire(keyHints==(fail?0:1),"Shed key pickup hint count "+keyHints);
         if(fail){
             if(inventory.Int("ShedKey")!=0||owner.Int("Alarmed")==0||rep.Num("PendingRep")>=0)throw new Exception("No alarm");
             if(args.Contains("hear"))VerifySoundAlarm(holder,false);

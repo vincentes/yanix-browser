@@ -18,8 +18,11 @@ sealed partial class Player
         }
         int Stage()=>I(Run("SchemeManagerScript","GetSchemeStage",root.Child("SchemeManager"),410));
         bool heard=false;
+        var hints=new List<string>();
         JsonElement Step(string key=""){
             var state=JsonSerializer.Deserialize<JsonElement>(SchoolRummage(key,.05f,at.X,at.Y,at.Z,yaw));
+            if(state.GetProperty("pickup").ValueKind==JsonValueKind.Object)
+                hints.Add(state.GetProperty("pickup").GetProperty("use").GetString()!);
             if(state.GetProperty("position").ValueKind==JsonValueKind.Array){
                 var row=state.GetProperty("position");at=SoundVector(row);yaw=row[3].GetSingle();
             }
@@ -60,10 +63,15 @@ sealed partial class Player
         if(args.Contains("hear")||args.Contains("teacher"))EventRequire(heard,"Nobody heard rummaging");
         if(args.Contains("teacher")||args.Contains("open")){
             EventRequire(root.Int("Noticed")!=0&&inventory.Int("AnswerSheet")==0,"Rummaging not interrupted by teacher");
+            EventRequire(hints.Count==0,"Interrupted search gave a pickup hint");
             Console.WriteLine("Hearing desk teacher noticed");return;
         }
         EventRequire(Stage()==5&&inventory.Int("AnswerSheet")==1&&root.Int("CanMove")==1,"No sheet");
-        if(manager.Int("Eighties")!=0){Console.WriteLine("Hearing classic desk passed");return;}
+        if(manager.Int("Eighties")!=0){
+            EventRequire(hints.Count==0,"1989 sent to Info-chan");
+            Console.WriteLine("Hearing classic desk passed");return;
+        }
+        EventRequire(hints.Count==1&&hints[0].Contains("Info-chan's Room"),"Missing handoff hint");
         at=gap;
         Use("Duplicate Answer Sheet");
         EventRequire(Stage()==6&&inventory.Int("AnswerSheet")==0,"No handoff");
@@ -73,6 +81,7 @@ sealed partial class Player
         at=desk;
         Use("Return Answer Sheet");
         EventRequire(Stage()==8&&inventory.Int("AnswerSheet")==0&&inventory.Int("DuplicateSheet")==1,"Original not returned");
+        EventRequire(hints.Count==2&&hints[1].Contains("Faculty Room"),"Missing return hint");
         Console.WriteLine("Hearing desk passed");
     }
 }

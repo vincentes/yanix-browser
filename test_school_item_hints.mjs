@@ -4,7 +4,7 @@ import {hudFrame} from './BrowserCheck/wwwroot/school-hud.js'
 
 const h=itemHints()
 const tool={title:'Screwdriver',use:'Sabotage a vending machine',slot:1}
-const pins={title:'Hairpins',use:'Craft a lockpick at a workbench',more:'Find paper clips'}
+const pins={title:'Hairpins',use:'Craft a lockpick in the Workshop',more:'Find paper clips'}
 const mop={title:'Mop',use:'Sweep the floor',control:'sweep'}
 assert.deepEqual(itemLines(h.current(0)),[])
 h.update(tool,null,0)

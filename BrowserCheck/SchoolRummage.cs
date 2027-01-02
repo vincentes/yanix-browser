@@ -72,6 +72,7 @@ sealed partial class Player
         }
 
         public string RummageFrame(string buttons,Vector3 pos,float yaw){
+            bool hadSheet=player.inventory.Int("AnswerSheet")!=0;
             bool active=root.Int("Rummaging")!=0;
             var body=root.Child("transform");
             var chosen=facultyDesk.Int("Phase")==1||paperGap.Int("Phase")==3?facultyDesk:paperGap;
@@ -94,9 +95,13 @@ sealed partial class Player
                 allowed=false;
             }
             bool busy=root.Int("Rummaging")!=0;
+            ItemHint? pickup=null;
+            if(!hadSheet&&player.inventory.Int("AnswerSheet")!=0&&player.manager.Int("Eighties")==0)
+                pickup=player.inventory.Int("DuplicateSheet")==0?new("Answer sheet","Take to Info-chan's Room on 3F"):
+                    new("Copied answer sheet","Return the original to the Faculty Room");
             at.Y+=Convert.ToSingle(prompt.ArrayOf("OffsetY")[0]);
             return JsonSerializer.Serialize(new{
-                waiting=paperGap.Int("Phase")==2&&GapPrompt.Int("enabled")==0,
+                pickup,waiting=paperGap.Int("Phase")==2&&GapPrompt.Int("enabled")==0,
                 active=busy,available=allowed,held=ActionMeter(prompt).Num("fillAmount"),label=ActionLabel(prompt),
                 at=new[]{at.X,at.Y,at.Z},position=active||busy?ToCampus(body):null,
                 clip=root.Child("CharacterAnimation").Read("clip"),time=root.Num("RummageTimer")*.5f,

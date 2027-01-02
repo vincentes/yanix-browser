@@ -6,19 +6,32 @@ sealed partial class Player
     void TestBench(string[] args){
         foreach(var prop in props.Values.Where(p=>p.Type=="CraftableItemScript")){
             Console.WriteLine($"Bench take {prop.Name} {prop.Key}");
-            Carry("Take",prop.Key);
+            var pickupHint=JsonSerializer.Deserialize<JsonElement>(Carry("Take",prop.Key)).GetProperty("pickup");
+            int id=prop.Script.Int("ID");
+            string destination=id>=11?"Science Lab":"Workshop";
+            EventRequire(pickupHint.ValueKind==JsonValueKind.Object&&pickupHint.GetProperty("use").GetString()!.Contains(destination),"Missing destination "+prop.Name);
+            if(id>=11&&lesson.Int("ChemistryGrade")+lesson.Int("ChemistryBonus")<(id-11)/2+1)
+                EventRequire(pickupHint.GetProperty("more").GetString()=="Requires Chemistry "+((id-11)/2+1),"Incorrect level "+prop.Name);
             EventRequire(OnFloor(prop)==(prop.Script.Int("DoNotDisappear")!=0),"Craft material visibility");
             EventRequire(!OnFloor(prop)||Stocked(prop),"Shelf still offers "+prop.Name);
         }
         EventRequire(inventory.Int("Paper")!=0&&inventory.Int("SilverFulminate")!=0,"Workbench stock");
         bool stink=args.Contains("stink"),smoke=args.Contains("smoke"),pick=args.Contains("lockpick");
+        int lab=Enumerable.Range(1,4).FirstOrDefault(i=>args.Contains("lab"+i));
+        string? supply=lab switch{1=>"Emetic",2=>"Headache",3=>"Sedative",4=>"Lethal",_=>null};
         int rounds=stink?5:20;
-        float[] pose=[26,4,smoke?-9.42f:4.82f,0];
-        if(smoke&&!args.Contains("refuse"))lesson["ChemistryGrade"]=5;
+        float[] pose=[26,4,smoke||lab>0?-9.42f:4.82f,0];
+        if((smoke||lab>0)&&!args.Contains("refuse"))lesson["ChemistryGrade"]=lab>0?lab:5;
         JsonElement frame=default;
+        int pickupCount=0;
         void Step(string button="",int frames=1){
             for(int i=0;i<frames;i++){
                 frame=JsonDocument.Parse(SchoolWorkbench(button,.05f,pose,[])).RootElement;
+                if(frame.TryGetProperty("pickup",out var pickup)&&pickup.ValueKind==JsonValueKind.Object){
+                    string? expected=pick?"Lockpick":supply!=null?supply+" poison":null;
+                    EventRequire(!frame.GetProperty("show").GetBoolean()&&expected!=null&&pickup.GetProperty("title").GetString()==expected,"Unexpected workbench hint "+pickup);
+                    pickupCount++;
+                }
             }
         }
         void Tap(string button){
@@ -34,21 +47,29 @@ sealed partial class Player
         for(int i=0;i<30&&!frame.GetProperty("show").GetBoolean();i++)Step("A");
         Step();
         EventRequire(frame.GetProperty("show").GetBoolean(),"Workbench opening "+frame);
-        for(int i=0;i<(stink?0:smoke?8:pick?4:6);i++)Tap("Down");
+        for(int i=0;i<(lab>0?(lab-1)*2:stink?0:smoke?8:pick?4:6);i++)Tap("Down");
         Tap("A");
-        for(int i=0;i<(pick?3:smoke||stink?1:2);i++)Tap("Down");
+        for(int i=0;i<(pick?3:lab>0||smoke||stink?1:2);i++)Tap("Down");
         Tap("A");
         Console.WriteLine("Bench selection "+frame);
         Tap("X");
         EventRequire(frame.GetProperty("confirm").GetBoolean(),"Workbench confirm");
         Tap("A");Step("",20);Tap("A");Step("",20);
         Console.WriteLine("Bench outcome "+frame);
+        if(supply!=null){
+            Tap("B");
+            EventRequire(!frame.GetProperty("show").GetBoolean()&&inventory.Int(supply+"Poisons")>0&&pickupCount==1,"Missed lab pickup "+supply);
+            Step();
+            EventRequire(pickupCount==1,"Lab pickup repeated");
+            return;
+        }
         if(pick){
             EventRequire(inventory.Int("Hairpins")==0&&inventory.Int("PaperClips")==0&&inventory.Int("LockPicks")==1,"Lockpick recipe");
             EventRequire(!Stocked(props[275142])&&!Stocked(props[275559]),"Workbench did not release shelf prompts");
             pose=frame.GetProperty("position").EnumerateArray().Select(v=>v.GetSingle()).ToArray();
             Tap("B");
             EventRequire(!frame.GetProperty("show").GetBoolean()&&root.Int("CanMove")!=0,"Workbench still active");
+            EventRequire(pickupCount==1,"Missed lockpick hint");
             var state=JsonSerializer.Deserialize<JsonElement>(Carry("Case",2));
             EventRequire(state.GetProperty("weaponCase").GetProperty("open").GetBoolean()&&inventory.Int("LockPicks")==0,"Crafted lockpick failed at case");
             return;

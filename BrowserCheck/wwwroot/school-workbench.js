@@ -63,7 +63,7 @@ function benchArt({source,actor,renderer,level,signal}){
     right.getWorldPosition(rightHand)
     return [rightHand.x,rightHand.y,-rightHand.z]
   }
-  function paint(state,dt,view){
+  function paint(state,dt){
     const slot=supplies.get(state.product)
     for(const {bundle} of supplies.values())bundle.visible=false
     const parent=state.carrying?(state.left?left:right):root
@@ -91,22 +91,32 @@ function benchArt({source,actor,renderer,level,signal}){
       effects.push({id:data.flash,serial:++serial,age:0,p:[...pos,0,0,0,1,1,1,1]})
     }
     spray({particles:state.clouds?effects.concat(state.clouds):effects})
-    trail.visible=!!impact?.aim
-    if(trail.visible){
-      const angle=view.look??view.actor.root.rotation.y
-      const dx=Math.sin(angle),dz=Math.cos(angle)
-      const start=releasePoint(view,hand(),impact.radius)
-      const velocity=[dx*impact.speed,0,dz*impact.speed]
-      const w=data.width*.5
-      let count
-      traceThrow(view,start,velocity,impact.gravity,impact.radius,100,(n,x,y,z)=>{
-        vertices.setXYZ(2*n,x+w*dz,y,z-w*dx)
-        vertices.setXYZ(2*n+1,x-w*dz,y,z+w*dx)
-        count=n
-      })
-      geometry.setDrawRange(0,count*6)
-      vertices.needsUpdate=true
-    }
+    trail.visible=false
+  }
+  const forward=new T.Vector3()
+  function trajectory(impact,view){
+    if(!impact?.aim)return
+    const {camera}=view
+    const angle=view.look??view.actor.root.rotation.y
+    const dx=Math.sin(angle),dz=Math.cos(angle)
+    const start=releasePoint(view,hand(),impact.radius)
+    const velocity=[dx*impact.speed,0,dz*impact.speed]
+    // Cap the strip near the shoulder so it cannot fan across the screen.
+    // Use the final aiming camera. The collision trace stays in world units.
+    const eye=camera.position
+    camera.getWorldDirection(forward)
+    const slope=Math.tan(camera.fov*Math.PI/360)*.012
+    let count=0
+    traceThrow(view,start,velocity,impact.gravity,impact.radius,100,(n,x,y,z)=>{
+      const depth=(x-eye.x)*forward.x+(y-eye.y)*forward.y-(z+eye.z)*forward.z
+      const w=Math.min(data.width*.5,Math.max(0,depth)*slope)
+      vertices.setXYZ(2*n,x+w*dz,y,z-w*dx)
+      vertices.setXYZ(2*n+1,x-w*dz,y,z+w*dx)
+      count=n
+    })
+    geometry.setDrawRange(0,count*6)
+    vertices.needsUpdate=true
+    trail.visible=count>0
   }
   function product(state,aspect){
     if(!state.result)return
@@ -128,7 +138,7 @@ function benchArt({source,actor,renderer,level,signal}){
     root.removeFromParent()
     release(root);release(overlay)
   },{once:true})
-  return {hand,paint,product}
+  return {hand,paint,trajectory,product}
 }
 
 export function schoolWorkbench({view,call,keys,signal,canvas,get,error,level,renderer,groups,launch}){
@@ -241,7 +251,7 @@ export function schoolWorkbench({view,call,keys,signal,canvas,get,error,level,re
     if(state.show){launch();latched=true;return true}
     if(button&&!state.available)latched=true
     if(state.pose||state.available||state.carrying||state.clouds)load()
-    if(art)art.paint(state,dt,view())
+    if(art)art.paint(state,dt)
     if(!!state.carrying!==carried)bag.refresh()
     if(state.available&&allowed&&art&&!state.carrying){
       const [x,,z]=state.at
@@ -274,6 +284,7 @@ export function schoolWorkbench({view,call,keys,signal,canvas,get,error,level,re
     }else{
       // Inventory-only recipes also change nearby interactions (e.g. lockpicks).
       view().bag.refresh()
+      if(state.pickup)view().schoolView.pickup(state.pickup)
       actor.group.visible=restore.visible
       camera.near=restore.near;camera.fov=restore.fov;camera.updateProjectionMatrix()
       restore=null
@@ -283,9 +294,10 @@ export function schoolWorkbench({view,call,keys,signal,canvas,get,error,level,re
   function throwCamera(){
     const shot=state?.impact?.camera
     if(!shot)return
-    const {camera,actor}=view()
+    const scene=view(),{camera,actor}=scene
     actor.group.visible=true
     aim(camera,{camera:shot,fov:camera.fov,near:camera.near})
+    art?.trajectory(state.impact,scene)
   }
   return {button,key,attach,inspect,gameAction,tick,throwCamera,ready:()=>active||state?.smoke||state?.impact?.active,carrying:()=>state?.carrying}
 }

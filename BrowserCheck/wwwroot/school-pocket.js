@@ -87,6 +87,7 @@ export function schoolPocket({call,get,signal,error,keys,view,launch,padlock}){
     }})
   }
   function sync(state){
+    if(state.pickup)view().schoolView.pickup(state.pickup)
     if(state.locked===locked)return
     locked=state.locked
     for(const mesh of locks)mesh.visible=locked

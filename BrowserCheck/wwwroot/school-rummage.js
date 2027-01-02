@@ -15,6 +15,7 @@ export function schoolRummage({view,call,keys,spots,classic}){
   function run(button,dt){
     const {pos,actor}=view()
     current=call('SchoolRummage',button,dt,pos.x,pos.y,pos.z,actor.root.rotation.y)
+    if(current?.pickup)view().schoolView.pickup(current.pickup)
     return current
   }
   function inspect(dt,allowed){
