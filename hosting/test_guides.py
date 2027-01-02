@@ -3,7 +3,7 @@ import argparse
 import json
 import xml.etree.ElementTree as ET
 from urllib.parse import urlsplit
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 def test(site):
@@ -48,11 +48,16 @@ def test(site):
         p.locator('#check').click()
         assert 'All three' in p.get_by_role('status').inner_text()
         p.goto(site + '/about')
-        p.evaluate('document.querySelector("video").play()')
-        p.wait_for_function('document.querySelector("video").currentTime > 0')
-        assert p.locator('track').count() == 1
-        p.evaluate('document.querySelector("video").textTracks[0].mode = "hidden"')
-        p.wait_for_function('document.querySelector("video").textTracks[0].cues?.length === 6')
+        # The public site disallows eval. Poll the native media properties
+        # through locators so the same checks work with that policy enabled.
+        video = p.locator('video')
+        video.evaluate('v => v.play()')
+        expect(video).not_to_have_js_property('currentTime', 0, timeout=15000)
+        track = video.locator('track[kind="captions"]')
+        expect(track).to_have_count(1)
+        track.evaluate('t => { t.track.mode = "hidden" }')
+        expect(track).to_have_js_property('readyState', 2, timeout=15000)  # LOADED
+        assert track.evaluate('t => t.track.cues.length') == 6
         print('PASS controls filter, browser check and captioned video playback')
         browser.close()
 
