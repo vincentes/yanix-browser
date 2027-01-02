@@ -149,6 +149,29 @@ def check(browser):
                 })
             }""")
             assert len(targets)==8 and all(ok for _,ok in targets), (w,h,left,targets)
+        # A crafted throwable shares the camera buttons. Keep the useful
+        # range toggle on simple layouts and restore the photo controls.
+        page.evaluate("""() => {
+            const world=document.querySelector('canvas.world')
+            delete world.dataset.camera
+            world.dataset.throwable=''
+            world.dataset.throwing='short'
+        }""")
+        page.locator('.touchShoot[aria-label="Throw"]').wait_for()
+        page.locator('[aria-label="Switch to long throw"]').wait_for()
+        assert page.locator('.touchFace button:visible').all_text_contents()==['Long']
+        page.evaluate("document.querySelector('canvas.world').dataset.throwing='long'")
+        page.locator('[aria-label="Switch to short throw"]').wait_for()
+        assert page.locator('.touchFace button:visible').all_text_contents()==['Short']
+        page.evaluate("""() => {
+            const world=document.querySelector('canvas.world')
+            delete world.dataset.throwable
+            delete world.dataset.throwing
+            world.dataset.camera='aim'
+        }""")
+        page.locator('.touchShoot[aria-label="Take photo"]').wait_for()
+        assert page.locator('.touchCameraTools').is_visible()
+        assert not page.locator('.touchFace button:visible').count()
         page.evaluate("document.querySelector('canvas.world').remove()")
         page.locator('.touchCameraTools').wait_for(state='detached')
     start()

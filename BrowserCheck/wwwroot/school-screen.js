@@ -363,9 +363,18 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
       ctx.restore()
       const original=art.images.has(button.atlas+'/'+button.sprite)
       const symbol=choice?.button||'A'
-      const pad=padMode()&&art.images.has(button.atlas+'/'+symbol)
+      const touch=(surface===aux||surface===other)&&simpleTouch()
+      const pad=!touch&&padMode()&&art.images.has(button.atlas+'/'+symbol)
       sprite(ctx,pad?{...button,sprite:symbol,gamepad:true}:{...button,original},art)
-      if(original&&!pad){
+      if(touch){
+        ctx.strokeStyle='#ffc4ee'
+        ctx.lineWidth=button.w*.052
+        ctx.beginPath()
+        ctx.arc(button.w/2,button.h/2,button.w*.15,0,Math.PI*2)
+        ctx.fillStyle='#080609'
+        ctx.fill()
+        ctx.stroke()
+      }else if(original&&!pad){
         const key=letter.widgets[0]
         ctx.translate((button.w-key.w)/2+letter.p[0],(button.h-key.h)/2-letter.p[1])
         label(ctx,choice?{...key,text:choice.key}:key,art)
@@ -396,11 +405,12 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
       const factor=42/(aux.height*scale[1])
       scale[0]*=factor;scale[1]*=factor
     }
-    if(aux.dataset.label!==choice.label||aux.amount!==choice.held){
+    const caption=simpleTouch()?'Hold '+choice.label:choice.key+'    '+choice.label
+    if(aux.getAttribute('aria-label')!==caption||aux.amount!==choice.held){
       aux.span=paintPrompt(choice.label,false,aux,choice)
       aux.amount=choice.held
       aux.style.clipPath='inset(0 '+Math.max(0,100-aux.span*100/aux.width)+'% 0 0)'
-      aux.setAttribute('aria-label',choice.key+'    '+choice.label)
+      aux.setAttribute('aria-label',caption)
     }
     aux.hidden=false
     const [sx,sy]=scale

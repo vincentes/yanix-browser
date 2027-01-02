@@ -132,7 +132,7 @@ function benchArt({source,actor,renderer,level,signal}){
 }
 
 export function schoolWorkbench({view,call,keys,signal,canvas,get,error,level,renderer,groups,launch}){
-  let loading,art,state,active=false,latched=false,aiming=false,fire=false,wheel=0,shown=false
+  let loading,art,state,active=false,latched=false,aiming=false,fire=false,changeRange=false,wheel=0,shown=false
   const models=groups.map(()=>new Set())
   function attach(joints){
     groups.forEach((ids,index)=>{
@@ -156,7 +156,7 @@ export function schoolWorkbench({view,call,keys,signal,canvas,get,error,level,re
   canvas.addEventListener('mousedown',e=>{if(e.button===0&&aiming)fire=true},{signal})
   window.addEventListener('mouseup',e=>{if(e.button===2)aiming=false},{signal})
   window.addEventListener('pointerup',e=>{if(e.button===2)aiming=false},{signal})
-  window.addEventListener('blur',()=>{aiming=fire=false;wheel=0},{signal})
+  window.addEventListener('blur',()=>{aiming=fire=changeRange=false;wheel=0},{signal})
   canvas.addEventListener('wheel',e=>{
     if(!aiming||!state?.carrying)return
     wheel-=Math.sign(e.deltaY)*.1
@@ -172,6 +172,8 @@ export function schoolWorkbench({view,call,keys,signal,canvas,get,error,level,re
     return true
   }
   function key(code){
+    // Keep quick taps until the next simulation frame, just like a throw.
+    if(state?.carrying&&aiming&&code==='KeyQ')changeRange=true
     return state?.carrying&&(state.smoke&&code==='KeyE'||aiming&&(code==='KeyE'||code==='KeyQ'))||
       active&&(code==='KeyE'||code==='KeyR')
   }
@@ -191,6 +193,15 @@ export function schoolWorkbench({view,call,keys,signal,canvas,get,error,level,re
     const start=impact?.aim?releasePoint(scene,hand,impact.radius):hand
     const origin=camera.position
     state=call('SchoolWorkbench',button,dt,[pos.x,pos.y,pos.z,yaw,...start,origin.x,origin.y,-origin.z],hits)
+    const throwable=!!state?.carrying&&!state.smoke
+    if(throwable!==canvas.hasAttribute('data-throwable'))canvas.toggleAttribute('data-throwable',throwable)
+    if(throwable&&canvas.dataset.throwing){
+      const range=state.impact?.obvious?'long':'short'
+      if(canvas.dataset.throwing!==range)canvas.dataset.throwing=range
+    }else if(!throwable&&(aiming||canvas.dataset.throwing)){
+      aiming=fire=changeRange=false
+      delete canvas.dataset.throwing
+    }
     return state
   }
   let advanced=false
@@ -204,14 +215,14 @@ export function schoolWorkbench({view,call,keys,signal,canvas,get,error,level,re
       pressed.push('Aim')
       if(fire)pressed.push('Fire')
       if(keys.has('KeyE'))pressed.push('A')
-      if(keys.has('KeyQ'))pressed.push('B')
+      if(changeRange||keys.has('KeyQ'))pressed.push('B')
     }
     let button=pressed.join(',')
     if(wheel&&aiming)button+='@0|0|'+wheel
-    wheel=0;fire=false
+    wheel=0;fire=changeRange=false
     update(button,dt)
     advanced=true
-    if(!state?.carrying&&start){view().bag.refresh();aiming=false;delete canvas.dataset.throwing}
+    if(!state?.carrying&&start)view().bag.refresh()
     if(!state?.impact?.active)return
     const {pos,actor,look}=view()
     return {busy:true,position:[pos.x,pos.y,pos.z],yaw:look??actor.root.rotation.y,clip:state.impact.clip,time:state.impact.age}
@@ -239,11 +250,12 @@ export function schoolWorkbench({view,call,keys,signal,canvas,get,error,level,re
         active=true
         schoolView.holdPrompt({...state,key:state.button?'R':'E',button:state.button?'Y':''},camera)
       }
-    }else if(state.carrying&&allowed&&state.impact?.label){
+    }else if(state.carrying&&state.smoke&&allowed&&state.impact?.label){
+      // Only smoke has a hold action. Other products use the aim and fire controls.
       const [x,y,z]=art?.hand()||[pos.x,pos.y+1,pos.z]
       schoolView.holdPrompt({at:[x,y+.18,z],held:state.impact.held,label:state.impact.label,key:'E'},camera)
     }else if((prior||shown)&&allowed)schoolView.holdPrompt()
-    shown=!!state.carrying&&allowed
+    shown=!!(state.carrying&&state.smoke&&allowed)
     return active||state.smoke||state.impact?.active
   }
   let restore

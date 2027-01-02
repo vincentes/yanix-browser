@@ -196,6 +196,8 @@ html.touchEnabled #player header:has(#tools){
 }
 
 /* Direct touch actions use the same interaction as the nearest world prompt. */
+.touchDeck.simple.throwing .touchFace .touchKey[data-code=KeyQ]{font-size:calc(var(--unit)*.29)}
+.touchDeck.simple.throwing .touchFace .touchKey:not([data-code=KeyQ]),
 .touchDeck.simple[data-mode=game]:not(.aiming) .touchFace,
 .simpleTouch #player #view .passingKeys,
 .simpleTouch #view dialog.sheet[open]:has(.exchange) .touchDeck,

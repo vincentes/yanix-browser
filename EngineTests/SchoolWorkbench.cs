@@ -8,6 +8,7 @@ sealed partial class Player
             Console.WriteLine($"Bench take {prop.Name} {prop.Key}");
             Carry("Take",prop.Key);
             EventRequire(OnFloor(prop)==(prop.Script.Int("DoNotDisappear")!=0),"Craft material visibility");
+            EventRequire(!OnFloor(prop)||Stocked(prop),"Shelf still offers "+prop.Name);
         }
         EventRequire(inventory.Int("Paper")!=0&&inventory.Int("SilverFulminate")!=0,"Workbench stock");
         bool stink=args.Contains("stink"),smoke=args.Contains("smoke"),pick=args.Contains("lockpick");
@@ -44,6 +45,7 @@ sealed partial class Player
         Console.WriteLine("Bench outcome "+frame);
         if(pick){
             EventRequire(inventory.Int("Hairpins")==0&&inventory.Int("PaperClips")==0&&inventory.Int("LockPicks")==1,"Lockpick recipe");
+            EventRequire(!Stocked(props[275142])&&!Stocked(props[275559]),"Workbench did not release shelf prompts");
             pose=frame.GetProperty("position").EnumerateArray().Select(v=>v.GetSingle()).ToArray();
             Tap("B");
             EventRequire(!frame.GetProperty("show").GetBoolean()&&root.Int("CanMove")!=0,"Workbench still active");
@@ -69,6 +71,9 @@ sealed partial class Player
         Step("Y",22);
         Step();
         EventRequire(frame.GetProperty("carrying").GetBoolean(),"Pickup of bundle");
+        var hint=HeldItemHint();
+        EventRequire(hint?.control==(smoke?"smoke":"throw"),"No crafted item controls");
+        EventRequire(hint?.title==(smoke?"Smoke bomb":stink?"Stink bombs":"Bang snaps"),"Wrong product name");
         if(args.Contains("bookbag")){
             SchoolStorage(277854,3);
             SchoolVision(true,false);
@@ -96,6 +101,7 @@ sealed partial class Player
             SchoolResume(1,snapshot);
             Step();
             EventRequire(frame.GetProperty("carrying").GetBoolean(),"Held bundle restored");
+            EventRequire(HeldItemHint()==hint,"Lost crafted hint on resume");
         }
         pose=[-10,0,-50,0,-10,1,-50];
         // The title-to-campus bloom prevents aiming until the clock resumes.

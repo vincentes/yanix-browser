@@ -144,7 +144,7 @@ sealed partial class Player {
             facilities=FacilityViews(),work=WorkViews(),snacks=PurchaseCount(),drinks=I(inventory.ArrayOf("ItemsCollected").ElementAtOrDefault(5)),dirty=Equipped?.Int("Bloody")==1,evidence=Equipped?.Int("MurderWeapon")==1,
             slots=slots.Select(slot=>(slot as Slot)?.Read("Name")),
             supplies=Consumables.ToDictionary(k=>k,k=>inventory.Int(k+"Poisons")),
-            props=props.Values.Select(p=>new{id=p.Key,tid=p.Tid,name=p.Name,prompt=WeaponPrompt(p),button=GrabButton(p),distance=p.Script.Child("Prompt").Num("MinimumDistance"),at=PropXYZ(p.Script),active=OnFloor(p),locked=LockedExhibit(p.Key),ground=p.Type=="WeaponScript"&&Detectable(p),holder=ToolHolder(p.Script),slot=Array.IndexOf(slots,p.Script),type=p.Type,turn=p.Script.Int("Type")==3})
+            props=props.Values.Select(p=>new{id=p.Key,tid=p.Tid,name=p.Name,prompt=WeaponPrompt(p),button=GrabButton(p),distance=p.Script.Child("Prompt").Num("MinimumDistance"),at=PropXYZ(p.Script),active=OnFloor(p),stocked=Stocked(p),locked=LockedExhibit(p.Key),ground=p.Type=="WeaponScript"&&Detectable(p),holder=ToolHolder(p.Script),slot=Array.IndexOf(slots,p.Script),type=p.Type,turn=p.Script.Int("Type")==3})
         });
     }
     public string WeaponHold(int slot,float elapsed){
@@ -262,6 +262,7 @@ sealed partial class Player {
                 break;
             case "Take":
                 if(!props.TryGetValue(id,out var p)||!OnFloor(p)||LockedExhibit(id)||p.Script.Read("Returner")!=null)return Pack("Item unavailable");
+                if(Stocked(p))return Pack();
                 var s=p.Script;
                 switch(p.Type){
                     case "WeaponScript":Run(p.Type,"Equip",s);break;
@@ -269,7 +270,7 @@ sealed partial class Player {
                         int before=notifications.Count;
                         PressPrompt(s,GrabButton(p));
                         // Reusable workbench supplies stay on their shelves.
-                        if(!OnFloor(p)||p.Type=="CraftableItemScript"&&s.Int("DoNotDisappear")!=0){
+                        if(!OnFloor(p)||Stocked(p)){
                             pickup=CollectedHint(p);
                             if(pickup!=null&&p.Type=="CraftableItemScript"&&notifications.Count>before)
                                 notifications[^1]["pickupHint"]=1;

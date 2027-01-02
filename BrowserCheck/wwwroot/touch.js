@@ -92,7 +92,7 @@ export function installTouch(){
     },
   })
   const down=new Map(),held=new Map()
-  let mode='',scene='',target,stick,tray,more,aim,run,joystick,trigger,showTray=false
+  let mode='',scene='',target,stick,tray,more,aim,run,joystick,trigger,range,showTray=false
   function group(name,parent=surface){
     const el=document.createElement('div')
     el.className=name
@@ -154,9 +154,9 @@ export function installTouch(){
     target=container
     if(surface.parentNode!==container)container.append(surface)
     surface.replaceChildren()
-    stick=tray=more=aim=run=trigger=primary=contextual=null
+    stick=tray=more=aim=run=trigger=range=primary=contextual=null
     surface.classList.toggle('simple',editor.simple)
-    surface.classList.remove('aiming','takingPhoto')
+    surface.classList.remove('aiming','takingPhoto','throwing')
     surface.dataset.mode=mode
     surface.dataset.scene=scene??''
     surface.hidden=mode==='disabled'
@@ -236,8 +236,9 @@ export function installTouch(){
         extras('ControlLeft','Giggle or hold for vision','vision','touchVision')
         aim=extras('PadAim','Aim','camera','touchAim')
         aim.setAttribute('aria-pressed','false')
-        trigger=extras('PadShoot','Shutter or throw','shutter','touchShoot')
+        trigger=extras('PadShoot','Take photo','shutter','touchShoot')
         trigger.hidden=true
+        if(editor.simple)range=surface.querySelector('.touchFace [data-code="KeyQ"]')
       }else{
         extras('KeyV','Change view','view','touchAim')
         if(scene==='StreetScene')extras('KeyG','Open street guide','map','touchMap')
@@ -426,8 +427,7 @@ export function installTouch(){
   window.addEventListener('blur',()=>stop())
   window.addEventListener('pagehide',()=>stop())
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
-  const targetCamera=()=>{
-    const world=view.querySelector('canvas.world')
+  const targetCamera=(world=view.querySelector('canvas.world'))=>{
     return world?.dataset.throwing?'throw':world?.dataset.camera
   }
   let frame,lastSimple
@@ -454,7 +454,8 @@ export function installTouch(){
     }
     contextual?.sync(showTray||surface.classList.contains('aiming'))
     if(!aim)return
-    const camera=targetCamera()
+    const world=view.querySelector('canvas.world')
+    const camera=targetCamera(world)
     const aiming=!!camera&&camera!=='review'
     if(held.has('PadAim')&&!aiming)setKey(aim,false)
     if(aiming&&!held.has('PadAim')){
@@ -462,18 +463,29 @@ export function installTouch(){
       aim.classList.add('isDown')
       aim.setAttribute('aria-pressed','true')
     }
-    if(editor.simple&&mode==='game'){
-      const photo=camera==='aim'||camera==='selfie'
-      if(photo!==surface.classList.contains('takingPhoto')){
+    if(mode==='game'){
+      const photo=editor.simple&&(camera==='aim'||camera==='selfie')
+      const throwing=!photo&&!!world?.hasAttribute('data-throwable')
+      if(photo!==surface.classList.contains('takingPhoto')||throwing!==trigger.classList.contains('touchWord')){
         surface.classList.toggle('takingPhoto',photo)
+        surface.classList.toggle('throwing',throwing)
         aim.setAttribute('aria-label',photo?'Close camera':'Aim')
-        aim.innerHTML=symbol(photo?'close':'camera')
-        trigger.setAttribute('aria-label',photo?'Take photo':'Shutter or throw')
+        aim.innerHTML=symbol(photo?'close':throwing?'target':'camera')
+        trigger.classList.toggle('touchWord',throwing)
+        trigger.setAttribute('aria-label',throwing?'Throw':'Take photo')
+        trigger.innerHTML=throwing?'Throw':symbol('shutter')
         if(!photo)surface.querySelector('.touchCameraTools')?.remove()
         editor.arrange()
       }
+      if(range){
+        const label=throwing?(world.dataset.throwing==='long'?'Short':'Long'):'Q'
+        if(range.textContent!==label){
+          range.textContent=label
+          range.setAttribute('aria-label',throwing?'Switch to '+label.toLowerCase()+' throw':label)
+        }
+      }
       if(photo){
-        const tools=view.querySelector('canvas.world').dataset.cameraTools||'[]'
+        const tools=world.dataset.cameraTools||'[]'
         const row=surface.querySelector('.touchCameraTools')??group('touchCameraTools')
         if(row.dataset.layout!==tools){
           row.dataset.layout=tools

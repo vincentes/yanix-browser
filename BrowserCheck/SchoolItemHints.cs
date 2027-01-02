@@ -6,6 +6,7 @@ sealed partial class Player
 
     ItemHint? HeldItemHint(){
         if(root.Read("PickUp") is Slot item){
+            if(bench!=null&&bench.SameCampus()&&bench.CraftedHint() is {} product)return product;
             if(item.Read("Mop") is Slot mop){
                 if(root.Read("Bucket") is Slot nearby){
                     if(nearby.Int("Full")==0)return new("Mop","Fill the bucket at a sink");
@@ -100,6 +101,32 @@ sealed partial class Player
     static ItemHint CarrierHint(Carrier c)=>c.Foil?new("Tinfoil box","Line a weapon bag"):
         c.Book?new("Book bag","Store a small item"):c.Case?new("Cello case","Store a large weapon"):
         new("Weapon bag","Store a weapon");
+
+    sealed partial class ArcadeRuntime
+    {
+        public ItemHint? CraftedHint(){
+            if(desks.Count==0||!HasBundle)return null;
+            return ProductIndex switch{
+                0 or 13=>new("Stink bombs","Clear the area",control:"throw"),
+                14=>new("Smoke bomb","Create a smoke screen",control:"smoke"),
+                16=>new("Bang snaps","Draw attention with noise",control:"throw"),
+                _=>null,
+            };
+        }
+    }
+
+    // Reusable shelves remain visible. Each supply has one inventory flag,
+    // so a second pickup does nothing until the workbench consumes it.
+    bool Stocked(Prop p){
+        if(p.Type!="CraftableItemScript"||p.Script.Int("DoNotDisappear")==0)return false;
+        string? field=p.Script.Int("ID") switch{
+            1=>"Ammonium",2=>"Balloons",5=>"Hairpins",7=>"Paper",8=>"PaperClips",9=>"SilverFulminate",
+            11=>"Mustard",12=>"Salt",13=>"Tyramine",14=>"Phenylethylamine",15=>"Acetone",
+            16=>"Chloroform",17=>"AceticAcid",18=>"BariumCarbonate",19=>"PotassiumNitrate",20=>"Sugar",
+            _=>null
+        };
+        return field!=null&&inventory.Int(field)!=0;
+    }
 
     // Inventory pickups have no hand slot. Show their use once, only after
     // the original controller has actually collected the object.

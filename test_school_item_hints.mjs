@@ -17,6 +17,11 @@ assert.equal(itemLines(mop,true)[1],'Hold Sweep to clean')
 assert.equal(itemLines(mop,false,true)[1],'Hold A to sweep')
 assert.equal(itemLines({...mop,control:'dip'})[1],'E to dip')
 
+assert.deepEqual(itemLines({title:'Bang snaps',use:'Draw attention with noise',control:'throw'},true),
+  ['BANG SNAPS','Draw attention with noise','Tap Aim, then Throw'])
+assert.equal(itemLines({title:'Smoke bomb',use:'Create a smoke screen',control:'smoke'},true)[2],'Hold Detonate')
+assert.equal(itemLines({title:'Smoke bomb',use:'Create a smoke screen',control:'smoke'},false,true)[2],'Hold A to release')
+
 // The clock re-sends a fresh object. It must neither cancel nor renew a
 // shelf message, which temporarily takes the place of the held tool.
 h.update(tool,pins,100)

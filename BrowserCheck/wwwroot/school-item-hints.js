@@ -9,6 +9,8 @@ export function itemLines(item,touch=false,pad=false){
   else if(use)lines.push(use)
   else if(slot)lines.push(touch?'Attack near a student':pad?'X to attack':'F to attack')
   if(more)lines.push(more)
+  else if(control==='throw')lines.push(touch?'Tap Aim, then Throw':pad?'Hold LT, then RT':'Hold right click, then left click')
+  else if(control==='smoke')lines.push(touch?'Hold Detonate':pad?'Hold A to release':'Hold E to release')
   else if(slot){
     const short=slot<3
     if(touch)lines.push(short?'Select Unarmed to conceal':'Select Unarmed to drop')

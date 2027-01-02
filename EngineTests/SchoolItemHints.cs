@@ -21,6 +21,8 @@ sealed partial class Player
         EventRequire(Title(pins.GetProperty("pickup"))=="Hairpins"&&Title(pins.GetProperty("hint"))=="Screwdriver","Shelf pickup lost");
         EventRequire(pins.GetProperty("pickup").GetProperty("more").GetString()=="Find paper clips","Missing lockpick ingredient");
         EventRequire(!JsonSerializer.Serialize(NoticeState()).Contains("Hairpins",StringComparison.OrdinalIgnoreCase),"Duplicate pickup alert");
+        EventRequire(Stocked(props[275142]),"Hairpins should be in inventory");
+        EventRequire(CarryState("Take",275142).GetProperty("pickup").ValueKind==JsonValueKind.Null,"Duplicate hairpins");
         var clips=CarryState("Take",275559).GetProperty("pickup");
         EventRequire(Title(clips)=="Paper Clips"&&clips.GetProperty("more").ValueKind==JsonValueKind.Null,"Stale lockpick requirement");
         EventRequire(CarryState("List").GetProperty("pickup").ValueKind==JsonValueKind.Null,"Pickup replayed on refresh");
