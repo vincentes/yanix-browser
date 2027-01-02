@@ -134,21 +134,31 @@ sealed partial class Player
 
     ItemHint MaterialHint(Prop p){
         int id=p.Script.Int("ID");
-        if(id is 5 or 8)return new(p.Name,"Craft a lockpick in the Workshop",
-            !HasMaterial(5)?"Find hairpins":!HasMaterial(8)?"Find paper clips":null);
-        if(id is 1 or 2 or 7 or 9){
-            bool noise=id is 7 or 9;
-            bool ready=noise?HasMaterial(7)&&HasMaterial(9):HasMaterial(1)&&HasMaterial(2);
-            return new(p.Name,noise?"Craft bang snaps in the Workshop":"Craft stink bombs in the Workshop",
-                ready?"All materials collected":"One material missing");
+        // Use the names on the school map. The pickup itself is already in
+        // inventory, so only the other half of the recipe needs a direction.
+        if(id is 1 or 2 or 5 or 7 or 8 or 9){
+            var (other,use,where)=id switch{
+                1=>(2,"Craft stink bombs in the Workshop","Find balloons backstage at the gym"),
+                2=>(1,"Craft stink bombs in the Workshop","Check the Science Lab counter"),
+                5=>(8,"Craft a lockpick in the Workshop","Find paper clips in the Faculty Room"),
+                8=>(5,"Craft a lockpick in the Workshop","Find hairpins in the Drama Club"),
+                7=>(9,"Craft bang snaps in the Workshop","Check the Science Lab counter"),
+                _=>(7,"Craft bang snaps in the Workshop","Find paper in the Faculty Room"),
+            };
+            return new(p.Name,use,HasMaterial(other)?null:where);
         }
         // WorkbenchScript numbers the chemistry pairs consecutively. The
         // outcome index is also the skill level checked at confirmation.
         int level=(id-11)/2+1;
         bool missingGrade=lesson.Int("ChemistryGrade")+lesson.Int("ChemistryBonus")<level;
-        bool pair=HasMaterial(id%2==1?id+1:id-1);
+        int partner=id%2==1?id+1:id-1;
+        string next=partner switch{
+            11 or 12=>"Check the Cooking Club",
+            20=>"Check Home Ec",
+            _=>"Check the lab tables",
+        };
         return new(p.Name,"Use at the Science Lab bench",missingGrade?"Requires Chemistry "+level:
-            pair?"Ready to craft":"One material missing");
+            HasMaterial(partner)?"Ready to craft":next);
     }
 
     // Inventory pickups have no hand slot. Show their use once, only after

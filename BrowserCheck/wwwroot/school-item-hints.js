@@ -21,10 +21,11 @@ export function itemLines(item,touch=false,pad=false){
 }
 
 export function itemHints(){
+  const duration=5500
   let held=null,brief=null,until=0
   function collect(pickup,now){
     brief=pickup
-    until=now+5500
+    until=now+duration
   }
   return {
     collect,
@@ -33,6 +34,12 @@ export function itemHints(){
       if(held?.title!==item?.title||held?.slot!==item?.slot||held?.use!==item?.use)brief=null
       held=item
       if(pickup)collect(pickup,now)
+    },
+    // When there is only one line below the name, give each pickup
+    // instruction half the time. Keep a held item's control visible.
+    showDetail(now){
+      if(brief&&now<until)return now>=until-duration/2
+      return held?.control==='throw'||held?.control==='smoke'
     },
     current(now){
       if(now>=until)brief=null
@@ -55,7 +62,7 @@ export function itemLayout(frame,w,h,touch,toolsBottom=0,mapTop=h,safeLeft=0){
   return {x,y,scale,count,width}
 }
 
-export function paintItemHint(canvas,lines,frame,font,mono,retro,touch){
+export function paintItemHint(canvas,lines,frame,font,mono,retro,touch,showDetail){
   if(!lines.length||!font)return
   const ctx=canvas.getContext('2d')
   const dpr=canvas.width/innerWidth
@@ -74,7 +81,8 @@ export function paintItemHint(canvas,lines,frame,font,mono,retro,touch){
   ctx.shadowBlur=2*unit*dpr
   ctx.strokeStyle=retro?'#080608':'#301b32ec'
   let top=0
-  for(const [i,line] of lines.slice(0,count).entries()){
+  const visible=count===2&&lines.length===3&&showDetail?[lines[0],lines[2]]:lines.slice(0,count)
+  for(const [i,line] of visible.entries()){
     const size=(retro?[41,32,30]:[53,42,39])[i]
     ctx.font=size+'px '+font
     ctx.letterSpacing=retro?'0px':'.55px'

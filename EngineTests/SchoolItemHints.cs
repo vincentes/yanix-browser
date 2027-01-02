@@ -41,7 +41,7 @@ sealed partial class Player
         Expect("Screwdriver","vending");
         var pins=CarryState("Take",275142);
         EventRequire(Title(pins.GetProperty("pickup"))=="Hairpins"&&Title(pins.GetProperty("hint"))=="Screwdriver","Shelf pickup lost");
-        EventRequire(pins.GetProperty("pickup").GetProperty("more").GetString()=="Find paper clips","Missing lockpick ingredient");
+        EventRequire(pins.GetProperty("pickup").GetProperty("more").GetString()=="Find paper clips in the Faculty Room","Missing lockpick ingredient or room");
         EventRequire(!JsonSerializer.Serialize(NoticeState()).Contains("Hairpins",StringComparison.OrdinalIgnoreCase),"Duplicate pickup alert");
         EventRequire(Stocked(props[275142]),"Hairpins should be in inventory");
         EventRequire(CarryState("Take",275142).GetProperty("pickup").ValueKind==JsonValueKind.Null,"Duplicate hairpins");
@@ -75,11 +75,39 @@ sealed partial class Player
             EventRequire(Title(taken)==(key=="TakeTape"?"Masking tape":"Spool of thread"),"Station pickup "+key);
             EventRequire(Use(option.Site).GetProperty("pickup").ValueKind==JsonValueKind.Null,"Supply pickup repeated");
         }
+        CheckMaterialHints();
         var options=JsonSerializer.Deserialize<JsonElement>(CampusActions("List",0,0)).GetProperty("options");
         foreach(var tap in options.EnumerateArray().Where(o=>o.GetProperty("key").GetString()=="SetCoolerTrap")){
             var fixture=tap.GetProperty("fixture").GetInt32();
             EventRequire(devicePickups.ContainsKey(fixture),"Cooler and carry prompt are separate");
         }
         Console.WriteLine("PASS school item hints");
+    }
+
+    void CheckMaterialHints(){
+        // For each recipe, collect the supplies in either order. Only send
+        // players to a second room when they still need to visit it.
+        var supplies=props.Values.Where(p=>p.Type=="CraftableItemScript").ToDictionary(p=>p.Script.Int("ID"));
+        lesson["ChemistryGrade"]=5;
+        lesson["ChemistryBonus"]=0;
+        void Check(int first,int other,string field,string location){
+            inventory[field]=0;
+            var initial=MaterialHint(supplies[first]);
+            EventRequire(initial.more?.Contains(location)==true,$"No direction for {first} to {other}: {initial}");
+            inventory[field]=1;
+            var ready=MaterialHint(supplies[first]);
+            EventRequire(ready.more==null||ready.more=="Ready to craft",$"Stale direction for {first}: {ready}");
+        }
+        Check(1,2,"Balloons","gym");
+        Check(2,1,"Ammonium","Science Lab");
+        Check(5,8,"PaperClips","Faculty Room");
+        Check(8,5,"Hairpins","Drama Club");
+        Check(7,9,"SilverFulminate","Science Lab");
+        Check(9,7,"Paper","Faculty Room");
+        string[] lab={"Mustard","Salt","Tyramine","Phenylethylamine","Acetone","Chloroform","AceticAcid","BariumCarbonate","PotassiumNitrate","Sugar"};
+        for(int i=0;i<lab.Length;i++){
+            int other=11+i;
+            Check(11+(i^1),other,lab[i],other switch{11 or 12=>"Cooking Club",20=>"Home Ec",_=>"lab"});
+        }
     }
 }

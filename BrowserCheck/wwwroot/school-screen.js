@@ -324,12 +324,13 @@ export function schoolScreen({host,definition,sheet,call,get,signal,prefs,missio
     const clockFont=entries.find(e=>e.node.id===134290)?.widget.font||noticeFont
     const face=art.fonts.get(clockFont)
     const retro=clockFont!==noticeFont
-    const hint=!modal&&!interrupted&&!hidingHud&&!watching&&!policeCalled&&!weaponPanels&&!visionAlpha&&!chaseInset&&hints.current(performance.now())
+    const now=performance.now()
+    const hint=!modal&&!interrupted&&!hidingHud&&!watching&&!policeCalled&&!weaponPanels&&!visionAlpha&&!chaseInset&&hints.current(now)
     const lines=itemLines(hint,touch(),padMode())
     const message=lines.join('\n')
     if(itemStatus.textContent!==message)itemStatus.textContent=message
     record(hud,entries,()=>{
-      paintItemHint(hud,lines,frame,face,mission||retro,retro,touch())
+      paintItemHint(hud,lines,frame,face,mission||retro,retro,touch(),hints.showDetail(now))
       paintNotices(hud,notices,frame,face,chaseInset,mission,retro)
     },frame)
     hud.hidden=front.hidden||!!(modal&&modal.hideHud!==false)

@@ -4,7 +4,7 @@ import {hudFrame} from './BrowserCheck/wwwroot/school-hud.js'
 
 const h=itemHints()
 const tool={title:'Screwdriver',use:'Sabotage a vending machine',slot:1}
-const pins={title:'Hairpins',use:'Craft a lockpick in the Workshop',more:'Find paper clips'}
+const pins={title:'Hairpins',use:'Craft a lockpick in the Workshop',more:'Find paper clips in the Faculty Room'}
 const mop={title:'Mop',use:'Sweep the floor',control:'sweep'}
 assert.deepEqual(itemLines(h.current(0)),[])
 h.update(tool,null,0)
@@ -25,6 +25,9 @@ assert.equal(itemLines({title:'Smoke bomb',use:'Create a smoke screen',control:'
 // The clock re-sends a fresh object. It must neither cancel nor renew a
 // shelf message, which temporarily takes the place of the held tool.
 h.update(tool,pins,100)
+assert.equal(h.showDetail(2849),false)
+assert.equal(h.showDetail(2850),true)
+assert.equal(h.showDetail(5600),false)
 for(let t=600;t<5600;t+=500){
   h.update({...tool},null,t)
   assert.deepEqual(itemLines(h.current(t)),['HAIRPINS',pins.use,pins.more])
@@ -44,6 +47,18 @@ h.update(tool,pins,8500)
 h.reset()
 h.update(tool,null,8600)
 assert.equal(h.current(8600),tool)
+
+// A short display should keep the actual action visible for held items.
+// For timed pickups the second line is shared by the use and location.
+const snaps={title:'Bang snaps',use:'Draw attention with noise',control:'throw'}
+h.update(snaps,null,9000)
+assert.equal(h.showDetail(9000),true)
+h.collect(pins,9100)
+assert.equal(h.showDetail(9100),false)
+assert.equal(h.current(14600),snaps)
+assert.equal(h.showDetail(14600),true)
+h.update(tool,null,14650)
+assert.equal(h.showDetail(14650),false)
 
 for(const [w,height,bottom,map,lines] of [
   [568,320,47.5,91.75,2], [844,390,51,128,3], [390,844,100,455,3], [768,1024,122,554,3]
