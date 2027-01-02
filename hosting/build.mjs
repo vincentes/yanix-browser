@@ -1,7 +1,7 @@
 // Assemble the compiled WebAssembly site separately from installed game content.
 import { guides } from './guide/build.mjs'
 import { build } from 'esbuild'
-import { readFileSync, readdirSync, writeFileSync, copyFileSync, existsSync, mkdirSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs'
 import { resolve, join, basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { arrivalHints } from './arrival-hints.mjs'
@@ -36,8 +36,8 @@ for (const name of ['player.css', 'conversation.css', 'skin.css', 'school-screen
 copyFileSync(join(web, 'vendor/three-LICENSE.txt'), join(folder, 'three-LICENSE.txt'))
 copyFileSync(join(here, 'launch.css'), join(folder, 'launch.css'))
 
-const localVoices=join(here,'voice-audio')
-const voices=process.env.YANIX_VOICE_PACK??(existsSync(localVoices)?localVoices:'')
+// A cached voice pack on the build machine must never enable extra dialogue.
+const voices=process.env.YANIX_VOICE_PACK
 const built = await build({
   absWorkingDir: here,
   define: {

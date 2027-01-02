@@ -2,7 +2,7 @@
 
 [Play online](https://yanix.app/) or [go straight to the bedroom](https://yanix.app/?play=1). On macOS, double-click **Play Hosted Browser.command** in the repository root. Use a current desktop browser with WebGL 2, a keyboard and a mouse. See [the latest browser checks](https://yanix.app/compatibility) for test results. Use the arrow keys, **E** to confirm and **Q** to go back.
 
-The public site starts automatically. Each browser profile stores its own saves and photos in IndexedDB. Clearing site data removes that progress. If the browser blocks storage, the game displays a warning and lets you play until you reload or close the tab. The local Mac and Windows versions keep separate saves. Original recordings play first. Additional dialogue uses prerecorded ElevenLabs clips. Lines without an audio file keep their captions.
+The public site starts automatically. Each browser profile stores its own saves and photos in IndexedDB. Clearing site data removes that progress. If the browser blocks storage, the game displays a warning and lets you play until you reload or close the tab. The local Mac and Windows versions keep separate saves. Only original voice recordings play. Unvoiced lines keep their subtitles.
 
 The player runs WebAssembly and WebGL in the browser. Vercel serves static files. The Python reader and installed game are needed only to prepare a release. The export excludes personal saves, private photos and speech services. Game resources are public and download as needed. The first visit to school can transfer hundreds of megabytes.
 
@@ -16,7 +16,7 @@ Run `python hosting/test_recovery.py "$DEPLOYED_URL"` for the Chrome recovery te
 
 ## Prerecorded student dialogue
 
-The static build picks up a local `hosting/voice-audio` directory or the directory named by `YANIX_VOICE_PACK`. It can also run with only original recordings. Check the voice count from `hosting/verify.mjs` before publishing. The audio pack stays outside Git and is separate from the game's original resource catalog. Each take is an immutable, same-origin file, fetched only for the matching speaker and caption.
+Additional dialogue is disabled by default in both the static build and the local preview. Cached packs and old browser preferences do not enable it. Leave `YANIX_VOICE_PACK` unset for production. For a private test, set it to the path of a prepared pack when running the build and verifier or the local preview. The pack stays outside Git and is separate from the game's original resource catalog.
 
 To refresh the script, use the game install and a private working directory. The following commands read the school controllers and show how many takes are missing from the build machine’s cache. They do not spend credits.
 
@@ -30,7 +30,7 @@ speech="$(mktemp -d)"
 
 For paid rendering, add `--render --batch NAME --limit CREDITS` to the last command with a fixed batch name and cumulative credit limit. Use the same name for all passes. The tool reads the API key from the build Mac’s keychain or `ELEVENLABS_API_KEY`. Each request is reserved in a private ledger before transmission. Failed or interrupted attempts retain their reservation. The default take choices live in `hosting/voice-takes.json`. To try alternate reads, supply `--retakes FILE` with a JSON object mapping cue hashes to take numbers. Use the same choices for rendering and packing.
 
-To package cached audio without contacting ElevenLabs, add `--pack hosting/voice-audio` to the dry run. This also makes the local WASM preview use the pack on restart, without a key or live synthesis. A partial pack is supported. The packer fits long lines into their scripted time slots and skips silent stage directions. It requires FFmpeg for timing adjustments. Only referenced clips and a hash index enter the public release. Keep the cache, scripts, key and ledger on the build machine. Run `node hosting/test_voice_bank.mjs` and `python -m unittest hosting.test_elevenlabs` for offline checks.
+To package cached audio without contacting ElevenLabs, add `--pack hosting/voice-audio` to the dry run. Packaging alone leaves playback disabled. A partial pack is supported. The packer fits long lines into their scripted time slots and skips silent stage directions. It requires FFmpeg for timing adjustments. Only referenced clips and a hash index enter an opted-in build. Keep the cache, scripts, key and ledger on the build machine. Run `node hosting/test_voice_bank.mjs` and `python -m unittest hosting.test_elevenlabs` for offline checks.
 
 ## Build a release
 

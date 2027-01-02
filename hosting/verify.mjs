@@ -13,12 +13,17 @@ const root = join(site, '.vercel/output/static')
 const staticFiles=readdirSync(root)
 const code=staticFiles.filter(n=>n.endsWith('.js')).map(n=>readFileSync(join(root,n),'utf8')).join('\n')
 assert.doesNotMatch(code,/speechSynthesis|SpeechSynthesisUtterance|xi-api-key|api\.elevenlabs\.io|\/runtime\/spoken/)
-if(staticFiles.includes('voices')){
+if(process.env.YANIX_VOICE_PACK){
+  assert(staticFiles.includes('voices'),'Missing voice pack')
   const count=verifyVoices(root)
   const index=readdirSync(join(root,'voices')).find(n=>n.endsWith('.json'))
   assert(code.includes('/voices/'+index),'Voice bank is unreachable')
   console.log('PASS',count,'prerecorded ElevenLabs clips, offline speech only')
-}else assert(!/\/voices\/[0-9a-f]{64}\.json/.test(code)&&!process.env.YANIX_VOICE_PACK,'Missing voice pack')
+}else{
+  assert(!staticFiles.includes('voices'),'Unexpected voice pack in original-only build')
+  assert.doesNotMatch(code,/\/voices\/[0-9a-f]{64}\.json/)
+  console.log('PASS original dialogue only, no additional voice pack')
+}
 const table = JSON.parse(readFileSync(join(staging, 'index.json')))
 const catalog = JSON.parse(gunzipSync(readFileSync(join(root, 'catalog.bin'))))
 const used = new Set()
@@ -97,7 +102,7 @@ for (const [name, meta] of Object.entries(catalog)) {
   if (name.startsWith('/runtime/mobile/')) checkMobile(name, body)
   if (name === '/runtime/scene') {
     const scene = JSON.parse(body)
-    assert(!scene.cloudVoices && !scene.localVoices && !scene.recordings && !scene.effects)
+    assert(!scene.cloudVoices && !scene.localVoices && !scene.preparedVoices && !scene.deviceVoices && !scene.recordings && !scene.effects)
     // Catch an old export paired with a new player before it reaches school.
     assert(scene.school.grid.weaponCase.key)
     assert(scene.school.doors.some(door => door.opener))

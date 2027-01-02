@@ -779,7 +779,7 @@ export async function launch(token,addons={}) {
   }
   landmarks=[campusLandmarks(metadata,false),campusLandmarks(metadata,true)]
   cafeData=metadata.cafe
-  voiceOptions(metadata.localVoices,localVoices,metadata.cloudVoices,metadata.preparedVoices)
+  voiceOptions(metadata,localVoices)
   panels=metadata.panels
   cameraProfiles=metadata.cameraProfiles
   installScreen(call,()=>guard(()=>{

@@ -3,6 +3,7 @@
 import argparse, sys, threading, time, json, re
 import functools
 import hashlib
+import os
 import secrets
 import struct
 import subprocess
@@ -51,7 +52,7 @@ class LocalServer(ThreadingHTTPServer):
                 self.resources["/runtime/"+key][1]()
             except (OSError,subprocess.SubprocessError) as exc:
                 print("Deferred",key,exc,file=sys.stderr)
-        if self.voices.available:
+        if self.voices is not None and self.voices.available:
             threading.Thread(target=self.voices.warm,args=(self.greeting,),daemon=True).start()
         for key in ("interface","stage/NewTitleScene"):
             threading.Thread(target=prepare,args=(key,),daemon=True).start()
@@ -59,7 +60,7 @@ class LocalServer(ThreadingHTTPServer):
     def server_close(self):
         if hasattr(self,"frames"):
             self.frames.close()
-        if hasattr(self,"voices"):
+        if getattr(self,"voices",None) is not None:
             self.voices.close()
         super().server_close()
 
@@ -170,7 +171,7 @@ class Handler(SimpleHTTPRequestHandler):
         if self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}":
             return self.send_error(403)
         if self.path=="/runtime/spoken":
-            if not self.server.voices.available:
+            if self.server.voices is None or not self.server.voices.available:
                 return self.send_error(404)
             if self.headers.get_content_type()!="application/json" or "Transfer-Encoding" in self.headers:
                 return self.send_error(415)
@@ -293,7 +294,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def create(profile_root=None, *, live_reload=False, cloud=False):
+def create(profile_root=None, *, live_reload=False, cloud=False, local=False, voice_pack=None):
     loaders = list((WEB / "_framework").glob("dotnet.??????????.js"))
     if len(loaders) != 1:
         raise RuntimeError(
@@ -308,20 +309,23 @@ def create(profile_root=None, *, live_reload=False, cloud=False):
         "/runtime/scene": ("application/json", raw),
     }
     settings = json.loads(resources["/runtime/scene"][1])
-    bank = HERE / "hosting/voice-audio"
-    if (bank / "index.json").is_file():
+    # Original recordings are always served separately. Only load a speech
+    # provider when the developer explicitly asks to fill unrecorded lines.
+    voices = None
+    if voice_pack:
         from hosting.elevenlabs import VoicePack
-        voices = VoicePack(bank)
+        voices = VoicePack(Path(voice_pack))
         settings["preparedVoices"] = True
         cloud = False
     elif cloud:
         import cloud_voices
         voices=cloud_voices.voices()
-    else:
+    elif local:
         from spoken_lines import Voices
         voices=Voices()
+        settings["deviceVoices"] = not voices.available
     settings["cloudVoices"]=cloud
-    settings["localVoices"]=voices.available
+    settings["localVoices"]=voices is not None and voices.available
     from speech_assets import Recordings
     recordings=Recordings(DATA,settings.pop("recordings",[]))
     effects=Recordings(DATA,settings.pop("effects",[]),limit=12*1024*1024)
@@ -439,10 +443,13 @@ if __name__ == "__main__":
     mode.add_argument("--parallel",action="store_true",help="Use a separate persistent snapshot of the original browser saves")
     mode.add_argument("--temporary",action="store_true",help="Keep checkpoints only in this server's memory")
     parser.add_argument("--no-reload", action="store_true", help="Use the published browser files without live reload")
-    parser.add_argument("--cloud-voices", action="store_true", help="Allow sending unrecorded lines to ElevenLabs with a configured key")
+    speech = parser.add_mutually_exclusive_group()
+    speech.add_argument("--local-voices", action="store_true", help="Read unrecorded lines using a local or device voice")
+    speech.add_argument("--cloud-voices", action="store_true", help="Allow sending unrecorded lines to ElevenLabs with a configured key")
     args = parser.parse_args()
     root = profiles.parallel_profile() if args.parallel else profiles.DEFAULT
-    with create(None if args.temporary else root, live_reload=not args.no_reload, cloud=args.cloud_voices) as server:
+    with create(None if args.temporary else root, live_reload=not args.no_reload, cloud=args.cloud_voices,
+                local=args.local_voices, voice_pack=os.environ.get("YANIX_VOICE_PACK")) as server:
         if args.play:
             server.url = server.url.replace("/#", "/?play=1#")
         server.prepare_title()

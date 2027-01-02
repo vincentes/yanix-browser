@@ -103,7 +103,7 @@ export const pages = {
 <h2>Can I play on iOS or Android?</h2>
 <p>Yes, on compatible devices. Turn your phone sideways and use the <a href="/mobile">touch controls</a>. The school needs more memory than the bedroom.</p>
 <h2>Can I keep only the original voices?</h2>
-<p>Yes. Under <b>Game tools → Audio mix → Student voices</b>, choose <b>Original recordings only</b>. The default also uses prerecorded ElevenLabs dialogue. Lines without recordings keep their captions.</p>
+<p>Yes. The game plays only the original voice recordings. Lines without a recording still appear as subtitles.</p>
 <h2>Do my saves sync automatically?</h2>
 <p>No. Use <a href="/saves">a .yanix backup</a> to transfer a file. Clearing the browser’s site data removes local progress.</p>`,
   },

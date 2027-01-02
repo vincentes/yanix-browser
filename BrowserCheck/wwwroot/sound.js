@@ -7,13 +7,14 @@ import {deviceReader,bundledVoices} from './speech-source.js'
 let ctx,master,noise,mixer,bank,catalog,scene,night,layout,stage,latest,reader,removeVoiceOptions
 const levels={...defaults}
 function speechVolume(){reader?.adjust(muted?0:volume*levels.dialogue/10000)}
-export function voiceOptions(available,changed,cloud=false,prepared=false){
-  const packed=bundledVoices||prepared
+export function voiceOptions({localVoices,cloudVoices:cloud,preparedVoices,deviceVoices},changed){
+  const packed=bundledVoices||preparedVoices
+  const available=packed||localVoices
   removeVoiceOptions?.()
   const mix=document.querySelector('#soundMix')
   if(!mix){changed(false);return}
-  if(packed)available=true
-  reader=available?undefined:deviceReader()
+  // A saved "all" preference only applies if this build supplies extra voices.
+  reader=!available&&deviceVoices?deviceReader():undefined
   if(!available&&!reader){changed(false);return}
   speechVolume()
   const label=document.createElement('label'),select=document.createElement('select')
